@@ -3,7 +3,7 @@
 | Code | Meaning |
 |---|---|
 | 0 | ok |
-| 2 | usage error |
+| 2 | usage error (also a time `--at`/`--in` can't schedule: under a minute ahead, over 30 days) |
 | 3 | not found (channel or thread) |
 | 4 | conflict (e.g. channel name taken) |
 | 5 | forbidden (e.g. an owner-only command) |

@@ -6,6 +6,8 @@ import type { SendInput } from "../types/chat.types";
 /**
  * operationId `post_message`: starts a thread in a channel. Shows the message at once (optimistic,
  * keyed by the idempotency key) and resolves to the posted message's id; the message itself arrives as `message.posted`.
+ * With `sendAt` the hub holds it (202, #309): nothing is shown and it resolves to the scheduled message's id, which
+ * arrives as `message.scheduled`.
  */
 export const PostMessageCommand = defineCommand<SendInput, string>("post_message", "remote");
 
@@ -14,18 +16,20 @@ export function createPostMessageHandler(
 ): CommandHandler<ReturnType<typeof PostMessageCommand>> {
 	return (command, { dispatch }) => {
 		const key = idempotencyKeyOf(command);
-		const { spaceId, threadId, body, author, repo } = command.payload;
-		dispatch(
-			messageSending({
-				clientId: key,
-				spaceId,
-				threadId,
-				body,
-				author,
-				...(repo ? { repo } : {}),
-				createdAt: new Date().toISOString(),
-			}),
-		);
-		return adapter.postMessage(command.payload.spaceId, body, key, repo);
+		const { spaceId, threadId, body, author, repo, sendAt } = command.payload;
+		if (!sendAt) {
+			dispatch(
+				messageSending({
+					clientId: key,
+					spaceId,
+					threadId,
+					body,
+					author,
+					...(repo ? { repo } : {}),
+					createdAt: new Date().toISOString(),
+				}),
+			);
+		}
+		return adapter.postMessage(spaceId, body, key, repo, sendAt);
 	};
 }

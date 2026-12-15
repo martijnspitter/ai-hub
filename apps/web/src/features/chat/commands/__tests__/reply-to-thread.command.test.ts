@@ -2,6 +2,7 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { HubApiProblem } from "@/core/adapters/hub-api.adapter";
 import { withIdempotencyKey } from "@/core/commands/command";
+import type { IChatAdapter } from "../../adapters/chat.adapter";
 import { fakeChatAdapter } from "../../adapters/chat.adapter.fake";
 import { messageSending } from "../../store/pending-messages.slice";
 import { createReplyToThreadHandler, ReplyToThreadCommand } from "../reply-to-thread.command";
@@ -15,7 +16,7 @@ const input = {
 } as const;
 const command = withIdempotencyKey(ReplyToThreadCommand(input), "key-1");
 
-function run(post: (target: string, body: string, key: string) => Promise<string>) {
+function run(post: IChatAdapter["replyToThread"]) {
 	const dispatched: UnknownAction[] = [];
 	const result = createReplyToThreadHandler(fakeChatAdapter({ replyToThread: post }))(command, {
 		dispatch: (action) => dispatched.push(action),
@@ -29,14 +30,14 @@ describe("ReplyToThreadCommand handler", () => {
 	});
 
 	it("shows the message at once (one dispatch) and resolves to the posted id", async () => {
-		const calls: string[][] = [];
+		const calls: (string | undefined)[][] = [];
 		const { result, dispatched } = run(async (...args) => {
 			calls.push(args);
 			return "msg_new";
 		});
 
 		await expect(result).resolves.toBe("msg_new");
-		expect(calls).toEqual([["msg_root", "Hello **there**", "key-1", undefined]]);
+		expect(calls).toEqual([["msg_root", "Hello **there**", "key-1", undefined, undefined]]);
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]).toMatchObject(
 			messageSending({ ...input, clientId: "key-1", createdAt: expect.any(String) }),
@@ -58,7 +59,30 @@ describe("ReplyToThreadCommand handler", () => {
 			}),
 		)(answering, { dispatch: () => undefined });
 
-		expect(calls).toEqual([["msg_root", "Hello **there**", "key-2", "ask_1"]]);
+		expect(calls).toEqual([["msg_root", "Hello **there**", "key-2", "ask_1", undefined]]);
+	});
+
+	it("holds it for later when it has a time: nothing is shown, and it resolves to the scheduled id (#309)", async () => {
+		const calls: unknown[][] = [];
+		const dispatched: UnknownAction[] = [];
+		const later = withIdempotencyKey(
+			ReplyToThreadCommand({ ...input, sendAt: "2026-12-17T08:00:00Z" }),
+			"key-3",
+		);
+		await expect(
+			createReplyToThreadHandler(
+				fakeChatAdapter({
+					replyToThread: async (...args: unknown[]) => {
+						calls.push(args);
+						return "sch_1";
+					},
+				}),
+			)(later, { dispatch: (action) => dispatched.push(action) }),
+		).resolves.toBe("sch_1");
+		expect(calls).toEqual([
+			["msg_root", "Hello **there**", "key-3", undefined, "2026-12-17T08:00:00Z"],
+		]);
+		expect(dispatched).toHaveLength(0);
 	});
 
 	it("dispatches only the optimistic message when the hub refuses it", async () => {

@@ -14,8 +14,8 @@ export const en = {
 	"scheduled.specimens.picker.phone": "On a phone",
 	"scheduled.specimens.list": "The Scheduled list",
 	"scheduled.specimens.list.description":
-		"Soonest first: where it goes, its first line, when it goes out, and edit, reschedule, send now, cancel.",
-	"scheduled.specimens.list.ready": "Three scheduled messages, one selected",
+		"Soonest first: where it goes, its first line, when it goes out, and edit, reschedule, send now, cancel. A message the hub could not send says why and can only be cancelled.",
+	"scheduled.specimens.list.ready": "Four messages: one failed, three waiting, one selected",
 	"scheduled.specimens.list.empty": "Empty",
 	"scheduled.specimens.list.loading": "Loading",
 	"scheduled.specimens.list.failed": "Failed to load",
@@ -30,5 +30,6 @@ export const en = {
 		"The usage limit has reset: @anna-agent, pick up the retry queue from your last checkpoint.\nStart with the failing test.",
 	"scheduled.sample.body.standup":
 		"Standup notes for the team are in the doc. Please add yours before 10:00.",
+	"scheduled.sample.body.late": "Ping the reviewers on acme/web-app#807 before the freeze.",
 	"scheduled.sample.body.check": "Checking on acme/web-app#812: has the review finished?",
 } as const;

@@ -38,56 +38,21 @@ describe("composer.sendLater", () => {
 	});
 });
 
-describe("scheduled.schedule", () => {
-	const schedule = action("scheduled.schedule");
-	const data = {
-		kind: "channel",
-		spaceId: "spc_dev",
-		threadId: "msg_1",
-		where: "#dev",
-		threadTitle: "Retries",
-		body: "Restart",
-		sendAt: "2026-12-17T08:00:00.000Z",
-	};
-
-	it("schedules the message for the thread, and quietly: the picker says a refusal itself", () => {
-		const command = schedule.command(contextOf(data));
-		expect(command).toMatchObject({
-			type: "schedule_message",
-			meta: { quietFailure: true },
-			payload: {
-				target: { kind: "channel", spaceId: "spc_dev", threadId: "msg_1", where: "#dev" },
-				body: "Restart",
-				sendAt: "2026-12-17T08:00:00.000Z",
-			},
-		});
-	});
-
-	it("starts a thread when there is no thread id", () => {
-		expect(schedule.command(contextOf({ ...data, threadId: "" }))).toMatchObject({
-			payload: { target: { threadId: null } },
-		});
-	});
-
-	it("needs a space, a text and a time", () => {
-		expect(schedule.command(contextOf({ ...data, body: "" }))).toBeNull();
-		expect(schedule.command(contextOf({ ...data, sendAt: "" }))).toBeNull();
-		expect(schedule.command(contextOf({ ...data, spaceId: "" }))).toBeNull();
-		expect(schedule.command(contextOf({ ...data, kind: "swarm" }))).toBeNull();
-	});
-});
-
 describe("the selected scheduled message's actions", () => {
 	const row = {
 		scope: "list-1",
 		scheduledId: "sch_1",
+		version: "2",
+		state: "pending",
 		body: "Restart",
+		snippet: "Restart",
 		where: "#dev",
 		date: "2026-12-18",
 		time: "14:05",
 	};
+	const failed = { ...row, state: "failed" };
 
-	it("edit opens the picker on it with its text and time", () => {
+	it("edit opens the picker on it with its text, time and version", () => {
 		expect(action("scheduled.edit").where).toBe("scheduled-message");
 		expect(action("scheduled.edit").command(contextOf(row))).toMatchObject({
 			payload: {
@@ -96,6 +61,7 @@ describe("the selected scheduled message's actions", () => {
 					open: true,
 					mode: "edit",
 					scheduledId: "sch_1",
+					version: 2,
 					body: "Restart",
 					choice: "custom",
 					date: "2026-12-18",
@@ -107,31 +73,63 @@ describe("the selected scheduled message's actions", () => {
 
 	it("reschedule opens it without the text", () => {
 		expect(action("scheduled.reschedule").command(contextOf(row))).toMatchObject({
-			payload: { change: { mode: "reschedule", scheduledId: "sch_1", body: "" } },
+			payload: { change: { mode: "reschedule", scheduledId: "sch_1", version: 2, body: "" } },
 		});
 	});
 
-	it("update saves the new time, and the text only when there is one", () => {
+	it("update saves the new time at the version read, and the text only when there is one", () => {
 		const update = action("scheduled.update");
 		expect(
-			update.command(contextOf({ scheduledId: "sch_1", sendAt: "2026-12-18T13:05:00.000Z" })),
+			update.command(
+				contextOf({ scheduledId: "sch_1", version: "2", sendAt: "2026-12-18T13:05:00.000Z" }),
+			),
 		).toMatchObject({
 			type: "edit_scheduled_message",
 			meta: { quietFailure: true },
-			payload: { id: "sch_1", sendAt: "2026-12-18T13:05:00.000Z" },
+			payload: { id: "sch_1", version: 2, sendAt: "2026-12-18T13:05:00.000Z" },
 		});
 		expect(
-			update.command(contextOf({ scheduledId: "sch_1", sendAt: "x", body: "New" })),
+			update.command(contextOf({ scheduledId: "sch_1", version: "2", sendAt: "x", body: "New" })),
 		).toMatchObject({ payload: { body: "New" } });
-		expect(update.command(contextOf({ scheduledId: "sch_1" }))).toBeNull();
+		expect(update.command(contextOf({ scheduledId: "sch_1", version: "2" }))).toBeNull();
+		expect(update.command(contextOf({ scheduledId: "sch_1", sendAt: "x" }))).toBeNull();
 	});
 
-	it("send now and cancel act on the selected message", () => {
+	it("send now posts the selected message", () => {
 		expect(action("scheduled.sendNow").command(contextOf(row))).toMatchObject({
 			type: "send_scheduled_message_now",
 			payload: { id: "sch_1" },
 		});
-		expect(action("scheduled.cancel").command(contextOf(row))).toMatchObject({
+	});
+
+	it("a failed message can only be cancelled: it is not edited, moved or sent", () => {
+		expect(action("scheduled.edit").command(contextOf(failed))).toBeNull();
+		expect(action("scheduled.reschedule").command(contextOf(failed))).toBeNull();
+		expect(action("scheduled.sendNow").command(contextOf(failed))).toBeNull();
+		expect(action("scheduled.askCancel").command(contextOf(failed))).not.toBeNull();
+	});
+
+	it("cancel asks first: its key opens the question, naming where it was going", () => {
+		expect(action("scheduled.askCancel")).toMatchObject({
+			where: "scheduled-message",
+			keybinding: "shift+c",
+		});
+		expect(action("scheduled.askCancel").command(contextOf(row))).toMatchObject({
+			type: "change_scheduled_cancellation",
+			payload: {
+				scope: "list-1",
+				cancellation: { id: "sch_1", where: "#dev", snippet: "Restart" },
+			},
+		});
+		expect(action("scheduled.askCancel").command(contextOf({}))).toBeNull();
+	});
+
+	it("dropping the question and the confirmation are separate actions", () => {
+		expect(action("scheduled.dropCancel").command(contextOf({ scope: "list-1" }))).toMatchObject({
+			type: "change_scheduled_cancellation",
+			payload: { scope: "list-1", cancellation: null },
+		});
+		expect(action("scheduled.cancel").command(contextOf({ scheduledId: "sch_1" }))).toMatchObject({
 			type: "cancel_scheduled_message",
 			payload: { id: "sch_1" },
 		});

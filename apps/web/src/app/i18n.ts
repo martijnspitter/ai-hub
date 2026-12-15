@@ -29,6 +29,7 @@ import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
 import { en as references } from "@/features/references/i18n/en";
 import { en as repos } from "@/features/repos/i18n/en";
+import { en as scheduledList } from "@/features/scheduled-list/i18n/en";
 import { en as scheduledMessages } from "@/features/scheduled-messages/i18n/en";
 import { en as scheduledMessagesSpecimens } from "@/features/scheduled-messages-specimens/i18n/en";
 import { en as search } from "@/features/search/i18n/en";
@@ -74,6 +75,7 @@ export const translations = mergeTranslations(
 	hubCommands,
 	placements,
 	repos,
+	scheduledList,
 	scheduledMessages,
 	scheduledMessagesSpecimens,
 	search,

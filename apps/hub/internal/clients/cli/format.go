@@ -252,12 +252,17 @@ func byline(m client.Message) string {
 	return strings.Join(parts, " · ")
 }
 
-// postedAt is when a message was posted, and when it was last edited: "10:05 · edited 10:40".
+// postedAt is when a message was posted, when it was meant to be if the hub posted it late, and when it was last edited:
+// "10:05 · scheduled for 10:02 · edited 10:40".
 func postedAt(m client.Message) string {
-	if m.EditedAt == nil || m.DeletedAt != nil {
-		return when(&m.CreatedAt)
+	posted := when(&m.CreatedAt)
+	if m.ScheduledFor != nil {
+		posted += " · scheduled for " + when(m.ScheduledFor) // the hub posted it late (#309)
 	}
-	return when(&m.CreatedAt) + " · edited " + when(m.EditedAt)
+	if m.EditedAt == nil || m.DeletedAt != nil {
+		return posted
+	}
+	return posted + " · edited " + when(m.EditedAt)
 }
 
 func when(t *time.Time) string {

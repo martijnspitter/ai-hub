@@ -2,6 +2,7 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { HubApiProblem } from "@/core/adapters/hub-api.adapter";
 import { withIdempotencyKey } from "@/core/commands/command";
+import type { IChatAdapter } from "../../adapters/chat.adapter";
 import { fakeChatAdapter } from "../../adapters/chat.adapter.fake";
 import { messageSending } from "../../store/pending-messages.slice";
 import { createPostMessageHandler, PostMessageCommand } from "../post-message.command";
@@ -15,10 +16,7 @@ const input = {
 } as const;
 const baseCommand = withIdempotencyKey(PostMessageCommand(input), "key-1");
 
-function run(
-	post: (target: string, body: string, key: string, repo?: string) => Promise<string>,
-	command = baseCommand,
-) {
+function run(post: IChatAdapter["postMessage"], command = baseCommand) {
 	const dispatched: UnknownAction[] = [];
 	const result = createPostMessageHandler(fakeChatAdapter({ postMessage: post }))(command, {
 		dispatch: (action) => dispatched.push(action),
@@ -39,7 +37,7 @@ describe("PostMessageCommand handler", () => {
 		});
 
 		await expect(result).resolves.toBe("msg_new");
-		expect(calls).toEqual([["spc_dev", "Hello **there**", "key-1", undefined]]);
+		expect(calls).toEqual([["spc_dev", "Hello **there**", "key-1", undefined, undefined]]);
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]).toMatchObject(
 			messageSending({ ...input, clientId: "key-1", createdAt: expect.any(String) }),
@@ -58,8 +56,28 @@ describe("PostMessageCommand handler", () => {
 		}, withRepo);
 
 		await result;
-		expect(calls).toEqual([["spc_dev", "Hello **there**", "key-2", "github.com/acme/api"]]);
+		expect(calls).toEqual([
+			["spc_dev", "Hello **there**", "key-2", "github.com/acme/api", undefined],
+		]);
 		expect(dispatched[0]).toMatchObject({ payload: { repo: "github.com/acme/api" } });
+	});
+
+	it("holds it for later when it has a time: nothing is shown, and it resolves to the scheduled id (#309)", async () => {
+		const calls: (string | undefined)[][] = [];
+		const later = withIdempotencyKey(
+			PostMessageCommand({ ...input, sendAt: "2026-12-17T08:00:00Z" }),
+			"key-3",
+		);
+		const { result, dispatched } = run(async (...args) => {
+			calls.push(args);
+			return "sch_1";
+		}, later);
+
+		await expect(result).resolves.toBe("sch_1");
+		expect(calls).toEqual([
+			["spc_dev", "Hello **there**", "key-3", undefined, "2026-12-17T08:00:00Z"],
+		]);
+		expect(dispatched).toHaveLength(0);
 	});
 
 	it("dispatches only the optimistic message when the hub refuses it", async () => {

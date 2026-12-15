@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import { useInjected } from "@/core/di/use-injected";
-import { useScheduledAvailableRepository } from "../repositories/use-scheduled-available.repository";
 import { useScheduledMessagesRepository } from "../repositories/use-scheduled-messages.repository";
 import { ScheduledMessagesServiceToken } from "../services/scheduled-messages.service";
 
@@ -10,12 +9,12 @@ import { ScheduledMessagesServiceToken } from "../services/scheduled-messages.se
  */
 export function useScheduledNav() {
 	const service = useInjected(ScheduledMessagesServiceToken);
-	const available = useScheduledAvailableRepository();
-	const { messages } = useScheduledMessagesRepository();
+	const { messages, loaded } = useScheduledMessagesRepository();
+	// Once: the events keep it live, and a remount (the layout changing at the breakpoint) reads nothing again.
 	useEffect(() => {
-		if (available) {
+		if (!loaded) {
 			void service.loadScheduled();
 		}
-	}, [service, available]);
+	}, [service, loaded]);
 	return { viewModel: { count: messages.length, visible: messages.length > 0 }, handlers: {} };
 }

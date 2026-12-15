@@ -152,6 +152,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newCloseCmd(opts, stdout),
 		newArchiveCmd(opts, stdout),
 		newReopenCmd(opts, stdout),
+		newScheduledCmd(opts, stdin, stdout),
 		newMuteCmd(opts, stdout),
 		newUnmuteCmd(opts, stdout),
 		newFollowCmd(opts, stdout),

@@ -7,7 +7,6 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { formatBinding } from "@/shared/lib/chord";
 import { isMacPlatform } from "@/shared/lib/platform";
 import { useScheduleDraftRepository } from "../repositories/use-schedule-draft.repository";
-import { useScheduledAvailableRepository } from "../repositories/use-scheduled-available.repository";
 
 export interface ScheduleLaterProps {
 	/** The composer's view scope: the picker's draft is kept under it. */
@@ -27,9 +26,8 @@ export function useScheduleLater({ scope, where, canSchedule }: ScheduleLaterPro
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const publishScope = useId();
-	const available = useScheduledAvailableRepository();
 	const open = useScheduleDraftRepository(scope).open;
-	const ready = available && canSchedule && !open;
+	const ready = canSchedule && !open;
 
 	useEffect(() => {
 		void actions.publish(publishScope, [], {
@@ -42,7 +40,6 @@ export function useScheduleLater({ scope, where, canSchedule }: ScheduleLaterPro
 
 	return {
 		viewModel: {
-			available,
 			enabled: canSchedule,
 			label: translate("scheduled.sendLater"),
 			hint: translate("scheduled.sendLater.hint", {

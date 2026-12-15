@@ -402,33 +402,50 @@ with its button and with no thread, then the form in a dialog and on a phone in 
 missing), drawn with the live form's own view over sample data.
 
 ## scheduled-messages
-**Send later** (#309): a message written now and posted by the hub later, as you. **Part 2, the web that needs no API:** the commands run
-against an in-memory stand-in (`createInMemoryScheduledMessagesAdapter`: the hub's limits, nothing is ever posted), and everything is
-offered only where `scheduledMessagesAvailable` (the dev server and the e2e build, `VITE_SCHEDULED_MESSAGES=1`), so no person in a real
-build trusts a message to it. The wiring brief swaps the adapter for the API (`post_message`/`reply_to_thread` with `send_at`,
-`list_scheduled_messages`, `edit_scheduled_message`, `cancel_scheduled_message`, `send_scheduled_message_now`), makes the slice
-project `message.scheduled|schedule_edited|schedule_cancelled`, and deletes the flag. **In the composer** (`chat`'s `ComposerView`, the
+**Send later** (#309): a message written now and posted by the hub later, as you. **In the composer** (`chat`'s `ComposerView`, the
 smallest hook): a **Send later** button beside Send (`ScheduleLaterView`) and `composer.sendLater` (`⌘⇧↵`, also while typing) open the
 time picker (`SchedulePickerDialogView`; on a phone the usual sheet): quick choices (In 1 hour, In 3 hours, Tomorrow morning 09:00,
 Monday morning 09:00, left out when Monday is tomorrow) and **At…** with a date and a time, all in the viewer's time zone (named under the
 fields), the chosen time in words, a refusal in words (nothing chosen, incomplete, less than a minute ahead, more than 30 days ahead,
-or the hub's hint). Its button runs `scheduled.schedule` (`ScheduleMessageCommand`, quiet failure, the picker shows the refusal); the
-composer clears its text only once that succeeded, and starts the conversation with your agent first when it is not there yet. Under the
-composer, while something is scheduled for the thread (or for new threads in the space), `ScheduledLineView`: "Scheduled (n) · Next:
-Today at 15:02 · View". **The list** is a place of its own, `/scheduled` (`ScheduledListView`; `g q`, `nav.scheduled`), reached from a
-sidebar row under the Inbox (`ScheduledNavView`, only while something is scheduled, as Starred is) and from that line: it is a work
-queue, not a preference, so it is not in Settings. Rows soonest first, each with where it goes (`#dev`, a person), the thread's title or
-"New thread", the first line, when it goes out and how far off, and **Edit** (`scheduled.edit`, `e`: the text and the time in the same
-picker), **Reschedule** (`scheduled.reschedule`, `t`), **Send now** (`scheduled.sendNow`, `s`) and **Cancel** (`scheduled.cancel`,
-`⇧C`; no confirmation yet, its text is gone), also as the selected row's keys (`scheduled-message` context, one selectable list);
-loading, failed (with Try again) and empty (what lands here and how to put something here). The picker's draft is a slice by view scope
-(`scheduleDrafts`, the local `change_schedule_draft` command; ends with its view), the messages a slice (`scheduledMessages`, reset on
-sign-out). The types the wiring maps to: `ScheduledMessage` (`id` `sch_…`, `target`: `ScheduledTarget`, `body`, `sendAt`, `state`),
-`ScheduleInput`, `EditScheduledInput`, and the view models `SchedulePickerViewModel`, `ScheduledRowViewModel`,
-`ScheduledListViewModel`; the port is `IScheduledMessagesAdapter`, the reads and drafts `IScheduledMessagesService`
-(`loadScheduled`, `changeDraft`). The pure parts: `schedule-time.mapper` (quick choices, the 1 minute to 30 days check, "Today at
-15:02"), `schedule-picker.mapper`, `scheduled-rows.mapper`. The specimens are their own feature, `scheduled-messages-specimens`
-(`ScheduledMessagesSpecimensView` in the workshop): the picker in its states and on a phone, the list in each state, the line.
+or what the hub refused with: `problem.schedule_too_soon|schedule_too_far|too_many_scheduled_messages|secret_detected|…` in our words,
+shown in the dialog where it was asked). **Holding a message is the chat's own commands**: the picker's button runs `message.send` with
+a `sendAt` and `form` (quiet failure), which makes `post_message`, `post_direct_message` or `reply_to_thread` with `send_at`; the hub answers 202
+and nothing is shown or stored until `message.scheduled` arrives (no optimistic message). The composer clears its text only once the hub
+accepted it, and starts the conversation with your agent first when it is not there yet. Under the composer, while something is waiting
+for the thread (or for new threads in the space), `ScheduledLineView`: "Scheduled (n) · Next: Today at 15:02 · View". A sidebar row under
+the Inbox (`ScheduledNavView`, only while you hold something, as Starred is) leads to the list.
+
+**State is the author's own stream** (`scheduledMessages` slice, reset on sign-out): `list_scheduled_messages` (all pages) seeds it
+(`ListScheduledMessagesCommand`; merges by id, the newest `version` wins, a message that failed beats its pending copy, and a cancelled or
+sent one is not brought back by an older read); `message.scheduled` adds one, `message.schedule_edited` changes its text, time and `version`,
+`message.schedule_failed` marks it `failed` with the hub's `code` and words, and `message.schedule_cancelled` and the `message.posted`
+that carries `scheduled_id` remove it. `edit_scheduled_message` (`If-Match` the `version` the picker was opened at),
+`cancel_scheduled_message` and `send_scheduled_message_now` dispatch nothing: the change arrives as the event. A posted message the hub
+sent more than 2 minutes late carries `scheduled_for`, and the message says "scheduled for Dec 16, 2026, 4:45 PM" next to its time
+(`channels`' `Message.scheduledFor`, `chat`'s message meta). The picker's draft is a slice by view scope (`scheduleDrafts`, the local
+`change_schedule_draft` command; ends with its view), and so is the question before a cancel (`scheduledCancellations`,
+`change_scheduled_cancellation`). Model: `ScheduledMessage` (`id` `sch_…`, `spaceId`, `threadId` or null for a new thread, `body`, `sendAt`,
+`version`, `state` `pending|failed`, `failure`), port `IScheduledMessagesAdapter` (`list`, `edit`, `cancel`, `sendNow`; the stand-in of
+the first part is gone, `fakeScheduledMessagesAdapter` is the test fake), service `IScheduledMessagesService` (`loadScheduled`,
+`changeDraft`). The pure parts: `schedule-time.mapper` (quick choices, the 1 minute to 30 days check, "Today at 15:02"),
+`schedule-picker.mapper`, `scheduled-order.mapper`. The e2e hub is `e2e/scheduled-mocks.ts` (`mockScheduledHub`: answers the operations and
+publishes their events; `postDue` plays the hub's timer, `fail` a failure).
+
+## scheduled-list
+The Scheduled page (#309): `/scheduled` (`ScheduledListView`; `g q`, `nav.scheduled`), a place of its own and a work queue, not a preference,
+so it is not in Settings. Its own feature (the state, commands and actions are `scheduled-messages`') so that it can name where a message
+goes with the chat's channel and conversation names without the chat's composer and this page importing each other. Rows soonest first,
+each with where it goes (`#dev`, the person; `placeOf`), the thread's title (read when the store lacks the thread) or "New thread", the
+first line, when it goes out and how far off, and **Edit** (`scheduled.edit`, `e`: the text and the time in the same picker),
+**Reschedule** (`scheduled.reschedule`, `t`), **Send now** (`scheduled.sendNow`, `s`) and **Cancel**, also as the selected row's keys
+(`scheduled-message` context, one selectable list). **Cancel asks first** (`scheduled.askCancel`, `⇧C`, opens the question in a dialog,
+`scheduled.dropCancel` drops it, `scheduled.cancel` is the confirmation): it erases the text everywhere, with no undo. **A message the hub could
+not post** (`failed`: access lost, the loop guard, the secret check, more than 24 hours overdue) says "Not sent." and why in plain words
+(`scheduled.failure.<code>`, the hub's own words for a code we don't know) and "Was for Today at 09:00"; it can only be cancelled ("Cancel and
+erase the text"), so Edit, Reschedule and Send now and their keys are not there. Loading, failed (with Try again) and empty (what lands
+here and how to put something here) states. The pure parts: `scheduled-rows.mapper`, `scheduled-places.mapper`, `scheduled-cancel.mapper`.
+The specimens are their own feature, `scheduled-messages-specimens` (`ScheduledMessagesSpecimensView` in the workshop): the picker in its
+states and on a phone, the list in each state (with a failed row), the line.
 
 ## command-runs
 A command's run in a thread (#752, ADR-0038 amendment 2, point 5), live. **The result card:** a message with a `command_result@1` card

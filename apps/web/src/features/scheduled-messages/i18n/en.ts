@@ -5,33 +5,17 @@ export const en = {
 	"scheduled.count": "Scheduled ({count})",
 	"actions.nav.scheduled": "Go to your scheduled messages",
 	"actions.composer.sendLater": "Send later…",
-	"actions.scheduled.schedule": "Schedule the message",
 	"actions.scheduled.edit": "Edit the scheduled message",
 	"actions.scheduled.reschedule": "Reschedule the message",
 	"actions.scheduled.update": "Save the scheduled message",
 	"actions.scheduled.sendNow": "Send the scheduled message now",
-	"actions.scheduled.cancel": "Cancel the scheduled message",
+	"actions.scheduled.askCancel": "Cancel the scheduled message…",
+	"actions.scheduled.dropCancel": "Keep the scheduled message",
+	"actions.scheduled.cancel": "Cancel the scheduled message and erase its text",
 
 	"scheduled.sendLater": "Send later",
 	"scheduled.sendLater.hint": "Send later · {keys}",
 
-	"scheduled.title": "Scheduled",
-	"scheduled.description":
-		"Messages you wrote now and the hub sends later, as you. Only you see them.",
-	"scheduled.descriptionCount":
-		"{count}: written now, sent by the hub at the time shown, as you. Only you see them.",
-	"scheduled.loading": "Loading your scheduled messages…",
-	"scheduled.failed": "Couldn't load your scheduled messages.",
-	"scheduled.empty": "Nothing scheduled.",
-	"scheduled.empty.hint":
-		"Write a message and choose Send later in its composer to have the hub send it at a time you pick, up to 30 days ahead.",
-	"scheduled.edit": "Edit",
-	"scheduled.reschedule": "Reschedule",
-	"scheduled.sendNow": "Send now",
-	"scheduled.cancel": "Cancel",
-	"scheduled.row.newThread": "New thread",
-	"scheduled.row.thread": "A thread",
-	"scheduled.row.when": "{when} · {relative}",
 	"scheduled.line.next": "Next: {when}",
 	"scheduled.line.open": "View",
 
@@ -75,4 +59,21 @@ export const en = {
 	"scheduled.error.tooFar": "Pick a time within the next 30 days (until {latest}).",
 	"scheduled.error.empty": "A message needs some text.",
 	"scheduled.error.refused": "The message couldn't be scheduled. Try again.",
+
+	"scheduled.postedLate": "scheduled for {time}",
+
+	"problem.schedule_too_soon": "Pick a time at least 1 minute from now.",
+	"problem.schedule_too_far": "Pick a time within the next 30 days.",
+	"problem.too_many_scheduled_messages":
+		"You have 50 messages scheduled already. Send or cancel one first.",
+	"problem.scheduled_message_not_found":
+		"That scheduled message is gone: it was sent or cancelled.",
+	"problem.scheduled_message_closed":
+		"That message was sent, cancelled or could not be sent, so it can't be changed.",
+	"problem.scheduled_message_version_mismatch":
+		"It changed since you opened it, maybe on another device. Close this and open it again.",
+	"problem.schedule_cannot_answer_ask":
+		"A scheduled reply can't answer a question. Send it now to answer.",
+	"problem.secret_detected":
+		"This seems to contain a secret (a key or a password). Take it out and try again.",
 } as const;

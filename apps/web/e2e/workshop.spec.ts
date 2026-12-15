@@ -404,15 +404,32 @@ for (const theme of themes) {
 
 				const lists = specimens.locator('[data-specimen-part="list"]');
 				const ready = lists.locator('[data-frame="ready"]').getByRole("listitem");
-				await expect(ready).toHaveCount(3);
-				await expect(ready.nth(0)).toContainText("#dev");
-				await expect(ready.nth(0)).toContainText("Retry queue: two retries finish together");
-				await expect(ready.nth(0)).toContainText("Today at 15:02 · in 4 h");
-				await expect(ready.nth(0)).toHaveAttribute("aria-current", "true");
-				await expect(ready.nth(1)).toContainText("New thread");
-				await expect(ready.nth(2)).toContainText("Mon, Dec 21 at 09:00");
+				await expect(ready).toHaveCount(4);
+				// The message the hub could not post is first (its time is past): why, in words, and only Cancel.
+				const notSent = ready.filter({ hasText: "Not sent." });
+				await expect(notSent).toHaveCount(1);
+				await expect(notSent).toContainText(
+					"The hub was down at its time and it was more than a day late, so it wasn't sent.",
+				);
+				await expect(notSent).toContainText("Was for Tue, Dec 15 at 09:00");
+				await expect(
+					notSent.getByRole("button", { name: "Cancel and erase the text" }),
+				).toBeVisible();
+				for (const action of ["Edit", "Reschedule", "Send now"]) {
+					await expect(notSent.getByRole("button", { name: action })).toHaveCount(0);
+				}
+				const first = ready.filter({ hasText: "Retry queue: two retries finish together" }).filter({
+					hasText: "Today at 15:02",
+				});
+				await expect(first).toContainText("#dev");
+				await expect(first).toContainText("Today at 15:02 · in 4 h");
+				await expect(first).toHaveAttribute("aria-current", "true");
+				await expect(
+					ready.filter({ hasText: "New thread" }).filter({ hasText: "Tomorrow" }),
+				).toHaveCount(1);
+				await expect(ready.filter({ hasText: "Mon, Dec 21 at 09:00" })).toHaveCount(1);
 				for (const action of ["Edit", "Reschedule", "Send now", "Cancel"]) {
-					await expect(ready.nth(0).getByRole("button", { name: action })).toBeVisible();
+					await expect(first.getByRole("button", { name: action })).toBeVisible();
 				}
 				await expect(lists.locator('[data-frame="empty"]')).toContainText("Nothing scheduled.");
 				await expect(lists.locator('[data-frame="loading"]')).toContainText(

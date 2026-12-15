@@ -1,5 +1,5 @@
 import type { CommandFailure } from "@/core/commands/command";
-import { translate } from "@/core/i18n/translate";
+import { isTranslationKey, translate } from "@/core/i18n/translate";
 import type { ScheduleDraft, SchedulePickerViewModel } from "../types/scheduled-message.types";
 import { choicesOf, sendAtOf, timeProblemOf, viewerTimeZone, whenOf } from "./schedule-time.mapper";
 
@@ -46,7 +46,8 @@ export function pickerProblemOf(draft: ScheduleDraft, now: number): string {
 	return timeProblemOf(draft, now);
 }
 
-/** What the hub said when it refused, in its own words: the hint first (what to do), else what went wrong. */
+/** Why the hub refused, in our words for the codes we know (`problem.<code>`), else in its own: what to do, else what went wrong. */
 export function refusalOfFailure(failure: CommandFailure): string {
-	return failure.hint ?? failure.detail ?? failure.title;
+	const key = `problem.${failure.code}`;
+	return isTranslationKey(key) ? translate(key) : (failure.hint ?? failure.detail ?? failure.title);
 }

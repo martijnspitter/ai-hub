@@ -1,15 +1,13 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icon";
 import { List, ListRow } from "@/shared/ui/list";
-import type {
-	ScheduledListViewModel,
-	ScheduledRowHandlers,
-} from "../types/scheduled-message.types";
+import type { ScheduledListViewModel, ScheduledRowHandlers } from "../types/scheduled-list.types";
 
 /**
  * The Scheduled list's body in each of its states (#309): loading, failed (with a retry), empty (what lands here and
  * how to put something here), or the rows soonest first, each with where it goes, its first line, when it goes out and
- * what can be done with it. Pure over its view model, so the workshop draws every state with sample data.
+ * what can be done with it. A message the hub could not post says why in plain words, and can only be cancelled. Pure over its view model, so the workshop draws every state with sample data.
  */
 export function ScheduledRowsView({
 	list,
@@ -50,25 +48,42 @@ export function ScheduledRowsView({
 					onSelect={() => handlers.onSelect(row.id)}
 					className="px-3 py-3"
 				>
-					<div className="flex flex-col gap-2" data-sending={row.sending || undefined}>
+					<div className="flex flex-col gap-2" data-state={row.state}>
 						<header className="flex flex-wrap items-baseline gap-x-2 text-sm">
 							<span className="font-medium">{row.where}</span>
 							<span className="min-w-0 truncate text-ink-muted">{row.thread}</span>
 							<time dateTime={row.datetime} className="ml-auto text-ink-muted text-xs">
-								{translate("scheduled.row.when", { when: row.when, relative: row.relative })}
+								{row.state === "failed"
+									? translate("scheduled.row.wasFor", { when: row.when })
+									: translate("scheduled.row.when", { when: row.when, relative: row.relative })}
 							</time>
 						</header>
+						{row.state === "failed" && (
+							<p className="flex items-start gap-2 text-danger text-sm">
+								<Icon name="blocked" />
+								<span>
+									<strong className="font-medium">{translate("scheduled.row.notSent")}</strong>{" "}
+									{row.failure}
+								</span>
+							</p>
+						)}
 						<p className="text-sm">{row.snippet}</p>
 						<footer className="flex flex-wrap gap-2">
-							<Button onClick={() => handlers.onEdit(row.id)}>{translate("scheduled.edit")}</Button>
-							<Button onClick={() => handlers.onReschedule(row.id)}>
-								{translate("scheduled.reschedule")}
-							</Button>
-							<Button onClick={() => handlers.onSendNow(row.id)}>
-								{translate("scheduled.sendNow")}
-							</Button>
+							{row.state !== "failed" && (
+								<>
+									<Button onClick={() => handlers.onEdit(row.id)}>
+										{translate("scheduled.edit")}
+									</Button>
+									<Button onClick={() => handlers.onReschedule(row.id)}>
+										{translate("scheduled.reschedule")}
+									</Button>
+									<Button onClick={() => handlers.onSendNow(row.id)}>
+										{translate("scheduled.sendNow")}
+									</Button>
+								</>
+							)}
 							<Button variant="ghost" onClick={() => handlers.onCancel(row.id)}>
-								{translate("scheduled.cancel")}
+								{translate(row.state === "failed" ? "scheduled.cancelFailed" : "scheduled.cancel")}
 							</Button>
 						</footer>
 					</div>

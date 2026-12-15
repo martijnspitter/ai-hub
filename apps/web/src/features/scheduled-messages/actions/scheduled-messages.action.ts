@@ -3,13 +3,14 @@ import { withQuietFailure } from "@/core/commands/command";
 import { NavigateCommand } from "@/core/commands/navigate.command";
 import { CancelScheduledMessageCommand } from "../commands/cancel-scheduled-message.command";
 import { ChangeScheduleDraftCommand } from "../commands/change-schedule-draft.command";
+import { ChangeScheduledCancellationCommand } from "../commands/change-scheduled-cancellation.command";
 import { EditScheduledMessageCommand } from "../commands/edit-scheduled-message.command";
-import { ScheduleMessageCommand } from "../commands/schedule-message.command";
 import { SendScheduledMessageNowCommand } from "../commands/send-scheduled-message-now.command";
 
 const openedPicker = {
 	open: true,
 	scheduledId: "",
+	version: 0,
 	body: "",
 	choice: null,
 	date: "",
@@ -22,13 +23,13 @@ const openedPicker = {
 /**
  * Send later (#309). While a composer with something to send is on screen it publishes `scheduleScope` (the scope of its
  * time picker), `scheduleWhere` (where the message goes, for the picker to name) and `canSchedule`: `composer.sendLater`
- * opens the picker, and the picker's button runs `scheduled.schedule` with `kind`, `spaceId`, `threadId` (empty starts a
- * thread), `where`, `threadTitle`, `body` and `sendAt` (RFC 3339).
+ * opens the picker, and the picker's button runs the chat's `message.send` with a `sendAt` (RFC 3339).
  *
- * The Scheduled list publishes each row's `scheduledId`, `body`, `where`, `date`, `time` and the picker's `scope`
- * (`scheduled-message`): `scheduled.edit` and `scheduled.reschedule` open the picker on it, whose button runs
- * `scheduled.update` (`scheduledId`, `sendAt`, and for an edit `body`); `scheduled.sendNow` posts it now and
- * `scheduled.cancel` drops it.
+ * The Scheduled list publishes each row's `scheduledId`, `version`, `state` (`pending` or `failed`), `body`, `snippet`,
+ * `where`, `date`, `time` and the picker's `scope` (`scheduled-message`): `scheduled.edit` and `scheduled.reschedule` open the
+ * picker on it, whose button runs `scheduled.update` (`scheduledId`, `version`, `sendAt`, and for an edit `body`);
+ * `scheduled.sendNow` posts it now. A failed one can only be cancelled. Cancelling erases the text with no undo, so
+ * `scheduled.askCancel` asks first (`scheduled.dropCancel` drops the question) and `scheduled.cancel` is the confirmation.
  */
 export const scheduledMessagesActions = [
 	defineAction({
@@ -47,44 +48,20 @@ export const scheduledMessagesActions = [
 				: null,
 	}),
 	defineAction({
-		id: "scheduled.schedule",
-		group: "composer",
-		label: "actions.scheduled.schedule",
-		where: "global",
-		command: ({ data }) =>
-			data.spaceId &&
-			data.body &&
-			data.sendAt &&
-			(data.kind === "channel" || data.kind === "direct")
-				? withQuietFailure(
-						ScheduleMessageCommand({
-							target: {
-								kind: data.kind,
-								spaceId: data.spaceId,
-								threadId: data.threadId || null,
-								where: data.where ?? "",
-								threadTitle: data.threadTitle ?? "",
-							},
-							body: data.body,
-							sendAt: data.sendAt,
-						}),
-					)
-				: null,
-	}),
-	defineAction({
 		id: "scheduled.edit",
 		group: "scheduled",
 		label: "actions.scheduled.edit",
 		where: "scheduled-message",
 		keybinding: "e",
 		command: ({ data }) =>
-			data.scope && data.scheduledId
+			data.scope && data.scheduledId && data.state !== "failed"
 				? ChangeScheduleDraftCommand({
 						scope: data.scope,
 						change: {
 							...openedPicker,
 							mode: "edit",
 							scheduledId: data.scheduledId,
+							version: Number(data.version),
 							body: data.body ?? "",
 							where: data.where ?? "",
 							choice: "custom",
@@ -101,13 +78,14 @@ export const scheduledMessagesActions = [
 		where: "scheduled-message",
 		keybinding: "t",
 		command: ({ data }) =>
-			data.scope && data.scheduledId
+			data.scope && data.scheduledId && data.state !== "failed"
 				? ChangeScheduleDraftCommand({
 						scope: data.scope,
 						change: {
 							...openedPicker,
 							mode: "reschedule",
 							scheduledId: data.scheduledId,
+							version: Number(data.version),
 							where: data.where ?? "",
 							choice: "custom",
 							date: data.date ?? "",
@@ -122,10 +100,11 @@ export const scheduledMessagesActions = [
 		label: "actions.scheduled.update",
 		where: "global",
 		command: ({ data }) =>
-			data.scheduledId && data.sendAt
+			data.scheduledId && data.version && data.sendAt
 				? withQuietFailure(
 						EditScheduledMessageCommand({
 							id: data.scheduledId,
+							version: Number(data.version),
 							sendAt: data.sendAt,
 							...(data.body ? { body: data.body } : {}),
 						}),
@@ -139,14 +118,43 @@ export const scheduledMessagesActions = [
 		where: "scheduled-message",
 		keybinding: "s",
 		command: ({ data }) =>
-			data.scheduledId ? SendScheduledMessageNowCommand({ id: data.scheduledId }) : null,
+			data.scheduledId && data.state !== "failed"
+				? SendScheduledMessageNowCommand({ id: data.scheduledId })
+				: null,
+	}),
+	defineAction({
+		id: "scheduled.askCancel",
+		group: "scheduled",
+		label: "actions.scheduled.askCancel",
+		where: "scheduled-message",
+		keybinding: "shift+c",
+		command: ({ data }) =>
+			data.scope && data.scheduledId
+				? ChangeScheduledCancellationCommand({
+						scope: data.scope,
+						cancellation: {
+							id: data.scheduledId,
+							where: data.where ?? "",
+							snippet: data.snippet ?? "",
+						},
+					})
+				: null,
+	}),
+	defineAction({
+		id: "scheduled.dropCancel",
+		group: "scheduled",
+		label: "actions.scheduled.dropCancel",
+		where: "global",
+		command: ({ data }) =>
+			data.scope
+				? ChangeScheduledCancellationCommand({ scope: data.scope, cancellation: null })
+				: null,
 	}),
 	defineAction({
 		id: "scheduled.cancel",
 		group: "scheduled",
 		label: "actions.scheduled.cancel",
-		where: "scheduled-message",
-		keybinding: "shift+c",
+		where: "global",
 		command: ({ data }) =>
 			data.scheduledId ? CancelScheduledMessageCommand({ id: data.scheduledId }) : null,
 	}),
