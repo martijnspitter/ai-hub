@@ -34,7 +34,9 @@ Each time you are woken (a sub-agent ended, or someone wrote in your thread):
 
 ## Writing a brief
 Start from the issue (`gh issue view <n> -R martijnspitter/ai-hub --comments`). Every brief says: the issue and its
-acceptance; what to read first (GLOSSARY.md, the ADRs it touches, the area's AGENTS.md); "tests first (tdd skill)";
+acceptance; **its first step: set the issue to In progress**
+(`gh api -X PATCH repos/martijnspitter/ai-hub/issues/<n> -f status="In progress"`, project-management skill; for an issue
+split over several briefs you set it yourself before the first one, and the briefs leave it alone); what to read first (GLOSSARY.md, the ADRs it touches, the area's AGENTS.md); "tests first (tdd skill)";
 the branch name; a free `E2E_PORT` and lane database if it needs a hub of its own (never :8080, never `make dev`),
 removed again before it reports;
 for UI work, "the reviewer looks with `make preview PR=<n>` (a seeded hub) and the `screenshots` artifact of the PR's CI run

@@ -1,6 +1,6 @@
 ---
 name: project-management
-description: Keep AI Hub's plan true to the work. Updates docs/ROADMAP.md whenever an issue is completed, files new issues in the right milestone and epic with dependencies, finds issues and docs an owner decision contradicts, and runs roadmap reviews. Use when you finish, merge or close an issue, create or move issues, reorganise milestones or epics, record an owner decision that changes earlier plans, or are asked to review the roadmap or the open issues.
+description: Keep AI Hub's plan true to the work. Updates docs/ROADMAP.md whenever an issue is completed, files new issues in the right milestone and epic with dependencies, finds issues and docs an owner decision contradicts, and runs roadmap reviews. Use when you start, park, finish, merge or close an issue, create or move issues, reorganise milestones or epics, record an owner decision that changes earlier plans, or are asked to review the roadmap or the open issues.
 ---
 
 # Project management
@@ -63,6 +63,27 @@ Every issue is **assigned to the developer whose agent filed it** (the agent's o
 assigns the author when you forget. Every open issue has **exactly one milestone and one parent epic** (sub-issue of the milestone's epic or of a slice
 epic under it), a `type/*` label and one or more `area/*` labels. Ideas that fit no milestone get `priority/later`
 and no milestone, never a wrong one.
+
+## An issue's status: what is being worked on
+GitHub's **issue status** (a public preview, on in this repo: Backlog, Todo, In progress, In review, Done, Not planned,
+Duplicate) is the real state of an issue, not a label or a Project. It shows in every issue list (the `status:` filter,
+the *Active* filter), so the owner sees what is being built. `gh issue edit` has no flag for it; set it by name:
+
+```sh
+gh api -X PATCH repos/martijnspitter/ai-hub/issues/<n> -f status="In progress"
+gh api repos/martijnspitter/ai-hub/issues/<n> --jq .status.name     # check it
+```
+
+| When | Status | Who sets it |
+|---|---|---|
+| filed (assigned to the owner) | Todo (Backlog for `priority/later`) | GitHub |
+| work starts: a session or a sub-agent's brief takes it | **In progress** | **the agent, as its first step** (the hub skill's rule); the lead for an issue split over several briefs |
+| a PR says `Closes #n` | In review (a draft PR: In progress) | GitHub |
+| that PR merges | Done | GitHub |
+| a slice PR says only `Refs #n` (a multi-slice issue) | stays In progress until the last slice closes it | — |
+| parked or handed back unfinished | back to Todo (Backlog for `priority/later`), and why in the thread | the agent |
+
+If the preview goes away and the field with it, skip the step: nothing else depends on it.
 
 ## When an issue is completed (the rule)
 In the pull request that completes it (preferred; otherwise a follow-up PR right after the merge):
