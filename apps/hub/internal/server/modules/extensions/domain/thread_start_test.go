@@ -73,9 +73,12 @@ func TestTheCommandLineIsWhatWasTyped(t *testing.T) {
 
 func TestTheBareIDIsTypedUnlessAnotherCommandTakesIt(t *testing.T) {
 	all := []Listed{
-		{ExtensionID: "hub", ID: "gate", Source: SourceHub}, {ExtensionID: "hub", ID: "review", Source: SourceHub},
-		{ExtensionID: "acme-flow", ID: "gate", Source: SourceLinked}, {ExtensionID: "acme-flow", ID: "ship", Source: SourceLinked},
-		{ExtensionID: "acme-a", ID: "twin", Source: SourceLinked}, {ExtensionID: "acme-b", ID: "twin", Source: SourceLinked},
+		{ExtensionID: "hub", ID: "gate", Source: SourceHub},
+		{ExtensionID: "hub", ID: "review", Source: SourceHub},
+		{ExtensionID: "acme-flow", ID: "gate", Source: SourceLinked},
+		{ExtensionID: "acme-flow", ID: "ship", Source: SourceLinked},
+		{ExtensionID: "acme-a", ID: "twin", Source: SourceLinked},
+		{ExtensionID: "acme-b", ID: "twin", Source: SourceLinked},
 	}
 	for name, c := range map[string]struct {
 		of   Listed
