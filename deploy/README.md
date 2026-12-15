@@ -302,6 +302,17 @@ session tokens minted, thread wake grants and agent policy changes. It is a view
 `hub admin rebuild` and needs no state of its own. Person and agent tokens people mint themselves are not events yet,
 so they are not in it.
 
+## Sub-agents at work at once (#770)
+
+The hub sets **no limit** on how many sub-agents a swarm has at work: each owner decides in **My agent → Swarm settings**
+(any number from 1, 4 until they choose one), because they know their hardware. A running swarm follows the number live;
+`hub daemon`'s `--max-sub-agents` (`HUB_DAEMON_MAX_SUB_AGENTS`) can still hold one machine to fewer. What protects the
+hub stays: the loop guard and the agent's write rate limit (`HUB_AGENT_RATE_LIMIT`), which sub-agents count in.
+
+`HUB_MAX_SUB_AGENTS` (the old server cap, default 4) and `limits.max_sub_agents` in the config file are **ignored**: the
+server still starts with them set and logs a warning each time. Remove them; they stop being read in the next release.
+Swarms started with a cap of their own (`hub swarm start --max-sub-agents n`, or before this change) keep it.
+
 ## Upgrading a hub with data
 
 1. **Back up** (above).

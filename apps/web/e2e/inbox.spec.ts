@@ -22,6 +22,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { readsSettled } from "./settle";
 
 type InboxItem = components["schemas"]["InboxItem"];
 
@@ -130,23 +131,34 @@ test("o opens the focused item's thread and e marks it done: the same actions as
 	await mockInbox(page, [item]);
 	const done = await mockCompleteInboxItem(page);
 	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	const open = entry.getByRole("link", { name: "Open" });
+	// An item of a space not yet read as a channel links to a direct conversation, so `o` waits for the channel's page.
+	const ready = async () => {
+		await expect(open).toHaveAttribute("href", "/channels/dev/threads/msg_ask");
+		// The inbox is read twice (the sidebar's and the page's): an answer that lands after `e` would bring the item back.
+		await readsSettled(page);
+	};
 
 	// Without focus on an item the keys do nothing.
 	await page.goto("/inbox");
-	await expect(entry).toBeVisible();
+	await ready();
 	await page.keyboard.press("e");
 	await page.keyboard.press("o");
 	await expect(page).toHaveURL(/\/inbox$/);
 	expect(done).toHaveLength(0);
 
+	// Focus selects the item; its keys work once it is the selected one.
 	await entry.getByRole("button", { name: "Done" }).focus();
+	await expect(entry).toHaveAttribute("data-selected", "true");
 	await page.keyboard.press("e");
 	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
 	await expect.poll(() => done.length).toBe(1);
 
 	await page.goto("/inbox");
 	await mockMarkThreadRead(page);
-	await entry.getByRole("link", { name: "Open" }).focus();
+	await ready();
+	await open.focus();
+	await expect(entry).toHaveAttribute("data-selected", "true");
 	await page.keyboard.press("o");
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_ask$/);
 });

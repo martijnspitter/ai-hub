@@ -40,19 +40,22 @@ export interface SwarmChannel {
 	readonly threads: Record<string, SwarmMessage[]>;
 }
 
-/** How your agent's swarms run (`get_swarm_settings`); empty and 0 mean "not set". */
+/** How many sub-agents may be at work at once until the owner chooses a number (#770); the hub's default, no hub limit above it. */
+export const DEFAULT_MAX_SUB_AGENTS = 4;
+
+/** How your agent's swarms run (`get_swarm_settings`); an empty model is "not set". */
 export interface SwarmSettings {
 	readonly model: string;
 	readonly subAgentModel: string;
+	/** What the owner's setting allows: at least 1, no upper bound (#770). */
 	readonly maxSubAgents: number;
-	readonly hubMaxSubAgents: number;
 }
 
 /** What is typed into the settings form; fields not touched are absent. */
 export interface SwarmSettingsDraft {
 	readonly model?: string;
 	readonly subAgentModel?: string;
-	/** As typed: a number, or empty for the hub's limit. */
+	/** As typed: a whole number of 1 or more. */
 	readonly maxSubAgents?: string;
 }
 

@@ -5573,8 +5573,19 @@ type RunCommandRequest struct {
 	// Args Argument values by argument id, as text.
 	Args *map[string]string `json:"args,omitempty"`
 
-	// Thread Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread.
+	// Repo With `space`: the repo the new thread works in (#291), as `post_message`'s `repo`: a normalised remote on the org's list
+	// (422 `invalid_repo`, 422 `unknown_repo`). It starts the thread's cascade, and a bare `#12` argument takes it. Default: the
+	// channel's. 422 `repo_needs_space` (field `/repo`) with `thread`, which has its own.
+	Repo *string `json:"repo,omitempty"`
+
+	// Space A channel, by id (`spc_…`) or name: the hub starts a new thread there and runs the command in it. Exactly one of `thread` and `space`.
+	Space *string `json:"space,omitempty"`
+
+	// Thread Any message id (`msg_…`) of the thread the command runs in. Exactly one of `thread` and `space`.
 	Thread *string `json:"thread,omitempty"`
+
+	// Title With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`.
+	Title *string `json:"title,omitempty"`
 }
 
 // Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
@@ -6157,7 +6168,8 @@ type SetStarRequest struct {
 
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
-	// MaxSubAgents 0 clears it; at most the hub's limit.
+	// MaxSubAgents At least 1, with no upper bound (#770): 0 and below get 422 `invalid_max_sub_agents`. (The schema still says 0:
+	// 0 used to clear the number, and a tighter bound would break clients built before.)
 	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
 
 	// Model Empty clears it.
@@ -6207,7 +6219,8 @@ type SpaceStarSetPayload struct {
 
 // StartSwarmRequest defines model for StartSwarmRequest.
 type StartSwarmRequest struct {
-	// MaxSubAgents At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+	// MaxSubAgents This swarm's own cap on sub-agents at work at once (#770). Leave it out and the swarm follows the owner's swarm
+	// setting live (4 until they choose a number), which is what you want: set one only to run fewer.
 	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
 
 	// Title The job, in a few words.
@@ -6373,7 +6386,9 @@ type Swarm struct {
 	// Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
 	LeadThreadId *string `json:"lead_thread_id,omitempty"`
 
-	// MaxSubAgents How many sub-agents may be at work at once.
+	// MaxSubAgents How many sub-agents may be at work at once, now (#770): the swarm's own cap when it was started with one
+	// (`hub swarm start --max-sub-agents`), else the owner's swarm setting as it is at the time, which a swarm
+	// follows live: raise it and the lead may add more.
 	MaxSubAgents int `json:"max_sub_agents"`
 
 	// State `working` until the swarm stops (its channel is archived then).
@@ -6395,12 +6410,14 @@ type SwarmChannelOpenedPayload struct {
 	Title   string `json:"title"`
 }
 
-// SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
+// SwarmSettings How an agent's swarms run. An empty model is "not set".
 type SwarmSettings struct {
-	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+	// HubMaxSubAgents Deprecated (#770), removed with the next API version: the hub has no limit any more. Equal to `max_sub_agents`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	HubMaxSubAgents int `json:"hub_max_sub_agents"`
 
-	// MaxSubAgents How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+	// MaxSubAgents How many sub-agents the agent's swarms may have at work at once (#770): what the owner chose, else 4. No
+	// upper bound; a swarm without a cap of its own follows it live.
 	MaxSubAgents int `json:"max_sub_agents"`
 
 	// Model The model the agent's own turns run on; empty for the daemon's default (`--model`).
@@ -6412,7 +6429,9 @@ type SwarmSettings struct {
 
 // SwarmSettingsUpdatedPayload The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
 type SwarmSettingsUpdatedPayload struct {
-	AgentId       string `json:"agent_id"`
+	AgentId string `json:"agent_id"`
+
+	// MaxSubAgents At most this many sub-agents at work at once; 0 until the owner chose a number (the default, 4, applies,
 	MaxSubAgents  int    `json:"max_sub_agents"`
 	Model         string `json:"model"`
 	SubAgentModel string `json:"sub_agent_model"`
@@ -6420,9 +6439,11 @@ type SwarmSettingsUpdatedPayload struct {
 
 // SwarmStartedPayload The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel.
 type SwarmStartedPayload struct {
-	AgentId      string  `json:"agent_id"`
-	ChannelId    string  `json:"channel_id"`
-	KeyHash      string  `json:"key_hash"`
+	AgentId   string `json:"agent_id"`
+	ChannelId string `json:"channel_id"`
+	KeyHash   string `json:"key_hash"`
+
+	// MaxSubAgents The swarm's own cap on sub-agents at work at once; 0 for none, the owner's setting then (#770).
 	MaxSubAgents int     `json:"max_sub_agents"`
 	SwarmId      string  `json:"swarm_id"`
 	ThreadId     *string `json:"thread_id,omitempty"`
@@ -11720,17 +11741,19 @@ type ClientInterface interface {
 	// GetSwarmSettings My agent's swarm settings
 	//
 	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-	// token (hub daemon reads them before it runs a turn) its own.
+	// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+	// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+	// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+	// an agent token (hub daemon reads them before it runs a turn) its own.
 	//
 	// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
 	GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetSwarmSettingsWithBody Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -11741,8 +11764,9 @@ type ClientInterface interface {
 
 	// SetSwarmSettings Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -11836,7 +11860,8 @@ type ClientInterface interface {
 
 	// RunCommandWithBody Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -11846,6 +11871,19 @@ type ClientInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -11863,7 +11901,8 @@ type ClientInterface interface {
 
 	// RunCommand Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -11873,6 +11912,19 @@ type ClientInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -12665,7 +12717,8 @@ type ClientInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -12677,7 +12730,8 @@ type ClientInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15895,9 +15949,10 @@ func (c *Client) SetAgentProfile(ctx context.Context, params *SetAgentProfilePar
 // GetSwarmSettings My agent's swarm settings
 //
 // How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-// token (hub daemon reads them before it runs a turn) its own.
+// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+// an agent token (hub daemon reads them before it runs a turn) its own.
 //
 // Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
 func (c *Client) GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15914,8 +15969,9 @@ func (c *Client) GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsP
 
 // SetSwarmSettingsWithBody Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -15936,8 +15992,9 @@ func (c *Client) SetSwarmSettingsWithBody(ctx context.Context, params *SetSwarmS
 
 // SetSwarmSettings Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -16111,7 +16168,8 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 
 // RunCommandWithBody Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -16121,6 +16179,19 @@ func (c *Client) UnlinkExtension(ctx context.Context, extensionId ExtensionId, p
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -16148,7 +16219,8 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 
 // RunCommand Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -16158,6 +16230,19 @@ func (c *Client) RunCommandWithBody(ctx context.Context, extensionId ExtensionId
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -17490,7 +17575,8 @@ func (c *Client) StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwa
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes any type of body and a specified content type.
 //
@@ -17512,7 +17598,8 @@ func (c *Client) AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, param
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -31280,9 +31367,10 @@ type ClientWithResponsesInterface interface {
 	// GetSwarmSettingsWithResponse My agent's swarm settings
 	//
 	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-	// token (hub daemon reads them before it runs a turn) its own.
+	// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+	// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+	// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+	// an agent token (hub daemon reads them before it runs a turn) its own.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -31291,8 +31379,9 @@ type ClientWithResponsesInterface interface {
 
 	// SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -31303,8 +31392,9 @@ type ClientWithResponsesInterface interface {
 
 	// SetSwarmSettingsWithResponse Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -31408,7 +31498,8 @@ type ClientWithResponsesInterface interface {
 
 	// RunCommandWithBodyWithResponse Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -31418,6 +31509,19 @@ type ClientWithResponsesInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -31435,7 +31539,8 @@ type ClientWithResponsesInterface interface {
 
 	// RunCommandWithResponse Run a command
 	//
-	// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+	// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+	// channel (`space`), after checking `args` against
 	// the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 	// in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 	// pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -31445,6 +31550,19 @@ type ClientWithResponsesInterface interface {
 	// turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 	// a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 	// names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+	// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+	// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+	// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+	// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+	// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+	// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+	// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+	// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+	// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+	// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+	// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+	// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+	// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 	// A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 	// reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 	// records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -32279,7 +32397,8 @@ type ClientWithResponsesInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32291,7 +32410,8 @@ type ClientWithResponsesInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -42858,9 +42978,10 @@ func (c *ClientWithResponses) SetAgentProfileWithResponse(ctx context.Context, p
 // GetSwarmSettingsWithResponse My agent's swarm settings
 //
 // How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-// token (hub daemon reads them before it runs a turn) its own.
+// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+// an agent token (hub daemon reads them before it runs a turn) its own.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -42875,8 +42996,9 @@ func (c *ClientWithResponses) GetSwarmSettingsWithResponse(ctx context.Context, 
 
 // SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -42893,8 +43015,9 @@ func (c *ClientWithResponses) SetSwarmSettingsWithBodyWithResponse(ctx context.C
 
 // SetSwarmSettingsWithResponse Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -43046,7 +43169,8 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 
 // RunCommandWithBodyWithResponse Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -43056,6 +43180,19 @@ func (c *ClientWithResponses) UnlinkExtensionWithResponse(ctx context.Context, e
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -43079,7 +43216,8 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 
 // RunCommandWithResponse Run a command
 //
-// Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+// Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+// channel (`space`), after checking `args` against
 // the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
 // in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
 // pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -43089,6 +43227,19 @@ func (c *ClientWithResponses) RunCommandWithBodyWithResponse(ctx context.Context
 // turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
 // a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
 // names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+// **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+// when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+// thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+// rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+// that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+// the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+// acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+// the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+// `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+// and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+// normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+// (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+// `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
 // A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
 // reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
 // records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -44247,7 +44398,8 @@ func (c *ClientWithResponses) StopSwarmWithResponse(ctx context.Context, swarmId
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -44265,7 +44417,8 @@ func (c *ClientWithResponses) AddSubAgentWithBodyWithResponse(ctx context.Contex
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

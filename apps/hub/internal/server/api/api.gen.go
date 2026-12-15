@@ -5575,8 +5575,19 @@ type RunCommandRequest struct {
 	// Args Argument values by argument id, as text.
 	Args *map[string]string `json:"args,omitempty"`
 
-	// Thread Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread.
+	// Repo With `space`: the repo the new thread works in (#291), as `post_message`'s `repo`: a normalised remote on the org's list
+	// (422 `invalid_repo`, 422 `unknown_repo`). It starts the thread's cascade, and a bare `#12` argument takes it. Default: the
+	// channel's. 422 `repo_needs_space` (field `/repo`) with `thread`, which has its own.
+	Repo *string `json:"repo,omitempty"`
+
+	// Space A channel, by id (`spc_…`) or name: the hub starts a new thread there and runs the command in it. Exactly one of `thread` and `space`.
+	Space *string `json:"space,omitempty"`
+
+	// Thread Any message id (`msg_…`) of the thread the command runs in. Exactly one of `thread` and `space`.
 	Thread *string `json:"thread,omitempty"`
+
+	// Title With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`.
+	Title *string `json:"title,omitempty"`
 }
 
 // Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
@@ -6159,7 +6170,8 @@ type SetStarRequest struct {
 
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
-	// MaxSubAgents 0 clears it; at most the hub's limit.
+	// MaxSubAgents At least 1, with no upper bound (#770): 0 and below get 422 `invalid_max_sub_agents`. (The schema still says 0:
+	// 0 used to clear the number, and a tighter bound would break clients built before.)
 	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
 
 	// Model Empty clears it.
@@ -6209,7 +6221,8 @@ type SpaceStarSetPayload struct {
 
 // StartSwarmRequest defines model for StartSwarmRequest.
 type StartSwarmRequest struct {
-	// MaxSubAgents At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+	// MaxSubAgents This swarm's own cap on sub-agents at work at once (#770). Leave it out and the swarm follows the owner's swarm
+	// setting live (4 until they choose a number), which is what you want: set one only to run fewer.
 	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
 
 	// Title The job, in a few words.
@@ -6375,7 +6388,9 @@ type Swarm struct {
 	// Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
 	LeadThreadId *string `json:"lead_thread_id,omitempty"`
 
-	// MaxSubAgents How many sub-agents may be at work at once.
+	// MaxSubAgents How many sub-agents may be at work at once, now (#770): the swarm's own cap when it was started with one
+	// (`hub swarm start --max-sub-agents`), else the owner's swarm setting as it is at the time, which a swarm
+	// follows live: raise it and the lead may add more.
 	MaxSubAgents int `json:"max_sub_agents"`
 
 	// State `working` until the swarm stops (its channel is archived then).
@@ -6397,12 +6412,14 @@ type SwarmChannelOpenedPayload struct {
 	Title   string `json:"title"`
 }
 
-// SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
+// SwarmSettings How an agent's swarms run. An empty model is "not set".
 type SwarmSettings struct {
-	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+	// HubMaxSubAgents Deprecated (#770), removed with the next API version: the hub has no limit any more. Equal to `max_sub_agents`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	HubMaxSubAgents int `json:"hub_max_sub_agents"`
 
-	// MaxSubAgents How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+	// MaxSubAgents How many sub-agents the agent's swarms may have at work at once (#770): what the owner chose, else 4. No
+	// upper bound; a swarm without a cap of its own follows it live.
 	MaxSubAgents int `json:"max_sub_agents"`
 
 	// Model The model the agent's own turns run on; empty for the daemon's default (`--model`).
@@ -6414,7 +6431,9 @@ type SwarmSettings struct {
 
 // SwarmSettingsUpdatedPayload The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
 type SwarmSettingsUpdatedPayload struct {
-	AgentId       string `json:"agent_id"`
+	AgentId string `json:"agent_id"`
+
+	// MaxSubAgents At most this many sub-agents at work at once; 0 until the owner chose a number (the default, 4, applies,
 	MaxSubAgents  int    `json:"max_sub_agents"`
 	Model         string `json:"model"`
 	SubAgentModel string `json:"sub_agent_model"`
@@ -6422,9 +6441,11 @@ type SwarmSettingsUpdatedPayload struct {
 
 // SwarmStartedPayload The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel.
 type SwarmStartedPayload struct {
-	AgentId      string  `json:"agent_id"`
-	ChannelId    string  `json:"channel_id"`
-	KeyHash      string  `json:"key_hash"`
+	AgentId   string `json:"agent_id"`
+	ChannelId string `json:"channel_id"`
+	KeyHash   string `json:"key_hash"`
+
+	// MaxSubAgents The swarm's own cap on sub-agents at work at once; 0 for none, the owner's setting then (#770).
 	MaxSubAgents int     `json:"max_sub_agents"`
 	SwarmId      string  `json:"swarm_id"`
 	ThreadId     *string `json:"thread_id,omitempty"`

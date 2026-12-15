@@ -23,7 +23,7 @@ session on your agent's runner, in its own worktree, on the sub-agent model of t
 from a brief the lead gives each of them in a thread. Only the swarm writes in the swarm channel,
 which is in no channel list and archived when the swarm stops; you read it from your agent's thread or here.
 
-  hub swarm start "Migrate the billing tests" --max-sub-agents 3      # your agent: opens the swarm and its channel
+  hub swarm start "Migrate the billing tests"                         # your agent: opens the swarm and its channel
   hub swarm add swm_… "Port the invoice tests"                        # your agent: one more sub-agent, with its brief
   hub swarm add swm_… - <<'EOF'                                       # the brief from stdin, as with post and reply
   hub swarm status                                                    # swarms at work, their sub-agents and cost
@@ -71,7 +71,7 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON201}, resp.JSON201)
 		},
 	}
-	cmd.Flags().IntVar(&max, "max-sub-agents", 0, "at most this many sub-agents at work at once (capped by the hub's limit)")
+	cmd.Flags().IntVar(&max, "max-sub-agents", 0, "a cap of its own for this swarm, to run fewer sub-agents at once than your owner's setting allows (default: none, the swarm follows the setting)")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
 }

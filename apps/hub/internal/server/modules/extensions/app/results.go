@@ -22,14 +22,17 @@ import (
 // resultCardKey is the card a command's answer is (ADR-0038 amendment 2).
 const resultCardKey = "command_result@1"
 
-// Threads is what posting a command's result asks messaging, through the command's transaction (messagingapp.TxThreads): the
-// agent's reply with the hub's card, the card replaced in place with the body, and the card read and updated when the run ends.
+// Threads is what a command asks messaging, through the command's transaction (messagingapp.TxThreads): the agent's reply with the
+// hub's card, the card replaced in place with the body, and the card read and updated when the run ends (#752); the root of the
+// thread a run from a channel starts (#769).
 type Threads interface {
 	ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card,
 		answers *messagingapp.AnswerRef) (messagingapp.Placed, error)
 	ReplaceHubContent(ctx context.Context, tx pgx.Tx, messageID, editorID string, ifMatch int, body string, card cards.Card) ([]eventstore.NewEvent, error)
 	HubCard(ctx context.Context, tx pgx.Tx, messageID, key string) (cards.Card, bool, error)
 	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
+	// PostRootAs starts a thread by the actor in a channel, with post_message's rules (#769), in repo (checked) or the channel's.
+	PostRootAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body, repo string, mentions []string) (messagingapp.Placed, error)
 }
 
 // PostedResult is a result as posted: the message that carries it, and whether it replaced the one before.

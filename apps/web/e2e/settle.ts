@@ -37,3 +37,17 @@ export async function renderSettled(page: Page) {
 export async function quietPeriod(page: Page, frames = 30) {
 	await nextFrames(page, frames);
 }
+
+/**
+ * Every read a view started has been answered and stored: the command spy (`VITE_COMMAND_SPY`, the e2e build) holds a
+ * `settle_request` for each `start_request`. A list that is already on screen can still have a read in flight (the page's
+ * own read behind the sidebar's), and its answer replaces the list: one that arrives after a key press undid the press.
+ * Wait for it before a key press that changes the list.
+ */
+export function readsSettled(page: Page) {
+	return page.waitForFunction(() => {
+		const ran = (window as unknown as { __hubCommands?: string[] }).__hubCommands ?? [];
+		const count = (type: string) => ran.filter((entry) => entry === type).length;
+		return count("start_request") === count("settle_request");
+	});
+}

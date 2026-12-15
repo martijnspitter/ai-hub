@@ -69,6 +69,9 @@ Google sign-in and an allow-list.`,
 			if err != nil {
 				return &exitError{code: exitcode.Config, msg: err.Error()}
 			}
+			for _, w := range cfg.Warnings {
+				logger.Warn(w)
+			}
 			if cfg.Dev {
 				printDevBanner(stderr, cfg)
 			}

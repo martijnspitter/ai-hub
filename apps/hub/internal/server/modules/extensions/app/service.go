@@ -15,10 +15,12 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references"
 )
 
 // Placer resolves a thread ref (any message id of it) an actor names to the thread's id and the scope of its events, for an actor
@@ -41,16 +43,21 @@ type Admins interface {
 
 // Service is the extensions module's application service.
 type Service struct {
-	events    *eventstore.Store
-	q         *store.Queries
-	directory auth.Directory
-	admins    Admins
-	place     Placer
-	runners   Runners
-	hub       domain.HubExtension
-	refs      ThreadReferences
-	threads   Threads
+	events     *eventstore.Store
+	q          *store.Queries
+	directory  auth.Directory
+	admins     Admins
+	place      Placer
+	runners    Runners
+	hub        domain.HubExtension
+	refs       ThreadReferences
+	threads    Threads
+	mentionsTx MentionsTx
+	repos      messagingapp.KnownRepos
 }
+
+// MentionsTx resolves the handles mentioned in a body to actor ids, through the command's transaction (messaging).
+type MentionsTx func(ctx context.Context, tx pgx.Tx, body string) ([]string, error)
 
 // Deps are the ports of the service. Directory resolves the invoker's agent and the actors of an invocation (identity); Admins
 // says who may offer, withdraw and turn off the hub's commands (identity); Place resolves a thread (messaging); Runners says
@@ -63,15 +70,20 @@ type Deps struct {
 	Runners   Runners
 	Hub       domain.HubExtension
 	Refs      ThreadReferences
-	// Threads posts a command's result as its agent's message, and replaces it (messaging, #752); nil: no results.
+	// Threads posts a command's result as its agent's message, and replaces it (messaging, #752), and starts the thread of a command
+	// run from a channel (#769); nil: no results, no thread started.
 	Threads Threads
+	// MentionsTx resolves the mentions of the root such a thread starts with (messaging).
+	MentionsTx MentionsTx
+	// Repos says which repos are on the org's list, for the repo a command starts its thread in (identity); nil: only the form is checked.
+	Repos messagingapp.KnownRepos
 }
 
 // New creates the service.
 func New(events *eventstore.Store, pool *pgxpool.Pool, d Deps) *Service {
 	return &Service{
 		events: events, q: store.New(pool), directory: d.Directory, admins: d.Admins, place: d.Place, runners: d.Runners, hub: d.Hub, refs: d.Refs,
-		threads: d.Threads,
+		threads: d.Threads, mentionsTx: d.MentionsTx, repos: d.Repos,
 	}
 }
 
@@ -292,63 +304,154 @@ func (s *Service) resolve(ctx context.Context, q *store.Queries, user, extension
 	return resolved{cmd: &cmd, source: domain.SourceHub, version: offered.Version, off: off}, err
 }
 
-// Run records the invocation of a hub command, or of one in a's catalog, for a's agent, in the thread ref names (when it does). The
-// arguments are checked against the command's schema; a write command needs an owner-trigger turn (a person, or an agent
-// with an `agent` session token or no session); a hub command an admin turned off doesn't run. Nothing is woken: the invocation is
-// queued, for the daemon on the agent's runner to take (List, Start, Finish).
-func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, commandID, ref string, args map[string]string) (Invocation, error) {
-	user := installerOf(a)
+// Target is where a run happens: the thread Thread names (any message id of it), or a new thread the hub starts in the channel
+// Space names (an id or a name), with Title as the first line of its root (default: the command line as typed) and Repo the repo
+// it works in (default: the channel's). Exactly one of Thread and Space (domain.CheckTarget).
+type Target struct {
+	Thread string
+	Space  string
+	Title  string
+	Repo   string
+}
+
+// Run records the invocation of a hub command, or of one in a's catalog, for a's agent, in the thread the target names, or in a new
+// thread it starts in a channel: the root is a's own (a person's, or the agent's: ADR-0027), posted with the rules of post_message
+// in the same command as the invocation (#769). The arguments are checked against the command's schema; a write command needs an
+// owner-trigger turn (a person, or an agent with an `agent` session token or no session); a hub command an admin turned off doesn't
+// run. Nothing is woken: the invocation is queued, for the daemon on the agent's runner to take (List, Start, Finish).
+func (s *Service) Run(ctx context.Context, a auth.Actor, idemKey, extensionID, commandID string, target Target, args map[string]string) (Invocation, error) {
+	if err := domain.CheckTarget(target.Thread, target.Space, target.Title, target.Repo); err != nil {
+		return Invocation{}, err
+	}
 	agentID, err := s.agentOf(ctx, a)
 	if err != nil {
 		return Invocation{}, err
 	}
-	threadID, scope := "", auth.ActorScope(agentID)
-	if ref != "" {
-		if threadID, scope, err = s.place(ctx, a, ref); err != nil {
-			return Invocation{}, err
+	r := runRequest{a: a, user: installerOf(a), agentID: agentID, extensionID: extensionID, commandID: commandID, args: args, id: kernel.NewID("cmi")}
+	var out eventstore.Outcome[string]
+	if target.Space != "" {
+		out, err = s.runInNewThread(ctx, r, idemKey, target)
+	} else {
+		out, err = s.runInThread(ctx, r, idemKey, target.Thread)
+	}
+	if err != nil {
+		return Invocation{}, err
+	}
+	return s.invocation(ctx, out.Result) // a retry with the same key finds the one the first recorded
+}
+
+// runRequest is what a run knows before its transaction.
+type runRequest struct {
+	a           auth.Actor
+	user        string // the installer, whose catalog holds the command
+	agentID     string // the agent that runs it
+	extensionID string
+	commandID   string
+	args        map[string]string
+	id          string // the invocation's id
+}
+
+// runInThread records the invocation in the thread ref names (any message id of it), for an invoker who may read it.
+func (s *Service) runInThread(ctx context.Context, r runRequest, idemKey, ref string) (eventstore.Outcome[string], error) {
+	threadID, scope, err := s.place(ctx, r.a, ref)
+	if err != nil {
+		return eventstore.Outcome[string]{}, err
+	}
+	thread, err := s.threadReferences(ctx, r.a, r.user, r.extensionID, r.commandID, ref)
+	if err != nil {
+		return eventstore.Outcome[string]{}, err
+	}
+	cmd := r.a.Command("run_command", idemKey, eventstore.HashRequest(r.extensionID, r.commandID, ref, r.args))
+	return eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		res, run, err := s.prepare(ctx, tx, r, threadID, thread)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
 		}
+		events, err := domain.Invoke(res.cmd, run)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return eventstore.Decision[string]{Events: invoked(events, "thread:"+threadID, scope), Result: r.id}, nil
+	})
+}
+
+// runInNewThread starts a thread in the channel the target names and records the invocation in it: the root's events and
+// command.invoked are one write, so a refused run leaves no thread behind and a retry finds the one it made (#769).
+func (s *Service) runInNewThread(ctx context.Context, r runRequest, idemKey string, t Target) (eventstore.Outcome[string], error) {
+	if s.threads == nil || s.mentionsTx == nil {
+		return eventstore.Outcome[string]{}, errors.New("extensions: starting a thread needs messaging")
 	}
-	thread, err := s.threadReferences(ctx, a, user, extensionID, commandID, ref)
+	unit, err := s.directory.Unit(ctx, r.a.ID)
 	if err != nil {
-		return Invocation{}, err
+		return eventstore.Outcome[string]{}, err
 	}
-	id := kernel.NewID("cmi")
-	_, err = eventstore.Execute(ctx, s.events, a.Command("run_command", idemKey, eventstore.HashRequest(extensionID, commandID, ref, args)),
-		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			run := domain.Run{
-				InvocationID: id, UserID: user, ExtensionID: extensionID, AgentID: agentID, InvokerID: a.ID, ThreadID: threadID, Args: args,
-				OwnerTurn: a.Session == nil || a.Session.Scope == auth.ScopeAgent, Thread: thread,
-			}
-			res, err := s.resolve(ctx, store.New(tx), user, extensionID, commandID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			if res.source == domain.SourceHub {
-				run.Source, run.ExtensionVersion, run.TurnedOff = domain.SourceHub, res.version, res.off
-			}
-			online, err := s.runners.HasOnlineRunner(ctx, tx, agentID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			run.RunnerOffline = !online
-			events, err := domain.Invoke(res.cmd, run)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			subject := "extension:" + user
-			if threadID != "" {
-				subject = "thread:" + threadID
-			}
-			out := make([]eventstore.NewEvent, len(events))
-			for i, e := range events {
-				out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
-			}
-			return eventstore.Decision[string]{Events: out, Result: id}, nil
-		})
+	catalog, err := s.Commands(ctx, r.a) // before the transaction: it takes connections of its own
 	if err != nil {
-		return Invocation{}, err
+		return eventstore.Outcome[string]{}, err
 	}
-	return s.invocation(ctx, id)
+	listed := make([]domain.Listed, len(catalog))
+	for i, c := range catalog {
+		listed[i] = domain.Listed{ExtensionID: c.ExtensionID, ID: c.Command.ID, Source: c.Source}
+	}
+	rootID := kernel.NewID("msg") // the thread's id too
+	cmd := r.a.Command("run_command", idemKey, eventstore.HashRequest(r.extensionID, r.commandID, "", r.args, t.Space, t.Title, t.Repo))
+	return eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		res, run, err := s.prepare(ctx, tx, r, rootID, domain.ThreadReferences{})
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		if res.cmd == nil {
+			return eventstore.Decision[string]{}, domain.ErrCommandNotFound
+		}
+		slash := domain.SlashID(domain.Listed{ExtensionID: r.extensionID, ID: res.cmd.ID, Source: res.source}, listed)
+		body := domain.RootBody(t.Title, domain.CommandLine(slash, *res.cmd, r.args))
+		mentions, err := s.mentionsTx(ctx, tx, body)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		repo, err := messagingapp.CheckKnownRepo(ctx, tx, s.repos, t.Repo)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		root, err := s.threads.PostRootAs(ctx, tx, r.a.ID, unit, t.Space, rootID, body, repo, mentions)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		run.Thread = domain.ThreadReferences{Repo: references.ThreadRepo(root.Repo)} // no item is the thread's yet; a bare #12 takes its repo: the one named, else the channel's
+		events, err := domain.Invoke(res.cmd, run)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return eventstore.Decision[string]{Events: append(root.Events, invoked(events, "thread:"+rootID, root.Scope)...), Result: r.id}, nil
+	})
+}
+
+// prepare reads, through the command's transaction, what the domain decides a run on: the command the run names and where it
+// comes from, whether the invoker is in a turn their owner started, and whether the agent has a runner connected.
+func (s *Service) prepare(ctx context.Context, tx pgx.Tx, r runRequest, threadID string, thread domain.ThreadReferences) (resolved, domain.Run, error) {
+	run := domain.Run{
+		InvocationID: r.id, UserID: r.user, ExtensionID: r.extensionID, AgentID: r.agentID, InvokerID: r.a.ID, ThreadID: threadID, Args: r.args,
+		OwnerTurn: r.a.Session == nil || r.a.Session.Scope == auth.ScopeAgent, Thread: thread,
+	}
+	res, err := s.resolve(ctx, store.New(tx), r.user, r.extensionID, r.commandID)
+	if err != nil {
+		return res, run, err
+	}
+	if res.source == domain.SourceHub {
+		run.Source, run.ExtensionVersion, run.TurnedOff = domain.SourceHub, res.version, res.off
+	}
+	online, err := s.runners.HasOnlineRunner(ctx, tx, r.agentID)
+	run.RunnerOffline = !online
+	return res, run, err
+}
+
+// invoked scopes the events of an invocation to the thread it runs in.
+func invoked(events []kernel.Event, subject, scope string) []eventstore.NewEvent {
+	out := make([]eventstore.NewEvent, len(events))
+	for i, e := range events {
+		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
+	}
+	return out
 }
 
 // threadReferences reads the thread's pull requests and issues when the command has a reference argument and runs in a thread

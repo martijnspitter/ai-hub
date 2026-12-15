@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.29
+  version: 0.4.32
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -3796,7 +3796,8 @@ paths:
       tags: [extensions]
       summary: Run a command
       description: |
-        Records a command **invocation** for the invoker's own agent, optionally in a thread, after checking `args` against
+        Records a command **invocation** for the invoker's own agent, in a thread (`thread`) or in a new thread this starts in a
+        channel (`space`), after checking `args` against
         the command's argument schema (422 `unknown_argument`, `missing_argument`, `invalid_argument`; defaults are filled
         in). Such a refusal names its argument in `errors`: one entry with the same `code`, `field` the argument's JSON
         pointer in the request (`/args/<id>`, `~` and `/` escaped as `~0` and `~1`) and a short `detail` (`required`, what is
@@ -3806,6 +3807,19 @@ paths:
         turned off is 409 `command_turned_off`. An agent runs a `read` command freely, and a `write` command only in a turn its owner started:
         a session started by someone else's words gets 403 `command_write_needs_owner_turn`, and 403 `token_scope` if it
         names no thread, or one that isn't its own. `thread` is any message id of a thread you may read.
+        **Exactly one of `thread` and `space`** (a command runs in a thread: 422 `thread_or_space`, its `errors` naming both fields,
+        when neither or both are given). With `space` (a channel, by id or name) the hub starts the thread itself: it posts the
+        thread's root **by the invoker** (a person's when a person runs it, the agent's when the agent does, ADR-0027) with the
+        rules of `post_message` in that channel (joining it, the secret guard, the channel's repo or the `repo` named, #769), and records the invocation in
+        that new thread, in one command: the root and the invocation are written together or not at all. The root's first line is
+        the thread's title: `title` (one line, at most 120 characters) when given, else the command line as typed (`/review
+        acme/web-app#812`: the command's id, then the first argument as plain words and the others as `name=value`); with a `title`
+        the command line follows under it. The invocation comes back with its `thread_id`, the new root's id. With no thread yet, a
+        `reference` argument names an item the thread references: a typed `owner/repo#12` is recorded as typed (state `unknown`)
+        and a bare `#12` takes the thread's repo: the `repo` the request names, else the channel's. `repo` is `post_message`'s: a
+        normalised remote on the org's list (422 `invalid_repo`, 422 `unknown_repo`), the start of the thread's repo cascade
+        (#291); only with `space` (422 `repo_needs_space`, naming `/repo`: a thread has its own). A session token can't use
+        `space` (403 `token_scope`), and the operation is idempotent on its key like any other.
         A `reference` argument (#732) is resolved here, server-side: the value (`owner/repo#12`, `#12`, `12`, a GitHub URL, or a
         reference's `label`) names one of the thread's pull requests or issues (the Overview's `references`) and the invocation
         records it with the title, state and CI the hub knows (`references`, `in_thread: true`); a typed item the thread doesn't
@@ -3828,13 +3842,27 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/RunCommandRequest"
-            example:
-              thread: msg_01jd7k6n9fexbr5q2w8y3zt4hn
-              args:
-                since: monday
+            examples:
+              in a thread:
+                value:
+                  thread: msg_01jd7k6n9fexbr5q2w8y3zt4hn
+                  args:
+                    since: monday
+              in a new thread of a channel:
+                value:
+                  space: spc_01jd7k6n9fexbr5q2w8y3zt4hn
+                  title: Standup for Monday
+                  args:
+                    since: monday
+              in a new thread of a channel, in another repo:
+                value:
+                  space: spc_01jd7k6n9fexbr5q2w8y3zt4hn
+                  repo: github.com/acme/web-app
+                  args:
+                    since: monday
       responses:
         "201":
-          description: The invocation, queued.
+          description: The invocation, queued. With `space`, its `thread_id` is the new thread.
           content:
             application/json:
               schema:
@@ -4898,9 +4926,10 @@ paths:
       summary: My agent's swarm settings
       description: |
         How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-        a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-        `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-        token (hub daemon reads them before it runs a turn) its own.
+        its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+        `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+        none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+        an agent token (hub daemon reads them before it runs a turn) its own.
       parameters:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
@@ -4923,8 +4952,9 @@ paths:
       x-person-only: true
       summary: Change my agent's swarm settings
       description: |
-        Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-        starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+        Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+        starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+        there is no upper bound, #770).
         Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
         on (ADR-0027). Passing what is already there records nothing.
       parameters:
@@ -4940,7 +4970,7 @@ paths:
               $ref: "#/components/schemas/SetSwarmSettingsRequest"
             example:
               sub_agent_model: claude-sonnet-4-5
-              max_sub_agents: 3
+              max_sub_agents: 6
       responses:
         "200":
           description: The settings, changed.
@@ -7142,7 +7172,8 @@ paths:
         Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
         thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
         it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-        (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+        (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+        `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
       parameters:
         - $ref: "#/components/parameters/SwarmId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -9517,7 +9548,21 @@ components:
       properties:
         thread:
           type: string
-          description: "Any message id (`msg_…`) of the thread the command runs in. Absent: the invocation belongs to no thread."
+          description: "Any message id (`msg_…`) of the thread the command runs in. Exactly one of `thread` and `space`."
+        space:
+          type: string
+          description: "A channel, by id (`spc_…`) or name: the hub starts a new thread there and runs the command in it. Exactly one of `thread` and `space`."
+        title:
+          type: string
+          maxLength: 120
+          description: "With `space`: the new thread's title, one line, which becomes the first line of its root. Default: the command line as typed. 422 `invalid_title` for a title of more than one line or none; 422 `title_needs_space` with `thread`."
+        repo:
+          type: string
+          maxLength: 200
+          description: |
+            With `space`: the repo the new thread works in (#291), as `post_message`'s `repo`: a normalised remote on the org's list
+            (422 `invalid_repo`, 422 `unknown_repo`). It starts the thread's cascade, and a bare `#12` argument takes it. Default: the
+            channel's. 422 `repo_needs_space` (field `/repo`) with `thread`, which has its own.
         args:
           type: object
           additionalProperties:
@@ -12432,6 +12477,7 @@ components:
           type: string
         max_sub_agents:
           type: integer
+          description: At most this many sub-agents at work at once; 0 until the owner chose a number (the default, 4, applies, #770).
     SwarmStartedPayload:
       description: "The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel."
       type: object
@@ -12448,6 +12494,7 @@ components:
           type: string
         max_sub_agents:
           type: integer
+          description: The swarm's own cap on sub-agents at work at once; 0 for none, the owner's setting then (#770).
         key_hash:
           type: string
         thread_id:
@@ -14584,7 +14631,10 @@ components:
           $ref: "#/components/schemas/SwarmState"
         max_sub_agents:
           type: integer
-          description: How many sub-agents may be at work at once.
+          description: |
+            How many sub-agents may be at work at once, now (#770): the swarm's own cap when it was started with one
+            (`hub swarm start --max-sub-agents`), else the owner's swarm setting as it is at the time, which a swarm
+            follows live: raise it and the lead may add more.
         key_hash:
           type: string
           description: The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
@@ -14605,7 +14655,7 @@ components:
           format: date-time
     SwarmSettings:
       type: object
-      description: How an agent's swarms run. Empty and 0 are "not set".
+      description: How an agent's swarms run. An empty model is "not set".
       additionalProperties: false
       required: [model, sub_agent_model, max_sub_agents, hub_max_sub_agents]
       properties:
@@ -14617,11 +14667,15 @@ components:
           description: The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`).
         max_sub_agents:
           type: integer
-          minimum: 0
-          description: How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+          minimum: 1
+          description: |
+            How many sub-agents the agent's swarms may have at work at once (#770): what the owner chose, else 4. No
+            upper bound; a swarm without a cap of its own follows it live.
         hub_max_sub_agents:
           type: integer
-          description: The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+          deprecated: true
+          description: |
+            Deprecated (#770), removed with the next API version: the hub has no limit any more. Equal to `max_sub_agents`.
     SetSwarmSettingsRequest:
       type: object
       additionalProperties: false
@@ -14637,7 +14691,9 @@ components:
         max_sub_agents:
           type: integer
           minimum: 0
-          description: 0 clears it; at most the hub's limit.
+          description: |
+            At least 1, with no upper bound (#770): 0 and below get 422 `invalid_max_sub_agents`. (The schema still says 0:
+            0 used to clear the number, and a tighter bound would break clients built before.)
     StartSwarmRequest:
       type: object
       additionalProperties: false
@@ -14651,7 +14707,9 @@ components:
         max_sub_agents:
           type: integer
           minimum: 1
-          description: At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+          description: |
+            This swarm's own cap on sub-agents at work at once (#770). Leave it out and the swarm follows the owner's swarm
+            setting live (4 until they choose a number), which is what you want: set one only to run fewer.
     AddSubAgentRequest:
       type: object
       additionalProperties: false
@@ -15319,8 +15377,8 @@ components:
       value:
         model: claude-opus-4-5
         sub_agent_model: claude-sonnet-4-5
-        max_sub_agents: 3
-        hub_max_sub_agents: 4
+        max_sub_agents: 6
+        hub_max_sub_agents: 6
     SwarmWorking:
       value:
         id: swm_01jd7k6n9fexbr5q2w8y3zt4hs
@@ -15354,12 +15412,29 @@ components:
     ArgumentProblem:
       description: |
         An error, as RFC 9457 problem details. A refused argument is named in `errors` (`field`: `/args/<id>`), next to
-        the problem's `code` and `hint` (#680).
+        the problem's `code` and `hint` (#680); a run that names no thread and no channel, or both, names `/thread` and `/space`.
       content:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/Problem"
           examples:
+            thread_or_space:
+              summary: A run names neither a thread nor a channel
+              value:
+                type: about:blank
+                title: Unprocessable Entity
+                status: 422
+                code: thread_or_space
+                detail: a command runs in a thread, and this names none
+                hint: Name the thread it runs in (thread, hub command run --thread msg_…) or a channel to start a new one in (space, hub command run --channel <name>), not both.
+                request_id: ec29fb2fd701c745166719de
+                errors:
+                  - field: /thread
+                    code: thread_or_space
+                    detail: the thread to run in
+                  - field: /space
+                    code: thread_or_space
+                    detail: or the channel to start one in
             missing_argument:
               summary: A required argument is missing
               value:
