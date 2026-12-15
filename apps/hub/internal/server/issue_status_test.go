@@ -105,10 +105,12 @@ func TestReconciliationReadsAGitHubIssuesStatus(t *testing.T) {
 	w := newConnectionsWorld(t, true)
 	w.connect(t)
 	createChannel(t, w.anna, "dev")
-	root := post(t, w.anna, "dev", "Looking at acme/web-app#7")
+	// The delivery first, so the hub knows the issue when the root mentions it: an unknown item is fetched in the
+	// background, which would race the status set below (#773). So the thread has no "opened" line.
 	if status, out := w.deliver(t, "issues", "d-1", issueStatusDelivery("opened", "open", "Todo", "planned", "2026-12-15T10:00:00Z"), testWebhookSecret, ""); status != http.StatusAccepted {
 		t.Fatalf("%d %s", status, out)
 	}
+	root := post(t, w.anna, "dev", "Looking at acme/web-app#7")
 	// The issue moved to In review on GitHub, and that delivery never reached the hub.
 	w.github.setItem("/repos/acme/web-app/issues/7", `{"number":7,"title":"Crash on start","state":"open","updated_at":"2026-12-15T11:00:00Z",
 		"status":{"id":5,"name":"In review","category":"started"},"html_url":"https://github.com/acme/web-app/issues/7","user":{"login":"anna"}}`)
@@ -122,7 +124,7 @@ func TestReconciliationReadsAGitHubIssuesStatus(t *testing.T) {
 	if r.State != "open" || ptrValue(r.Status) != "In review" || ptrValue(r.StateType) != "started" || ptrValue(r.Source) != "fetch" {
 		t.Fatalf("after reconciling: %+v", r)
 	}
-	if len(eventLines(t, w.bob, root.Id)) != 1 {
+	if len(eventLines(t, w.bob, root.Id)) != 0 {
 		t.Fatal("a status move found by a fetch posted an event line")
 	}
 	// Nothing changed since: the next pass records nothing.

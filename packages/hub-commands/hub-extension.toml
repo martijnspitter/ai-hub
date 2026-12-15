@@ -1,11 +1,13 @@
 # The hub extension (ADR-0038 amendment 1): the commands every member of every hub has, with nothing linked. hub-server
 # embeds this folder (make assets copies it into apps/hub/internal/server/hubcommands, gitignored) and serves it as the
-# extension `hub`. Prompt commands only, all `effects = read`: the agent reads and answers in the thread. It changes only with
-# a release; bump `version` when a prompt or an argument changes, so an invocation queued before an upgrade isn't run with
-# other words than the invoker chose. Edit here, never the copy. packages/hub-examples stays the example to link.
+# extension `hub`. Prompt commands only, all `effects = read`: the agent reads and answers in the thread, each with one result
+# card (`[commands.output]`, ADR-0038 amendment 2: a layout, outcomes and the sections the answer must hold; the prompt says how
+# to post it with `hub command result`). It changes only with a release; bump `version` when a prompt, an argument or an output
+# changes, so an invocation queued before an upgrade isn't run with other words than the invoker chose. Edit here, never the
+# copy. packages/hub-examples stays the example to link.
 id = "hub"
 name = "Hub"
-version = "1.2.0"
+version = "1.3.0"
 
 [[commands]]
 kind = "prompt"
@@ -22,11 +24,45 @@ description = "An issue number (#430, 430), an issue URL, or the idea in a sente
 type = "string"
 required = true
 
+[commands.output]
+layout = "sections"
+outcomes = ["pass", "park", "close"]
+
+[[commands.output.sections]]
+id = "whose-problem"
+title = "Whose problem?"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "already-solved"
+title = "Already solved?"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "simpler-way"
+title = "A simpler way?"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "over-engineered"
+title = "Over-engineered?"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "if-not"
+title = "If we don't do it?"
+elements = ["text"]
+required = true
+
 [[commands]]
 kind = "prompt"
 id = "standup"
 title = "Write my standup"
-description = "Three lines on what my agent's threads did."
+description = "What my agent's threads did, what is on today, and what needs me."
 effects = "read"
 prompt = "prompts/standup.md"
 
@@ -37,6 +73,27 @@ type = "choice"
 options = ["yesterday", "monday"]
 default = "yesterday"
 
+[commands.output]
+layout = "columns"
+
+[[commands.output.sections]]
+id = "yesterday"
+title = "Yesterday"
+elements = ["list"]
+required = true
+
+[[commands.output.sections]]
+id = "today"
+title = "Today"
+elements = ["list"]
+required = true
+
+[[commands.output.sections]]
+id = "needs-you"
+title = "Needs you"
+elements = ["list"]
+required = true
+
 [[commands]]
 kind = "prompt"
 id = "summarize"
@@ -44,6 +101,33 @@ title = "Summarize this thread"
 description = "The thread so far: what was decided, what is open, who waits on whom."
 effects = "read"
 prompt = "prompts/summarize.md"
+
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "decided"
+title = "Decided"
+elements = ["list"]
+required = true
+
+[[commands.output.sections]]
+id = "open"
+title = "Open"
+elements = ["list"]
+required = true
+
+[[commands.output.sections]]
+id = "waiting"
+title = "Waiting"
+elements = ["list"]
+required = false
+
+[[commands.output.sections]]
+id = "next"
+title = "Next"
+elements = ["list"]
+required = false
 
 [[commands]]
 kind = "prompt"
@@ -61,6 +145,34 @@ type = "reference"
 kinds = ["pull_request"]
 required = true
 
+[commands.output]
+layout = "tabs"
+outcomes = ["ready", "ready after small fixes", "needs another round"]
+
+[[commands.output.sections]]
+id = "overview"
+title = "Overview"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "diagrams"
+title = "Diagrams"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "changes"
+title = "Changes"
+elements = ["diff", "code"]
+required = true
+
+[[commands.output.sections]]
+id = "findings"
+title = "Findings"
+elements = ["finding"]
+required = false
+
 [[commands]]
 kind = "prompt"
 id = "ci"
@@ -77,6 +189,28 @@ type = "reference"
 kinds = ["pull_request"]
 required = true
 
+[commands.output]
+layout = "sections"
+outcomes = ["caused by this change", "flaky or the CI itself", "nothing to fix"]
+
+[[commands.output.sections]]
+id = "failing"
+title = "Failing"
+elements = ["list"]
+required = true
+
+[[commands.output.sections]]
+id = "cause"
+title = "Cause"
+elements = ["text", "code"]
+required = true
+
+[[commands.output.sections]]
+id = "fix"
+title = "Smallest fix"
+elements = ["diff", "text"]
+required = false
+
 [[commands]]
 kind = "prompt"
 id = "decide"
@@ -84,6 +218,33 @@ title = "Help us decide"
 description = "The thread's discussion as options, pros and cons and a recommendation, ending in a draft ask or ADR."
 effects = "read"
 prompt = "prompts/decide.md"
+
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "question"
+title = "The question"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "options"
+title = "Options"
+elements = ["text", "list"]
+required = false
+
+[[commands.output.sections]]
+id = "recommendation"
+title = "My recommendation"
+elements = ["text"]
+required = false
+
+[[commands.output.sections]]
+id = "draft"
+title = "Draft to decide with"
+elements = ["text"]
+required = false
 
 [[commands]]
 kind = "prompt"
@@ -100,6 +261,39 @@ description = "A tag (v0.4.0) or a date (2026-12-01). Left out: the last tag."
 type = "string"
 default = "the last tag"
 
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "breaking"
+title = "Breaking"
+elements = ["list"]
+required = false
+
+[[commands.output.sections]]
+id = "features"
+title = "Features"
+elements = ["list"]
+required = false
+
+[[commands.output.sections]]
+id = "fixes"
+title = "Fixes"
+elements = ["list"]
+required = false
+
+[[commands.output.sections]]
+id = "docs"
+title = "Docs"
+elements = ["list"]
+required = false
+
+[[commands.output.sections]]
+id = "other"
+title = "Other"
+elements = ["list"]
+required = false
+
 [[commands]]
 kind = "prompt"
 id = "explain"
@@ -113,6 +307,33 @@ id = "subject"
 title = "Path, symbol or pull request"
 description = "A file or folder (apps/web/src), a symbol (PostMessage) or a pull request (#812)."
 type = "string"
+required = true
+
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "purpose"
+title = "What it is for"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "how"
+title = "How it works"
+elements = ["list", "code"]
+required = true
+
+[[commands.output.sections]]
+id = "diagram"
+title = "How it fits together"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "start"
+title = "Where to start reading"
+elements = ["list", "text"]
 required = true
 
 [[commands]]
@@ -131,6 +352,33 @@ type = "reference"
 kinds = ["pull_request"]
 required = true
 
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "parts"
+title = "The parts it touches"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "before"
+title = "Before"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "after"
+title = "After"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "more"
+title = "A state or data shape"
+elements = ["diagram"]
+required = false
+
 [[commands]]
 kind = "prompt"
 id = "show-me-branch"
@@ -145,3 +393,30 @@ title = "Branch"
 description = "The branch (feature-login), in the thread's repository; its diff against the default branch."
 type = "string"
 required = true
+
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "parts"
+title = "The parts it touches"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "before"
+title = "Before"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "after"
+title = "After"
+elements = ["diagram"]
+required = true
+
+[[commands.output.sections]]
+id = "more"
+title = "A state or data shape"
+elements = ["diagram"]
+required = false
