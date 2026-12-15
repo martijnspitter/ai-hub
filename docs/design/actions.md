@@ -19,6 +19,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `conversation.start` | Start a direct conversation with these people | Everywhere |  | `create_direct_conversation` |
 | `conversation.new` | Start a direct conversation | Everywhere | `g d` | `open_command_view` |
 | `conversation.loadOlderThreads` | Load older threads of a direct conversation | Everywhere |  | `list_direct_conversation_threads` |
+| `nav.scheduled` | Go to your scheduled messages | Everywhere | `g q` | `navigate` |
 | `search.open` | Search threads and messages | Everywhere | `/` | `open_command_view` |
 | `search.openResult` | Open the thread at the message | Everywhere |  | `navigate` |
 | `search.openResultInPanel` | Open the thread with its Overview | Everywhere |  | `navigate` |
@@ -126,6 +127,16 @@ link, with the values its command needs; it appears in the command centre only w
 | `inbox.done` | Mark the selected inbox item done | On the selected inbox item | `e` | `complete_inbox_item` |
 | `thread.markRead` | Mark a thread you read as read | Everywhere |  | `mark_thread_read` |
 
+## Scheduled messages
+
+| Action | What it does | Where | Keys | Command |
+|---|---|---|---|---|
+| `scheduled.edit` | Edit the scheduled message | On the selected scheduled message | `e` | `change_schedule_draft` |
+| `scheduled.reschedule` | Reschedule the message | On the selected scheduled message | `t` | `change_schedule_draft` |
+| `scheduled.update` | Save the scheduled message | Everywhere |  | `edit_scheduled_message` |
+| `scheduled.sendNow` | Send the scheduled message now | On the selected scheduled message | `s` | `send_scheduled_message_now` |
+| `scheduled.cancel` | Cancel the scheduled message | On the selected scheduled message | `shift+c` | `cancel_scheduled_message` |
+
 ## Agent
 
 | Action | What it does | Where | Keys | Command |
@@ -169,6 +180,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | When a reply answers an ask | `mod+alt+a` | `change_draft` |
 | `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
+| `composer.sendLater` | Send later… | In the reply box | `mod+shift+enter` |  |
+| `scheduled.schedule` | Schedule the message | Everywhere |  |  |
 
 ## Preferences
 

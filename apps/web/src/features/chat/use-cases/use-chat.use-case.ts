@@ -255,6 +255,7 @@ export function useChat(
 				stateHint: thread.thread ? toStateHint(thread.thread) : "",
 				suggestClose: thread.thread?.state === "open" && thread.thread.nothingOpen,
 				backLabel: translate("thread.back", { space: title }),
+				spaceTitle: title,
 				status: threadLoad,
 				notify: toNotifyViewModel(thread.thread?.notify, translate("notify.thread"), {
 					mute: "m",

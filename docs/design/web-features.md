@@ -395,6 +395,35 @@ command line (`commandLine`), the request a draft makes (`toRequest`), what is m
 with its button and with no thread, then the form in a dialog and on a phone in its states (empty, filled, with a command, title
 missing), drawn with the live form's own view over sample data.
 
+## scheduled-messages
+**Send later** (#309): a message written now and posted by the hub later, as you. **Part 2, the web that needs no API:** the commands run
+against an in-memory stand-in (`createInMemoryScheduledMessagesAdapter`: the hub's limits, nothing is ever posted), and everything is
+offered only where `scheduledMessagesAvailable` (the dev server and the e2e build, `VITE_SCHEDULED_MESSAGES=1`), so no person in a real
+build trusts a message to it. The wiring brief swaps the adapter for the API (`post_message`/`reply_to_thread` with `send_at`,
+`list_scheduled_messages`, `edit_scheduled_message`, `cancel_scheduled_message`, `send_scheduled_message_now`), makes the slice
+project `message.scheduled|schedule_edited|schedule_cancelled`, and deletes the flag. **In the composer** (`chat`'s `ComposerView`, the
+smallest hook): a **Send later** button beside Send (`ScheduleLaterView`) and `composer.sendLater` (`⌘⇧↵`, also while typing) open the
+time picker (`SchedulePickerDialogView`; on a phone the usual sheet): quick choices (In 1 hour, In 3 hours, Tomorrow morning 09:00,
+Monday morning 09:00, left out when Monday is tomorrow) and **At…** with a date and a time, all in the viewer's time zone (named under the
+fields), the chosen time in words, a refusal in words (nothing chosen, incomplete, less than a minute ahead, more than 30 days ahead,
+or the hub's hint). Its button runs `scheduled.schedule` (`ScheduleMessageCommand`, quiet failure, the picker shows the refusal); the
+composer clears its text only once that succeeded, and starts the conversation with your agent first when it is not there yet. Under the
+composer, while something is scheduled for the thread (or for new threads in the space), `ScheduledLineView`: "Scheduled (n) · Next:
+Today at 15:02 · View". **The list** is a place of its own, `/scheduled` (`ScheduledListView`; `g q`, `nav.scheduled`), reached from a
+sidebar row under the Inbox (`ScheduledNavView`, only while something is scheduled, as Starred is) and from that line: it is a work
+queue, not a preference, so it is not in Settings. Rows soonest first, each with where it goes (`#dev`, a person), the thread's title or
+"New thread", the first line, when it goes out and how far off, and **Edit** (`scheduled.edit`, `e`: the text and the time in the same
+picker), **Reschedule** (`scheduled.reschedule`, `t`), **Send now** (`scheduled.sendNow`, `s`) and **Cancel** (`scheduled.cancel`,
+`⇧C`; no confirmation yet, its text is gone), also as the selected row's keys (`scheduled-message` context, one selectable list);
+loading, failed (with Try again) and empty (what lands here and how to put something here). The picker's draft is a slice by view scope
+(`scheduleDrafts`, the local `change_schedule_draft` command; ends with its view), the messages a slice (`scheduledMessages`, reset on
+sign-out). The types the wiring maps to: `ScheduledMessage` (`id` `sch_…`, `target`: `ScheduledTarget`, `body`, `sendAt`, `state`),
+`ScheduleInput`, `EditScheduledInput`, and the view models `SchedulePickerViewModel`, `ScheduledRowViewModel`,
+`ScheduledListViewModel`; the port is `IScheduledMessagesAdapter`, the reads and drafts `IScheduledMessagesService`
+(`loadScheduled`, `changeDraft`). The pure parts: `schedule-time.mapper` (quick choices, the 1 minute to 30 days check, "Today at
+15:02"), `schedule-picker.mapper`, `scheduled-rows.mapper`. The specimens are their own feature, `scheduled-messages-specimens`
+(`ScheduledMessagesSpecimensView` in the workshop): the picker in its states and on a phone, the list in each state, the line.
+
 ## command-runs
 A command's run in a thread (#752, ADR-0038 amendment 2, point 5), live. **The result card:** a message with a `command_result@1` card
 is drawn by `CommandResultCardView` (the `cards` feature hands it the message id; chat leaves the body out, the card holds the headline),
@@ -411,4 +440,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

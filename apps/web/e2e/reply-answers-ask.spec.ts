@@ -100,7 +100,7 @@ test("replying to a text ask answers it: one request, one message, the marker go
 	await page.screenshot({ path: screenshotPath("271-reply-answers-ask.png") });
 
 	await panel(page).getByRole("combobox").fill("Thursday.");
-	await panel(page).getByRole("button", { name: "Send" }).click();
+	await panel(page).getByRole("button", { name: "Send", exact: true }).click();
 
 	await expect.poll(() => posts.length).toBe(1);
 	expect(posts[0]?.postDataJSON()).toEqual({ body: "Thursday.", answers_ask_id: "ask_text" });
@@ -127,7 +127,7 @@ test("reply without answering leaves the ask open", async ({ page }) => {
 	await panel(page).getByRole("button", { name: "Reply without answering" }).click();
 	await expect(panel(page).getByText("This reply won't answer Bob's question.")).toBeVisible();
 	await panel(page).getByRole("combobox").fill("Not an answer yet.");
-	await panel(page).getByRole("button", { name: "Send" }).click();
+	await panel(page).getByRole("button", { name: "Send", exact: true }).click();
 
 	await expect.poll(() => posts.length).toBe(1);
 	expect(posts[0]?.postDataJSON()).toEqual({ body: "Not an answer yet." });
@@ -153,7 +153,7 @@ test("a choice ask isn't answered by a reply: the composer says nothing, the req
 	await expect(panel(page).getByText("Your reply answers")).toHaveCount(0);
 
 	await panel(page).getByRole("combobox").fill("Let me think.");
-	await panel(page).getByRole("button", { name: "Send" }).click();
+	await panel(page).getByRole("button", { name: "Send", exact: true }).click();
 
 	await expect.poll(() => posts.length).toBe(1);
 	expect(posts[0]?.postDataJSON()).toEqual({ body: "Let me think." });

@@ -360,6 +360,87 @@ for (const theme of themes) {
 			});
 		}
 
+		// Send later (#309): the time picker and the Scheduled list in each of their states. The zone and the moment the
+		// specimens are drawn at are fixed, so the words are the same on every machine.
+		test.describe("scheduled messages", () => {
+			test.use({ timezoneId: "Europe/Amsterdam", locale: "en-US" });
+
+			test("the picker in each state, the list in each state, and the line under a composer", async ({
+				page,
+			}) => {
+				await open(page, theme);
+				const specimens = page.locator("#workshop-scheduled");
+				const pickers = specimens.locator('[data-specimen-part="picker"]');
+				const frame = (name: string) => pickers.locator(`[data-frame="${name}"]`);
+
+				// Nothing chosen: no time in words, and no choice pressed.
+				await expect(frame("empty").getByRole("button", { pressed: true })).toHaveCount(0);
+				await expect(frame("empty").getByTestId("schedule-preview")).toHaveCount(0);
+				// A quick choice says when it goes out; "At…" shows its date and time.
+				await expect(
+					frame("quick").getByRole("button", { name: /Tomorrow morning/ }),
+				).toHaveAttribute("aria-pressed", "true");
+				await expect(frame("quick").getByTestId("schedule-preview")).toHaveText(
+					"Goes out Tomorrow at 09:00.",
+				);
+				await expect(frame("custom").getByLabel("Date")).toHaveValue("2026-12-18");
+				await expect(frame("custom").getByLabel("Time")).toHaveValue("14:30");
+				// A time that cannot work is said in words, on its fields.
+				await expect(frame("error").getByRole("alert")).toHaveText(
+					"Pick a time at least 1 minute from now.",
+				);
+				await expect(frame("error").getByLabel("Date")).toHaveAttribute("aria-invalid", "true");
+				// Editing starts with the message's text.
+				await expect(frame("edit").getByRole("textbox", { name: "Message" })).toHaveValue(
+					/^The usage limit has reset/,
+				);
+				// On a phone: the sheet, its buttons under the fields.
+				const sheet = frame("phone").locator('[data-place="sheet"]');
+				await expect(sheet.getByRole("button", { name: /In 3 hours/ })).toHaveAttribute(
+					"aria-pressed",
+					"true",
+				);
+				await expect(sheet.getByRole("button", { name: "Schedule" })).toBeVisible();
+
+				const lists = specimens.locator('[data-specimen-part="list"]');
+				const ready = lists.locator('[data-frame="ready"]').getByRole("listitem");
+				await expect(ready).toHaveCount(3);
+				await expect(ready.nth(0)).toContainText("#dev");
+				await expect(ready.nth(0)).toContainText("Retry queue: two retries finish together");
+				await expect(ready.nth(0)).toContainText("Today at 15:02 · in 4 h");
+				await expect(ready.nth(0)).toHaveAttribute("aria-current", "true");
+				await expect(ready.nth(1)).toContainText("New thread");
+				await expect(ready.nth(2)).toContainText("Mon, Dec 21 at 09:00");
+				for (const action of ["Edit", "Reschedule", "Send now", "Cancel"]) {
+					await expect(ready.nth(0).getByRole("button", { name: action })).toBeVisible();
+				}
+				await expect(lists.locator('[data-frame="empty"]')).toContainText("Nothing scheduled.");
+				await expect(lists.locator('[data-frame="loading"]')).toContainText(
+					"Loading your scheduled messages…",
+				);
+				const failed = lists.locator('[data-frame="failed"]');
+				await expect(failed.getByRole("alert")).toHaveText(
+					"Couldn't load your scheduled messages.",
+				);
+				await expect(failed.getByRole("button", { name: "Try again" })).toBeVisible();
+
+				await expect(specimens.getByTestId("scheduled-line")).toContainText(
+					"Scheduled (2)Next: Today at 15:02View",
+				);
+			});
+
+			// One shot per part (the section is taller than the viewport), as the New thread's.
+			for (const part of ["picker", "list", "line"]) {
+				test(`scheduled messages: the ${part} as they look`, async ({ page }, info) => {
+					await open(page, theme);
+					const target = page.locator(`#workshop-scheduled [data-specimen-part="${part}"]`);
+					await expect(target).toBeVisible();
+					await animationsDone(page);
+					await shoot(target, `workshop-scheduled-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,
