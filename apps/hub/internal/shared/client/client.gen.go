@@ -6163,7 +6163,8 @@ type SetStarRequest struct {
 
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
-	// MaxSubAgents 0 clears it; at most the hub's limit.
+	// MaxSubAgents At least 1, with no upper bound (#770): 0 and below get 422 `invalid_max_sub_agents`. (The schema still says 0:
+	// 0 used to clear the number, and a tighter bound would break clients built before.)
 	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
 
 	// Model Empty clears it.
@@ -6213,7 +6214,8 @@ type SpaceStarSetPayload struct {
 
 // StartSwarmRequest defines model for StartSwarmRequest.
 type StartSwarmRequest struct {
-	// MaxSubAgents At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+	// MaxSubAgents This swarm's own cap on sub-agents at work at once (#770). Leave it out and the swarm follows the owner's swarm
+	// setting live (4 until they choose a number), which is what you want: set one only to run fewer.
 	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
 
 	// Title The job, in a few words.
@@ -6379,7 +6381,9 @@ type Swarm struct {
 	// Absent for a swarm started without a session. The Overview of that thread shows its sub-agents (#612).
 	LeadThreadId *string `json:"lead_thread_id,omitempty"`
 
-	// MaxSubAgents How many sub-agents may be at work at once.
+	// MaxSubAgents How many sub-agents may be at work at once, now (#770): the swarm's own cap when it was started with one
+	// (`hub swarm start --max-sub-agents`), else the owner's swarm setting as it is at the time, which a swarm
+	// follows live: raise it and the lead may add more.
 	MaxSubAgents int `json:"max_sub_agents"`
 
 	// State `working` until the swarm stops (its channel is archived then).
@@ -6401,12 +6405,14 @@ type SwarmChannelOpenedPayload struct {
 	Title   string `json:"title"`
 }
 
-// SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
+// SwarmSettings How an agent's swarms run. An empty model is "not set".
 type SwarmSettings struct {
-	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+	// HubMaxSubAgents Deprecated (#770), removed with the next API version: the hub has no limit any more. Equal to `max_sub_agents`.
+	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	HubMaxSubAgents int `json:"hub_max_sub_agents"`
 
-	// MaxSubAgents How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+	// MaxSubAgents How many sub-agents the agent's swarms may have at work at once (#770): what the owner chose, else 4. No
+	// upper bound; a swarm without a cap of its own follows it live.
 	MaxSubAgents int `json:"max_sub_agents"`
 
 	// Model The model the agent's own turns run on; empty for the daemon's default (`--model`).
@@ -6418,7 +6424,9 @@ type SwarmSettings struct {
 
 // SwarmSettingsUpdatedPayload The payload of `swarm.settings_updated` (swarms module): records that the owner changed their agent's swarm settings.
 type SwarmSettingsUpdatedPayload struct {
-	AgentId       string `json:"agent_id"`
+	AgentId string `json:"agent_id"`
+
+	// MaxSubAgents At most this many sub-agents at work at once; 0 until the owner chose a number (the default, 4, applies,
 	MaxSubAgents  int    `json:"max_sub_agents"`
 	Model         string `json:"model"`
 	SubAgentModel string `json:"sub_agent_model"`
@@ -6426,9 +6434,11 @@ type SwarmSettingsUpdatedPayload struct {
 
 // SwarmStartedPayload The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel.
 type SwarmStartedPayload struct {
-	AgentId      string  `json:"agent_id"`
-	ChannelId    string  `json:"channel_id"`
-	KeyHash      string  `json:"key_hash"`
+	AgentId   string `json:"agent_id"`
+	ChannelId string `json:"channel_id"`
+	KeyHash   string `json:"key_hash"`
+
+	// MaxSubAgents The swarm's own cap on sub-agents at work at once; 0 for none, the owner's setting then (#770).
 	MaxSubAgents int     `json:"max_sub_agents"`
 	SwarmId      string  `json:"swarm_id"`
 	ThreadId     *string `json:"thread_id,omitempty"`
@@ -11726,17 +11736,19 @@ type ClientInterface interface {
 	// GetSwarmSettings My agent's swarm settings
 	//
 	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-	// token (hub daemon reads them before it runs a turn) its own.
+	// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+	// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+	// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+	// an agent token (hub daemon reads them before it runs a turn) its own.
 	//
 	// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
 	GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetSwarmSettingsWithBody Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -11747,8 +11759,9 @@ type ClientInterface interface {
 
 	// SetSwarmSettings Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -12695,7 +12708,8 @@ type ClientInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -12707,7 +12721,8 @@ type ClientInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15925,9 +15940,10 @@ func (c *Client) SetAgentProfile(ctx context.Context, params *SetAgentProfilePar
 // GetSwarmSettings My agent's swarm settings
 //
 // How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-// token (hub daemon reads them before it runs a turn) its own.
+// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+// an agent token (hub daemon reads them before it runs a turn) its own.
 //
 // Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
 func (c *Client) GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -15944,8 +15960,9 @@ func (c *Client) GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsP
 
 // SetSwarmSettingsWithBody Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -15966,8 +15983,9 @@ func (c *Client) SetSwarmSettingsWithBody(ctx context.Context, params *SetSwarmS
 
 // SetSwarmSettings Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -17544,7 +17562,8 @@ func (c *Client) StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwa
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes any type of body and a specified content type.
 //
@@ -17566,7 +17585,8 @@ func (c *Client) AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, param
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -31334,9 +31354,10 @@ type ClientWithResponsesInterface interface {
 	// GetSwarmSettingsWithResponse My agent's swarm settings
 	//
 	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-	// token (hub daemon reads them before it runs a turn) its own.
+	// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+	// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+	// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+	// an agent token (hub daemon reads them before it runs a turn) its own.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -31345,8 +31366,9 @@ type ClientWithResponsesInterface interface {
 
 	// SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -31357,8 +31379,9 @@ type ClientWithResponsesInterface interface {
 
 	// SetSwarmSettingsWithResponse Change my agent's swarm settings
 	//
-	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+	// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+	// there is no upper bound, #770).
 	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 	// on (ADR-0027). Passing what is already there records nothing.
 	//
@@ -32357,7 +32380,8 @@ type ClientWithResponsesInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32369,7 +32393,8 @@ type ClientWithResponsesInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+	// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -42936,9 +42961,10 @@ func (c *ClientWithResponses) SetAgentProfileWithResponse(ctx context.Context, p
 // GetSwarmSettingsWithResponse My agent's swarm settings
 //
 // How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-// token (hub daemon reads them before it runs a turn) its own.
+// its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+// `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+// none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+// an agent token (hub daemon reads them before it runs a turn) its own.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -42953,8 +42979,9 @@ func (c *ClientWithResponses) GetSwarmSettingsWithResponse(ctx context.Context, 
 
 // SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -42971,8 +42998,9 @@ func (c *ClientWithResponses) SetSwarmSettingsWithBodyWithResponse(ctx context.C
 
 // SetSwarmSettingsWithResponse Change my agent's swarm settings
 //
-// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+// starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+// there is no upper bound, #770).
 // Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
 // on (ADR-0027). Passing what is already there records nothing.
 //
@@ -44349,7 +44377,8 @@ func (c *ClientWithResponses) StopSwarmWithResponse(ctx context.Context, swarmId
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -44367,7 +44396,8 @@ func (c *ClientWithResponses) AddSubAgentWithBodyWithResponse(ctx context.Contex
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+// (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+// `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

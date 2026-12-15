@@ -186,7 +186,7 @@ test("Settings → My agent shows the week and each day", async ({ page }) => {
 	await mockUsage(page, () => usage);
 	await page.route("**/v1/me/agent/swarm-settings", (route) =>
 		route.fulfill({
-			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
+			json: { model: "", sub_agent_model: "", max_sub_agents: 4, hub_max_sub_agents: 4 },
 		}),
 	);
 
@@ -209,7 +209,7 @@ test("Settings → My agent has an empty and an error state", async ({ page }) =
 	await mockUsage(page, () => answer);
 	await page.route("**/v1/me/agent/swarm-settings", (route) =>
 		route.fulfill({
-			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
+			json: { model: "", sub_agent_model: "", max_sub_agents: 4, hub_max_sub_agents: 4 },
 		}),
 	);
 

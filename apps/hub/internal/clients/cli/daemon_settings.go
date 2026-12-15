@@ -83,11 +83,10 @@ func withDaemonEnv(getenv func(string) string, saved map[string]string) func(str
 	}
 }
 
-// The settings hub.env may carry for the daemon (make dev loads it, #710): the daemon's own variables, and the hub's
-// HUB_MAX_SUB_AGENTS as the daemon's cap when it sets none. Nothing else is taken: hub.env holds the server's settings,
-// and some of them are secrets that never belong in daemon.env.
-const envHubMaxSubAgents = "HUB_MAX_SUB_AGENTS"
-
+// The settings hub.env may carry for the daemon (make dev loads it, #710): the daemon's own variables. Nothing else is
+// taken: hub.env holds the server's settings, and some of them are secrets that never belong in daemon.env. (The hub's
+// old HUB_MAX_SUB_AGENTS stood in for the daemon's cap until #770; the hub ignores it now, and so does the daemon: the
+// owner's setting decides.)
 func daemonSettingNames() []string {
 	names := []string{envHomes, envHome}
 	for _, s := range daemonSettings {
@@ -123,9 +122,6 @@ func hubEnvForDaemon(getenv func(string) string) (map[string]string, error) {
 		if len(v) >= 2 && (v[0] == '"' || v[0] == '\'') && v[len(v)-1] == v[0] {
 			v = v[1 : len(v)-1]
 		}
-		if k == envHubMaxSubAgents {
-			k = "HUB_DAEMON_MAX_SUB_AGENTS"
-		}
 		if v != "" && slices.Contains(names, k) {
 			out[k] = v
 		}
@@ -133,20 +129,13 @@ func hubEnvForDaemon(getenv func(string) string) (map[string]string, error) {
 	return out, nil
 }
 
-// withFallbackEnv is getenv with fallback beneath it: the environment and daemon.env win. The hub's own
-// HUB_MAX_SUB_AGENTS in the environment stands in for the daemon's cap when that is not set.
+// withFallbackEnv is getenv with fallback beneath it: the environment and daemon.env win.
 func withFallbackEnv(getenv func(string) string, fallback map[string]string) func(string) string {
 	return func(name string) string {
 		if v := getenv(name); v != "" {
 			return v
 		}
-		if v := fallback[name]; v != "" {
-			return v
-		}
-		if name == "HUB_DAEMON_MAX_SUB_AGENTS" {
-			return getenv(envHubMaxSubAgents)
-		}
-		return ""
+		return fallback[name]
 	}
 }
 

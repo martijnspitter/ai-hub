@@ -65,15 +65,15 @@ export function swarmSettingsForm(settings: SwarmSettings, draft: SwarmSettingsD
 	return {
 		model: draft?.model ?? settings.model,
 		subAgentModel: draft?.subAgentModel ?? settings.subAgentModel,
-		maxSubAgents:
-			draft?.maxSubAgents ?? (settings.maxSubAgents > 0 ? String(settings.maxSubAgents) : ""),
+		maxSubAgents: draft?.maxSubAgents ?? String(settings.maxSubAgents),
 	};
 }
 
-/** The limit as typed: empty for the hub's limit (0); NaN when it isn't a whole number. */
+/** The number as typed: a whole number of 1 or more, else NaN (the hub sets no upper bound, #770). */
 export function parseMaxSubAgents(typed: string): number {
 	const text = typed.trim();
-	return text === "" ? 0 : /^\d+$/.test(text) ? Number(text) : Number.NaN;
+	const n = /^\d+$/.test(text) ? Number(text) : Number.NaN;
+	return n >= 1 ? n : Number.NaN;
 }
 
 /** Why the form can't be saved yet; null when it can. */
@@ -82,9 +82,7 @@ export function swarmSettingsProblem(
 	draft: SwarmSettingsDraft | null,
 ): string | null {
 	const max = parseMaxSubAgents(swarmSettingsForm(settings, draft).maxSubAgents);
-	return Number.isNaN(max) || max > settings.hubMaxSubAgents
-		? translate("swarms.settings.maxInvalid", { max: settings.hubMaxSubAgents })
-		: null;
+	return Number.isNaN(max) ? translate("swarms.settings.maxInvalid") : null;
 }
 
 /** What the owner changed against the settings; empty when the draft says what the settings say already. */

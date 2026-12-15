@@ -644,18 +644,21 @@ func TestFirstDaemonStartCarriesTheSettingsOfTheEnvironmentAndHubEnv(t *testing.
 	}
 	want := map[string]string{
 		"HUB_SERVER": e.server, "HUB_DAEMON_HARNESS": "pi", "HUB_DAEMON_HOMES": e.homeDir + "," + other, "HUB_DAEMON_SUB_AGENT_MODEL": "cheap-model",
-		"HUB_DAEMON_MAX_SUB_AGENTS": "3", "HUB_DAEMON_MODEL": "from-the-environment",
+		"HUB_DAEMON_MODEL": "from-the-environment", // the hub's old HUB_MAX_SUB_AGENTS is ignored (#770): the owner's setting decides
 	}
 	if got := e.saved(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("daemon.env: %v", got)
 	}
 	for _, say := range []string{
-		"Took from hub.env: HUB_DAEMON_HOMES, HUB_DAEMON_MAX_SUB_AGENTS, HUB_DAEMON_SUB_AGENT_MODEL.",
-		"HUB_DAEMON_SUB_AGENT_MODEL=cheap-model", "HUB_DAEMON_MAX_SUB_AGENTS=3",
+		"Took from hub.env: HUB_DAEMON_HOMES, HUB_DAEMON_SUB_AGENT_MODEL.",
+		"HUB_DAEMON_SUB_AGENT_MODEL=cheap-model",
 	} {
 		if !strings.Contains(out, say) {
 			t.Errorf("start didn't say %q:\n%s", say, out)
 		}
+	}
+	if strings.Contains(out, "MAX_SUB_AGENTS") {
+		t.Errorf("start took the hub's old sub-agent limit from hub.env:\n%s", out)
 	}
 	if strings.Contains(out, "HUB_DATABASE_URL") {
 		t.Errorf("start took the database setting from hub.env:\n%s", out)

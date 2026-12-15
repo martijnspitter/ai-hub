@@ -32,17 +32,16 @@ type Channels interface {
 
 // Service is the swarms module's application service.
 type Service struct {
-	events       *eventstore.Store
-	q            *store.Queries
-	directory    auth.Directory
-	channels     Channels
-	maxSubAgents int
+	events    *eventstore.Store
+	q         *store.Queries
+	directory auth.Directory
+	channels  Channels
 }
 
-// New creates the service. directory resolves agents and units (identity); maxSubAgents is the hub's limit on the
-// sub-agents a swarm has at work at once.
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, channels Channels, maxSubAgents int) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory, channels: channels, maxSubAgents: maxSubAgents}
+// New creates the service. directory resolves agents and units (identity). The hub sets no limit on the sub-agents a
+// swarm has at work at once (#770): its own cap, else the owner's setting, read live, decides.
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, channels Channels) *Service {
+	return &Service{events: events, q: store.New(pool), directory: directory, channels: channels}
 }
 
 // SwarmView is a swarm with its agent and sub-agents.
@@ -50,6 +49,8 @@ type SwarmView struct {
 	Swarm     store.Swarm
 	Agent     auth.Profile
 	SubAgents []store.SwarmSubAgent
+	// Limit is how many sub-agents the swarm may have at work at once now: its own cap, else the owner's setting.
+	Limit int
 }
 
 var (
@@ -145,9 +146,13 @@ func (s *Service) views(ctx context.Context, agentID string, rows []store.Swarm)
 	if err != nil {
 		return nil, err
 	}
+	owner, err := s.Settings(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]SwarmView, len(rows))
 	for i, r := range rows {
-		out[i] = SwarmView{Swarm: r, Agent: agent}
+		out[i] = SwarmView{Swarm: r, Agent: agent, Limit: toSwarm(r, nil, owner).Limit()}
 		for _, sub := range subs {
 			if sub.SwarmID == r.ID {
 				out[i].SubAgents = append(out[i].SubAgents, sub)
@@ -162,15 +167,8 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, key, title s
 	if a.Kind != auth.KindAgent {
 		return SwarmView{}, domain.ErrAgentsOnly
 	}
-	requested := max
-	if max <= 0 { // the owner's setting is the default, the hub's limit the ceiling (#191)
-		cur, err := s.Settings(ctx, a.ID)
-		if err != nil {
-			return SwarmView{}, err
-		}
-		max = cur.MaxSubAgents
-	}
-	if _, err := domain.StartSwarm("", a.ID, title, "", key, max, s.maxSubAgents); err != nil {
+	// A cap is stored only when the lead asked for one: without it the swarm follows the owner's setting live (#770).
+	if _, err := domain.StartSwarm("", a.ID, title, "", key, max); err != nil {
 		return SwarmView{}, err // checked before the channel is opened
 	}
 	channelID, err := s.channels.OpenSwarmChannel(ctx, a, idemKey+"/channel", title)
@@ -178,9 +176,9 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, key, title s
 		return SwarmView{}, err
 	}
 	id := kernel.NewID("swm")
-	out, err := eventstore.Execute(ctx, s.events, a.Command("start_swarm", idemKey, eventstore.HashRequest(title, requested)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("start_swarm", idemKey, eventstore.HashRequest(title, max)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			events, err := domain.StartSwarm(id, a.ID, title, channelID, key, max, s.maxSubAgents)
+			events, err := domain.StartSwarm(id, a.ID, title, channelID, key, max)
 			if a.Session != nil { // remember the thread it was started from (ADR-0034 decision 5)
 				for i, ev := range events {
 					if started, ok := ev.(domain.SwarmStarted); ok {
@@ -206,13 +204,17 @@ func (s *Service) Add(ctx context.Context, a auth.Actor, idemKey, key, swarmID, 
 	if err != nil {
 		return SwarmView{}, err
 	}
-	if err := domain.CheckKey(toSwarm(cur.Swarm, cur.SubAgents), key); err != nil {
+	owner, err := s.Settings(ctx, a.ID)
+	if err != nil {
+		return SwarmView{}, err
+	}
+	if err := domain.CheckKey(toSwarm(cur.Swarm, cur.SubAgents, owner), key); err != nil {
 		return SwarmView{}, err // before the brief is posted
 	}
 	if brief, err = domain.CheckBrief(brief); err != nil {
 		return SwarmView{}, err
 	}
-	if err := domain.CanAdd(toSwarm(cur.Swarm, cur.SubAgents)); err != nil {
+	if err := domain.CanAdd(toSwarm(cur.Swarm, cur.SubAgents, owner)); err != nil {
 		return SwarmView{}, err // before the brief is posted
 	}
 	threadID, err := s.channels.PostBrief(ctx, a, idemKey+"/brief", cur.Swarm.ChannelID, "sub-agent "+strconv.Itoa(len(cur.SubAgents)+1)+": "+brief)
@@ -297,7 +299,11 @@ func (s *Service) changeAs(ctx context.Context, a auth.Actor, agentOf func(conte
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := decide(toSwarm(row, subs))
+			owner, err := ownerSettings(ctx, q, agentID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := decide(toSwarm(row, subs, owner))
 			return decision(agentID, swarmID, events, err)
 		})
 	if err != nil {
@@ -306,8 +312,10 @@ func (s *Service) changeAs(ctx context.Context, a auth.Actor, agentOf func(conte
 	return s.Swarm(ctx, a, swarmID)
 }
 
-func toSwarm(row store.Swarm, subs []store.SwarmSubAgent) domain.Swarm {
-	sw := domain.Swarm{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State, MaxSubAgents: int(row.MaxSubAgents), KeyHash: row.KeyHash}
+// toSwarm is the swarm as decisions see it: owner is the owner's swarm settings as they are now, which a swarm without
+// a cap of its own follows (#770).
+func toSwarm(row store.Swarm, subs []store.SwarmSubAgent, owner domain.Settings) domain.Swarm {
+	sw := domain.Swarm{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State, MaxSubAgents: int(row.MaxSubAgents), OwnerMax: owner.EffectiveMaxSubAgents(), KeyHash: row.KeyHash}
 	for _, sub := range subs {
 		sw.SubAgents = append(sw.SubAgents, domain.SubAgent{Number: int(sub.Number), State: sub.State})
 	}
@@ -325,15 +333,19 @@ func decision(agentID, swarmID string, events []kernel.Event, err error) (events
 	return eventstore.Decision[string]{Events: out, Result: swarmID}, nil
 }
 
-// SettingsView are an agent's swarm settings with the hub's limit.
+// SettingsView are an agent's swarm settings. MaxSubAgents is what the owner's setting allows (the default, 4, until
+// they choose a number): there is no limit above it (#770).
 type SettingsView struct {
 	domain.Settings
-	HubMaxSubAgents int
 }
 
 // Settings returns agentID's swarm settings: none set when the owner never changed them.
 func (s *Service) Settings(ctx context.Context, agentID string) (domain.Settings, error) {
-	row, err := s.q.SettingsOfAgent(ctx, agentID)
+	return ownerSettings(ctx, s.q, agentID)
+}
+
+func ownerSettings(ctx context.Context, q *store.Queries, agentID string) (domain.Settings, error) {
+	row, err := q.SettingsOfAgent(ctx, agentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Settings{}, nil
 	}
@@ -350,7 +362,8 @@ func (s *Service) SettingsOf(ctx context.Context, a auth.Actor) (SettingsView, e
 		return SettingsView{}, err
 	}
 	cur, err := s.Settings(ctx, agentID)
-	return SettingsView{Settings: cur, HubMaxSubAgents: s.maxSubAgents}, err
+	cur.MaxSubAgents = cur.EffectiveMaxSubAgents()
+	return SettingsView{Settings: cur}, err
 }
 
 // ChangeSettings changes the swarm settings of the owner a's agent. Person tokens only: an agent never chooses the
@@ -372,7 +385,7 @@ func (s *Service) ChangeSettings(ctx context.Context, a auth.Actor, idemKey stri
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.UpdateSettings(agentID, cur, change, s.maxSubAgents)
+			events, err := domain.UpdateSettings(agentID, cur, change)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}

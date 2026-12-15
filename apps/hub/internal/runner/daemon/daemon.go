@@ -58,7 +58,7 @@ type Config struct {
 
 	Model         string        // the model the agent's own turns run on (#175); "" for the harness's default
 	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default
-	MaxSubAgents  int           // sub-agents that run at once on this machine (default 4)
+	MaxSubAgents  int           // sub-agents that run at once on this machine; 0 (the default): the owner's swarm setting, read live (#770)
 	SwarmPoll     time.Duration // how often it looks for sub-agents to start or stop (default 5s)
 	// BeforeSubAgentWorktree, for tests only, runs before a sub-agent's worktree is made: it widens the window in which
 	// a stop arrives while the sub-agent is still starting.
@@ -150,8 +150,8 @@ func (c Config) withDefaults() Config {
 	if c.MaxParallel <= 0 {
 		c.MaxParallel = 2
 	}
-	if c.MaxSubAgents <= 0 {
-		c.MaxSubAgents = 4
+	if c.MaxSubAgents < 0 {
+		c.MaxSubAgents = 0
 	}
 	if c.SwarmKeySkew <= 0 {
 		c.SwarmKeySkew = 5 * time.Second
@@ -234,10 +234,10 @@ func (c Config) withDefaults() Config {
 
 // Daemon is one running hub daemon.
 type Daemon struct {
-	cfg      Config
-	log      *slog.Logger
-	slots    chan struct{} // one per turn that may run at once
-	subSlots chan struct{} // one per sub-agent that may run at once (#175)
+	cfg   Config
+	log   *slog.Logger
+	slots chan struct{} // one per turn that may run at once
+	subs  subAgentSlots // the sub-agents running here (guarded by mu, #175)
 
 	keys             *swarmKeys // the swarm keys issued to owner work-mode turns (#175), with their own lock
 	wt               worktrees  // the work sessions' git worktrees, with their own lock
@@ -293,7 +293,7 @@ type threadQueue struct {
 func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
-		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
+		cfg: cfg, log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
 		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
 		limits: newLimitGates(), paused: map[string]string{}, conn: newConnState(),
 	}

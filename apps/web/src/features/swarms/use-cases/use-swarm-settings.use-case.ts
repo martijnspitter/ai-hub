@@ -46,7 +46,6 @@ export function useSwarmSettings() {
 		viewModel: {
 			status: settings ? ("ready" as const) : load,
 			form: settings ? swarmSettingsForm(settings, draft) : null,
-			hubMax: settings?.hubMaxSubAgents ?? 0,
 			problem,
 			saving: save === "pending",
 			saveFailed: save === "failed",
