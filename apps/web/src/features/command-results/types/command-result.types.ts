@@ -1,3 +1,4 @@
+import type { components } from "@/shared/api/schema.gen";
 import type { Reference } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
@@ -12,13 +13,19 @@ export interface ResultReference {
 	readonly tag: ReferenceTagViewModel;
 }
 
+/** What a frame offers in a state: run the command again, copy the result as Markdown, or go to the newer run. */
+type ResultActionKey = "runAgain" | "copy" | "newer";
+
 /** The frame: what the hub fills in (the command, who asked, which agent, the subject, the state) and the headline. */
 export interface ResultFrameViewModel {
 	/** "/review" */
 	readonly command: string;
-	/** "Review a pull request" */
+	/** "Review a pull request"; "" when the client doesn't know it (a run someone else started). */
 	readonly title: string;
-	readonly subject: ResultReference | null;
+	/** "hub 0.4.0": the extension and the version that ran; null when the hub recorded none. */
+	readonly version: string | null;
+	/** The pull requests or issues its arguments name, as reference tags. */
+	readonly subjects: readonly ResultReference[];
 	/** "Asked by Anna · Anna's agent answered · 17:20" */
 	readonly meta: string;
 	readonly state: ResultState;
@@ -31,7 +38,7 @@ export interface ResultFrameViewModel {
 	/** Why it failed (failed only). */
 	readonly reason: string | null;
 	/** The actions the frame offers in this state. */
-	readonly actions: readonly { readonly key: string; readonly label: string }[];
+	readonly actions: readonly { readonly key: ResultActionKey; readonly label: string }[];
 }
 
 /** A row of a `list` element: a line of text, optionally the pull request or issue it is about, and a note (its state). */
@@ -51,6 +58,8 @@ export interface DiffRow {
 	readonly text: string;
 	/** The findings about this line (new side), shown right under it. */
 	readonly findings: readonly ResultFinding[];
+	/** A hunk's header row: the hunk as Markdown, to quote it in a reply; null on every other row. */
+	readonly quote: string | null;
 }
 
 export type FindingSeverity = "high" | "medium" | "low";
@@ -68,6 +77,10 @@ export interface ResultFinding {
 	readonly line: number;
 	readonly title: string;
 	readonly note: string;
+	/** The lines it is about as a fenced block, when the agent gave them. */
+	readonly excerpt: string | null;
+	/** The finding as Markdown, to quote it in a reply. */
+	readonly quote: string;
 }
 
 /** A `diff` element: one file's hunks the answer is about, with the findings on their lines. */
@@ -87,21 +100,29 @@ export type ResultElement =
 			readonly kind: "diagram";
 			readonly key: string;
 			readonly caption: string;
-			readonly source: string;
+			/** The source as a fenced block (Mermaid or Vega-Lite), drawn as a message draws it. */
+			readonly body: string;
 	  }
 	| {
 			readonly kind: "code";
 			readonly key: string;
-			readonly path: string;
-			readonly language: string;
-			readonly code: string;
+			/** "apps/web/src/upload/queue.ts:40": the file and its first line. */
+			readonly location: string;
+			/** The lines as a fenced block in their language. */
+			readonly body: string;
 	  }
 	| { readonly kind: "diff"; readonly key: string; readonly diff: ResultDiff }
 	| { readonly kind: "finding"; readonly key: string; readonly finding: ResultFinding }
 	| {
 			readonly kind: "facts";
 			readonly key: string;
-			readonly facts: readonly { readonly label: string; readonly value: string }[];
+			readonly title: string | null;
+			readonly facts: readonly {
+				readonly label: string;
+				readonly value: string;
+				/** An http(s) link for the value. */
+				readonly link?: string | null;
+			}[];
 	  };
 
 /** A section the command declares (`[commands.output]`), with what the agent put in it. */
@@ -124,6 +145,7 @@ export interface CommandResultViewModel {
 
 /** How a result's sections are laid out (`[commands.output] layout`): the owner picked columns and tabs (#752). */
 export type ResultLayout =
+	| { readonly kind: "sections"; readonly sections: readonly ResultSection[] }
 	| { readonly kind: "columns"; readonly sections: readonly ResultSection[] }
 	| {
 			readonly kind: "tabs";
@@ -131,6 +153,28 @@ export type ResultLayout =
 			readonly tabs: readonly { readonly id: string; readonly label: string }[];
 			readonly defaultTab: string;
 	  };
+
+/** A result card as a message carries it (`command_result@1`): the run it answers, drawn in its layout. */
+export interface ResultCardViewModel {
+	readonly run: ResultRun;
+	readonly result: CommandResultViewModel;
+	readonly layout: ResultLayout;
+	/** The card's text version, for Copy as Markdown. */
+	readonly markdown: string;
+}
+
+/** Which run a result answers: enough to tell a newer run of the same command and arguments, and to run it again. */
+export interface ResultRun {
+	readonly invocationId: string;
+	readonly extensionId: string;
+	readonly commandId: string;
+	readonly args: Readonly<Record<string, string>>;
+}
+
+/** The `command_result@1` card's data as the spec has it (ADR-0038 amendment 2); a mapper checks it before use. */
+export type ResultCardData = components["schemas"]["CommandResultCardV1"];
+export type ResultElementData = components["schemas"]["CommandResultElement"];
+export type ResultReferenceData = components["schemas"]["CommandResultCardV1Reference"];
 
 /** A command's result as a specimen: the layout's name, what it is, and the result drawn in it. */
 export interface ResultVariant {

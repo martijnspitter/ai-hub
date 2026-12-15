@@ -87,3 +87,19 @@ export function toAskDetail(fields: AskDetailFields): AskDetails | null {
 	};
 	return detail.context || detail.analyses.length > 0 || detail.recommendation ? detail : null;
 }
+
+/**
+ * How a message shows the ask it answers: `line` replaces the body with "↳ answer to <question>: <label>", `reply`
+ * keeps the body (the person's own words) under a small "answers <question>" link.
+ */
+export interface AnswerLineViewModel {
+	readonly mode: "line" | "reply";
+	/** The question on one line, truncated; empty when its message was deleted. */
+	readonly question: string;
+	/** The answer as a reader sees it: an option's label, "Approved", or the text. */
+	readonly label: string;
+	/** The note the answer came with (#406), Markdown, shown under the choice; null without (and for a reply). */
+	readonly note: string | null;
+	/** Where the question's card is (the thread at that message); empty when there is none to go to. */
+	readonly path: string;
+}

@@ -320,6 +320,67 @@ describe("invocations", () => {
 		});
 	});
 
+	it("keeps what the result card needs: the arguments, their references, the declared output, the result (#752)", () => {
+		let s = extensionsReducer(
+			init,
+			eventsReceived([
+				invoked(1, "cmi_1", {
+					args: { pr: "acme/web-app#812" },
+					references: {
+						pr: {
+							kind: "pull_request",
+							repo: "acme/web-app",
+							number: 812,
+							url: "https://github.com/acme/web-app/pull/812",
+							label: "acme/web-app#812",
+							state: "open",
+							in_thread: true,
+						},
+					},
+					output: {
+						layout: "tabs",
+						outcomes: ["ready"],
+						sections: [
+							{ id: "overview", title: "Overview", elements: ["text"], required: true },
+							{ id: "findings", title: "Findings", elements: ["finding"], required: false },
+						],
+					},
+				}),
+			]),
+		);
+		expect(selectInvocations(root(s)).cmi_1).toMatchObject({
+			args: { pr: "acme/web-app#812" },
+			references: [
+				{
+					kind: "pull_request",
+					label: "acme/web-app#812",
+					url: "https://github.com/acme/web-app/pull/812",
+					state: "open",
+				},
+			],
+			output: {
+				layout: "tabs",
+				sections: [
+					{ id: "overview", title: "Overview" },
+					{ id: "findings", title: "Findings" },
+				],
+			},
+			resultMessageId: null,
+		});
+		s = extensionsReducer(
+			s,
+			eventsReceived([
+				event(2, "command.result_posted", {
+					invocation_id: "cmi_1",
+					agent_id: "agt_me",
+					thread_id: "msg_1",
+					message_id: "msg_result",
+				}),
+			]),
+		);
+		expect(selectInvocations(root(s)).cmi_1?.resultMessageId).toBe("msg_result");
+	});
+
 	it("ignores a start or finish for an invocation it never saw queued", () => {
 		const s = extensionsReducer(
 			init,

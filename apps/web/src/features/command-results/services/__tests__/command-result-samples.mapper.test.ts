@@ -21,7 +21,7 @@ describe("commandResultSpecimens", () => {
 		expect(frames[2]?.frame.actions.map((a) => a.label)).toEqual(["Run again"]);
 		// The hub fills the frame: the command, its subject as a tag, and who asked.
 		expect(frames[1]?.frame.command).toBe("/review");
-		expect(frames[1]?.frame.subject?.reference.label).toBe("acme/web-app#812");
+		expect(frames[1]?.frame.subjects[0]?.reference.label).toBe("acme/web-app#812");
 		expect(frames[1]?.frame.headline).toBeNull();
 	});
 

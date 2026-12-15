@@ -4,7 +4,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { type AgentActivity, toActivityIndicator } from "@/features/activity";
-import type { AnswerLineViewModel } from "@/features/chat";
+import type { AnswerLineViewModel } from "@/features/asks";
 import {
 	peopleOf,
 	type ThreadOverview,

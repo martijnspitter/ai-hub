@@ -1,7 +1,7 @@
 import { defineAction } from "@/core/actions/action";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
+import { AppendToDraftCommand } from "../commands/append-to-draft.command";
 import { ChangeDraftCommand } from "../commands/change-draft.command";
-import { StartMentionCommand } from "../commands/start-mention.command";
 
 /**
  * While a composer is on screen it publishes its draft `scope` (the `composer` context): "Add someone" in the thread
@@ -13,7 +13,19 @@ export const composerActions = [
 		group: "composer",
 		label: "actions.composer.mention",
 		where: "composer",
-		command: ({ data }) => (data.scope ? StartMentionCommand({ scope: data.scope }) : null),
+		command: ({ data }) =>
+			data.scope ? AppendToDraftCommand({ scope: data.scope, text: "@", separator: " " }) : null,
+	}),
+	// Reply to an element of a command's result (#752): `quote`, already a Markdown quote, ends the draft.
+	defineAction({
+		id: "composer.quote",
+		group: "composer",
+		label: "actions.composer.quote",
+		where: "composer",
+		command: ({ data }) =>
+			data.scope && data.quote
+				? AppendToDraftCommand({ scope: data.scope, text: data.quote, separator: "\n\n" })
+				: null,
 	}),
 	// The repo chip of a new thread in a channel (#522): the composer publishes `composerScope` and `composerRepo`.
 	defineAction({

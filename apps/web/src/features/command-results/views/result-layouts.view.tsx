@@ -17,14 +17,16 @@ function SectionHeading({ section, level = 3 }: { section: ResultSection; level?
 	);
 }
 
-function SectionBody({ section }: { section: ResultSection }) {
+type OnReply = ((quote: string) => void) | undefined;
+
+function SectionBody({ section, onReply }: { section: ResultSection; onReply: OnReply }) {
 	if (section.elements.length === 0) {
 		return <p className="text-ink-muted text-sm italic">{section.empty}</p>;
 	}
 	return (
-		<div className="flex flex-col gap-3">
+		<div className="flex min-w-0 flex-col gap-3">
 			{section.elements.map((element) => (
-				<ResultElementView key={element.key} element={element} />
+				<ResultElementView key={element.key} element={element} onReply={onReply} />
 			))}
 		</div>
 	);
@@ -47,22 +49,43 @@ export function WaitingSectionsView({ sections }: { sections: readonly ResultSec
 	);
 }
 
-/** A result's sections in the layout its command declares: columns or tabs. */
-export function ResultLayoutView({ layout }: { layout: ResultLayout }) {
+/**
+ * A result's sections in the layout its command declares: stacked, columns or tabs. With `onReply` a finding and a hunk
+ * offer Reply (the live card; the workshop has none).
+ */
+export function ResultLayoutView({ layout, onReply }: { layout: ResultLayout; onReply?: OnReply }) {
 	switch (layout.kind) {
-		case "columns":
+		case "sections":
 			return (
-				<div className="grid gap-4 md:grid-cols-3">
+				<div className="flex flex-col gap-4">
 					{layout.sections.map((section) => (
 						<section
 							key={section.id}
 							aria-label={section.title}
-							className="flex flex-col gap-2 rounded-control border border-line-soft p-3"
+							className="flex min-w-0 flex-col gap-2"
 						>
 							<SectionHeading section={section} />
-							<SectionBody section={section} />
+							<SectionBody section={section} onReply={onReply} />
 						</section>
 					))}
+				</div>
+			);
+		case "columns":
+			return (
+				// Side by side where the card is wide enough (a container query: a thread panel is narrower than the screen).
+				<div className="@container">
+					<div className="grid gap-4 @xl:grid-cols-3">
+						{layout.sections.map((section) => (
+							<section
+								key={section.id}
+								aria-label={section.title}
+								className="flex flex-col gap-2 rounded-control border border-line-soft p-3"
+							>
+								<SectionHeading section={section} />
+								<SectionBody section={section} onReply={onReply} />
+							</section>
+						))}
+					</div>
 				</div>
 			);
 		case "tabs":
@@ -77,11 +100,11 @@ export function ResultLayoutView({ layout }: { layout: ResultLayout }) {
 							section.id === "diagrams" ? (
 								<div className="grid gap-4 lg:grid-cols-2">
 									{section.elements.map((element) => (
-										<ResultElementView key={element.key} element={element} />
+										<ResultElementView key={element.key} element={element} onReply={onReply} />
 									))}
 								</div>
 							) : (
-								<SectionBody section={section} />
+								<SectionBody section={section} onReply={onReply} />
 							),
 					}))}
 				/>

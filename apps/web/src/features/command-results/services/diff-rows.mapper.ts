@@ -25,6 +25,7 @@ export function toDiffRows(hunks: string): DiffRow[] {
 				newLine: null,
 				text,
 				findings: [],
+				quote: null,
 			});
 			return;
 		}
@@ -41,6 +42,7 @@ export function toDiffRows(hunks: string): DiffRow[] {
 				newLine: newLine++,
 				text: body,
 				findings: [],
+				quote: null,
 			});
 		} else if (kind === "removed") {
 			rows.push({
@@ -50,6 +52,7 @@ export function toDiffRows(hunks: string): DiffRow[] {
 				newLine: null,
 				text: body,
 				findings: [],
+				quote: null,
 			});
 		} else {
 			rows.push({
@@ -59,6 +62,7 @@ export function toDiffRows(hunks: string): DiffRow[] {
 				newLine: newLine++,
 				text: body,
 				findings: [],
+				quote: null,
 			});
 		}
 	});
