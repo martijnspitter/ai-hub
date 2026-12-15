@@ -36,6 +36,7 @@ type Service struct {
 	seenOf       func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
 	notifyOf     func() NotifyModes // nil: views carry no notification mode
 	openWork     []OpenWork         // nil: nothing is ever open in a thread but its messages
+	deactivated  Deactivated        // nil: a scheduled message is posted whoever its author is now
 	clock        kernel.Clock
 }
 

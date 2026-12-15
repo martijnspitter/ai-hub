@@ -13,11 +13,14 @@ func skipFile(path string) bool {
 
 // notOperations: backticked snake_case words that look like an operationId but are something else.
 var notOperations = map[string]string{
-	"post_in_channel": "a scope name (a scope ask for writing outside the brief thread), not an operation",
-	"request_id":      "a field of problem+json and of log lines, not an operation",
-	"open_asks":       "a thread overview count (open asks), not an operation; `open` became an operation verb with open_session_view (#706)",
-	"open_points":     "a field of the plan card (open points), not an operation; `open` became an operation verb with open_session_view (#706)",
-	"open_link":       "a web action id (open a link), not an operation; `open` became an operation verb with open_session_view (#706)",
+	"post_in_channel":  "a scope name (a scope ask for writing outside the brief thread), not an operation",
+	"request_id":       "a field of problem+json and of log lines, not an operation",
+	"open_asks":        "a thread overview count (open asks), not an operation; `open` became an operation verb with open_session_view (#706)",
+	"open_points":      "a field of the plan card (open points), not an operation; `open` became an operation verb with open_session_view (#706)",
+	"open_link":        "a web action id (open a link), not an operation; `open` became an operation verb with open_session_view (#706)",
+	"send_at":          "a request field (send later, #309), not an operation; `send` became an operation verb with send_scheduled_message_now",
+	"cancel_reason":    "a field of an ask's cancellation, not an operation; `cancel` became an operation verb with cancel_scheduled_message (#309)",
+	"cancel_open_asks": "the choice a close makes about the asks still open (cancel them), not an operation; `cancel` became an operation verb with cancel_scheduled_message (#309)",
 }
 
 // operationFiles: files that may name operations that don't exist (yet, or any more), keyed by path.

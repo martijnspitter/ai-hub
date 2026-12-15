@@ -64,6 +64,16 @@ func (q *Queries) ArchiveThread(ctx context.Context, arg ArchiveThreadParams) er
 	return err
 }
 
+const blankSentScheduled = `-- name: BlankSentScheduled :exec
+UPDATE scheduled_messages SET body = '', cards = '[]' WHERE message_id = $1 AND state = 'sent'
+`
+
+// Projected from message.deleted: a sent message that is deleted loses the copy of what it said.
+func (q *Queries) BlankSentScheduled(ctx context.Context, messageID string) error {
+	_, err := q.db.Exec(ctx, blankSentScheduled, messageID)
+	return err
+}
+
 const bumpThread = `-- name: BumpThread :exec
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1
 `
@@ -76,6 +86,21 @@ type BumpThreadParams struct {
 
 func (q *Queries) BumpThread(ctx context.Context, arg BumpThreadParams) error {
 	_, err := q.db.Exec(ctx, bumpThread, arg.ID, arg.LastActivityAt, arg.LastSeq)
+	return err
+}
+
+const cancelScheduled = `-- name: CancelScheduled :exec
+UPDATE scheduled_messages SET state = 'cancelled', body = '', cards = '[]', updated_at = $1::timestamptz WHERE id = $2::text
+`
+
+type CancelScheduledParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// Projected from message.schedule_cancelled: what it said is gone.
+func (q *Queries) CancelScheduled(ctx context.Context, arg CancelScheduledParams) error {
+	_, err := q.db.Exec(ctx, cancelScheduled, arg.UpdatedAt, arg.ID)
 	return err
 }
 
@@ -166,6 +191,17 @@ func (q *Queries) CloseThread(ctx context.Context, arg CloseThreadParams) error 
 	return err
 }
 
+const countPendingScheduled = `-- name: CountPendingScheduled :one
+SELECT count(*)::int FROM scheduled_messages WHERE author_id = $1 AND state = 'pending'
+`
+
+func (q *Queries) CountPendingScheduled(ctx context.Context, authorID string) (int32, error) {
+	row := q.db.QueryRow(ctx, countPendingScheduled, authorID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const countRepliesInThread = `-- name: CountRepliesInThread :one
 SELECT count(*)::bigint FROM messages
 WHERE thread_id = $1::text AND id <> $1::text AND seq > $2::bigint
@@ -246,6 +282,36 @@ func (q *Queries) DropReactions(ctx context.Context, messageID string) error {
 	return err
 }
 
+const dueScheduled = `-- name: DueScheduled :many
+SELECT id FROM scheduled_messages WHERE state = 'pending' AND send_at <= $1::timestamptz ORDER BY send_at, id LIMIT $2
+`
+
+type DueScheduledParams struct {
+	Now     time.Time
+	MaxRows int32
+}
+
+// The pending scheduled messages whose time has come, earliest first: candidates for the timer, which decides again on each locked row.
+func (q *Queries) DueScheduled(ctx context.Context, arg DueScheduledParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, dueScheduled, arg.Now, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const editMessage = `-- name: EditMessage :exec
 UPDATE messages SET body = $1, mentions = $2::text[], cards = $3, version = $4,
                     edited_at = $5::timestamptz
@@ -269,6 +335,54 @@ func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) error 
 		arg.Cards,
 		arg.Version,
 		arg.EditedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const editScheduled = `-- name: EditScheduled :exec
+UPDATE scheduled_messages SET body = $1::text, send_at = $2::timestamptz, version = $3::int, updated_at = $4::timestamptz
+WHERE id = $5::text
+`
+
+type EditScheduledParams struct {
+	Body      string
+	SendAt    time.Time
+	Version   int32
+	UpdatedAt time.Time
+	ID        string
+}
+
+// Projected from message.schedule_edited.
+func (q *Queries) EditScheduled(ctx context.Context, arg EditScheduledParams) error {
+	_, err := q.db.Exec(ctx, editScheduled,
+		arg.Body,
+		arg.SendAt,
+		arg.Version,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	return err
+}
+
+const failScheduled = `-- name: FailScheduled :exec
+UPDATE scheduled_messages SET state = 'failed', failure_code = $1::text, failure_message = $2::text, updated_at = $3::timestamptz
+WHERE id = $4::text
+`
+
+type FailScheduledParams struct {
+	Code      string
+	Message   string
+	UpdatedAt time.Time
+	ID        string
+}
+
+// Projected from message.schedule_failed.
+func (q *Queries) FailScheduled(ctx context.Context, arg FailScheduledParams) error {
+	_, err := q.db.Exec(ctx, failScheduled,
+		arg.Code,
+		arg.Message,
+		arg.UpdatedAt,
 		arg.ID,
 	)
 	return err
@@ -307,22 +421,24 @@ func (q *Queries) InsertMember(ctx context.Context, arg InsertMemberParams) erro
 }
 
 const insertMessage = `-- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop, answers) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop, answers, scheduled_id, scheduled_for) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 `
 
 type InsertMessageParams struct {
-	ID        string
-	ThreadID  string
-	SpaceID   string
-	AuthorID  string
-	Body      string
-	Mentions  []string
-	Cards     []byte
-	Via       []byte
-	CreatedAt time.Time
-	Seq       int64
-	Hop       int32
-	Answers   []byte
+	ID           string
+	ThreadID     string
+	SpaceID      string
+	AuthorID     string
+	Body         string
+	Mentions     []string
+	Cards        []byte
+	Via          []byte
+	CreatedAt    time.Time
+	Seq          int64
+	Hop          int32
+	Answers      []byte
+	ScheduledID  *string
+	ScheduledFor *time.Time
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) error {
@@ -339,6 +455,47 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) er
 		arg.Seq,
 		arg.Hop,
 		arg.Answers,
+		arg.ScheduledID,
+		arg.ScheduledFor,
+	)
+	return err
+}
+
+const insertScheduled = `-- name: InsertScheduled :exec
+INSERT INTO scheduled_messages (id, message_id, author_id, thread_id, space_id, body, cards, repo, via, send_at, state, version, created_at, updated_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', 1, $11, $11, $12)
+`
+
+type InsertScheduledParams struct {
+	ID        string
+	MessageID string
+	AuthorID  string
+	ThreadID  string
+	SpaceID   string
+	Body      string
+	Cards     []byte
+	Repo      string
+	Via       []byte
+	SendAt    time.Time
+	CreatedAt time.Time
+	Seq       int64
+}
+
+// Projected from message.scheduled (#309).
+func (q *Queries) InsertScheduled(ctx context.Context, arg InsertScheduledParams) error {
+	_, err := q.db.Exec(ctx, insertScheduled,
+		arg.ID,
+		arg.MessageID,
+		arg.AuthorID,
+		arg.ThreadID,
+		arg.SpaceID,
+		arg.Body,
+		arg.Cards,
+		arg.Repo,
+		arg.Via,
+		arg.SendAt,
+		arg.CreatedAt,
+		arg.Seq,
 	)
 	return err
 }
@@ -654,8 +811,70 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 	return items, nil
 }
 
+const listScheduled = `-- name: ListScheduled :many
+SELECT id, message_id, author_id, thread_id, space_id, body, cards, repo, via, send_at, state, version, failure_code, failure_message, created_at, updated_at, seq FROM scheduled_messages
+WHERE author_id = $1::text AND state IN ('pending', 'failed')
+  AND (send_at, id) > ($2::timestamptz, $3::text)
+  AND ($4::text[] IS NULL OR thread_id = ANY($4::text[]))
+ORDER BY send_at, id
+LIMIT $5
+`
+
+type ListScheduledParams struct {
+	AuthorID      string
+	AfterAt       time.Time
+	AfterID       string
+	OnlyThreadIds []string
+	MaxRows       int32
+}
+
+// An author's scheduled messages that wait or failed, soonest first, after the cursor (send_at, id).
+func (q *Queries) ListScheduled(ctx context.Context, arg ListScheduledParams) ([]ScheduledMessage, error) {
+	rows, err := q.db.Query(ctx, listScheduled,
+		arg.AuthorID,
+		arg.AfterAt,
+		arg.AfterID,
+		arg.OnlyThreadIds,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScheduledMessage
+	for rows.Next() {
+		var i ScheduledMessage
+		if err := rows.Scan(
+			&i.ID,
+			&i.MessageID,
+			&i.AuthorID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.Body,
+			&i.Cards,
+			&i.Repo,
+			&i.Via,
+			&i.SendAt,
+			&i.State,
+			&i.Version,
+			&i.FailureCode,
+			&i.FailureMessage,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreads = `-- name: ListThreads :many
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.answers, m.search, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.answers, m.search, m.scheduled_id, m.scheduled_for, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.space_id = $1::text AND t.last_seq < $2::bigint
   -- archived threads are hidden unless asked for (#287); asked for, only they are listed
@@ -720,6 +939,8 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Message.Hop,
 			&i.Message.Answers,
 			&i.Message.Search,
+			&i.Message.ScheduledID,
+			&i.Message.ScheduledFor,
 			&i.ChannelName,
 		); err != nil {
 			return nil, err
@@ -733,7 +954,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 }
 
 const listThreadsOfUnit = `-- name: ListThreadsOfUnit :many
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.answers, m.search, s.name AS channel_name, u.unit_seq
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.answers, m.search, m.scheduled_id, m.scheduled_for, s.name AS channel_name, u.unit_seq
 FROM (
   SELECT thread_id, max(seq)::bigint AS unit_seq FROM messages
   WHERE space_id = $1::text AND deleted_at IS NULL
@@ -805,6 +1026,8 @@ func (q *Queries) ListThreadsOfUnit(ctx context.Context, arg ListThreadsOfUnitPa
 			&i.Message.Hop,
 			&i.Message.Answers,
 			&i.Message.Search,
+			&i.Message.ScheduledID,
+			&i.Message.ScheduledFor,
 			&i.ChannelName,
 			&i.UnitSeq,
 		); err != nil {
@@ -819,7 +1042,7 @@ func (q *Queries) ListThreadsOfUnit(ctx context.Context, arg ListThreadsOfUnitPa
 }
 
 const lockMessage = `-- name: LockMessage :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search FROM messages WHERE id = $1 FOR UPDATE
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search, scheduled_id, scheduled_for FROM messages WHERE id = $1 FOR UPDATE
 `
 
 // Locks a message for deleting, before the append lock, so two deletes of one message queue up.
@@ -844,12 +1067,70 @@ func (q *Queries) LockMessage(ctx context.Context, id string) (Message, error) {
 		&i.Hop,
 		&i.Answers,
 		&i.Search,
+		&i.ScheduledID,
+		&i.ScheduledFor,
 	)
 	return i, err
 }
 
+const lockScheduled = `-- name: LockScheduled :one
+SELECT id, message_id, author_id, thread_id, space_id, body, cards, repo, via, send_at, state, version, failure_code, failure_message, created_at, updated_at, seq FROM scheduled_messages WHERE id = $1 FOR UPDATE
+`
+
+// Locks a scheduled message before the append lock: the timer, send now, an edit and a cancel queue up on it, so exactly one
+// posts it (also with two hubs running against the database).
+func (q *Queries) LockScheduled(ctx context.Context, id string) (ScheduledMessage, error) {
+	row := q.db.QueryRow(ctx, lockScheduled, id)
+	var i ScheduledMessage
+	err := row.Scan(
+		&i.ID,
+		&i.MessageID,
+		&i.AuthorID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.Body,
+		&i.Cards,
+		&i.Repo,
+		&i.Via,
+		&i.SendAt,
+		&i.State,
+		&i.Version,
+		&i.FailureCode,
+		&i.FailureMessage,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Seq,
+	)
+	return i, err
+}
+
+const lockScheduledAuthor = `-- name: LockScheduledAuthor :exec
+SELECT pg_advisory_xact_lock(hashtext('scheduled_messages:' || $1::text))
+`
+
+// Serialises an author's new scheduled messages, so the limit of pending ones holds under concurrent writes.
+func (q *Queries) LockScheduledAuthor(ctx context.Context, authorID string) error {
+	_, err := q.db.Exec(ctx, lockScheduledAuthor, authorID)
+	return err
+}
+
+const markScheduledSent = `-- name: MarkScheduledSent :exec
+UPDATE scheduled_messages SET state = 'sent', updated_at = $1::timestamptz WHERE id = $2::text
+`
+
+type MarkScheduledSentParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+// Projected from the message.posted that carries its scheduled_id.
+func (q *Queries) MarkScheduledSent(ctx context.Context, arg MarkScheduledSentParams) error {
+	_, err := q.db.Exec(ctx, markScheduledSent, arg.UpdatedAt, arg.ID)
+	return err
+}
+
 const messageByID = `-- name: MessageByID :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search FROM messages WHERE id = $1
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search, scheduled_id, scheduled_for FROM messages WHERE id = $1
 `
 
 func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
@@ -873,6 +1154,8 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 		&i.Hop,
 		&i.Answers,
 		&i.Search,
+		&i.ScheduledID,
+		&i.ScheduledFor,
 	)
 	return i, err
 }
@@ -928,7 +1211,7 @@ func (q *Queries) MessageSeqsInThread(ctx context.Context, threadID string) ([]M
 }
 
 const messagesByIDs = `-- name: MessagesByIDs :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search FROM messages WHERE id = ANY($1::text[])
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search, scheduled_id, scheduled_for FROM messages WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, error) {
@@ -958,6 +1241,8 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 			&i.Hop,
 			&i.Answers,
 			&i.Search,
+			&i.ScheduledID,
+			&i.ScheduledFor,
 		); err != nil {
 			return nil, err
 		}
@@ -970,7 +1255,7 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 }
 
 const messagesInThread = `-- name: MessagesInThread :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search, scheduled_id, scheduled_for FROM messages
 WHERE thread_id = $1::text AND seq > $2::bigint
 ORDER BY seq
 LIMIT $3
@@ -1009,6 +1294,8 @@ func (q *Queries) MessagesInThread(ctx context.Context, arg MessagesInThreadPara
 			&i.Hop,
 			&i.Answers,
 			&i.Search,
+			&i.ScheduledID,
+			&i.ScheduledFor,
 		); err != nil {
 			return nil, err
 		}
@@ -1171,7 +1458,7 @@ func (q *Queries) ReopenThread(ctx context.Context, arg ReopenThreadParams) erro
 }
 
 const repliesInThreadBefore = `-- name: RepliesInThreadBefore :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search, scheduled_id, scheduled_for FROM messages
 WHERE thread_id = $1::text AND id <> $1::text AND seq < $2::bigint
 ORDER BY seq DESC
 LIMIT $3
@@ -1211,6 +1498,8 @@ func (q *Queries) RepliesInThreadBefore(ctx context.Context, arg RepliesInThread
 			&i.Hop,
 			&i.Answers,
 			&i.Search,
+			&i.ScheduledID,
+			&i.ScheduledFor,
 		); err != nil {
 			return nil, err
 		}
@@ -1223,7 +1512,7 @@ func (q *Queries) RepliesInThreadBefore(ctx context.Context, arg RepliesInThread
 }
 
 const repliesInThreadTail = `-- name: RepliesInThreadTail :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, answers, search, scheduled_id, scheduled_for FROM messages
 WHERE thread_id = $1::text AND id <> $1::text AND seq > $2::bigint
 ORDER BY seq DESC
 LIMIT $3
@@ -1263,6 +1552,8 @@ func (q *Queries) RepliesInThreadTail(ctx context.Context, arg RepliesInThreadTa
 			&i.Hop,
 			&i.Answers,
 			&i.Search,
+			&i.ScheduledID,
+			&i.ScheduledFor,
 		); err != nil {
 			return nil, err
 		}
@@ -1272,6 +1563,35 @@ func (q *Queries) RepliesInThreadTail(ctx context.Context, arg RepliesInThreadTa
 		return nil, err
 	}
 	return items, nil
+}
+
+const scheduledByID = `-- name: ScheduledByID :one
+SELECT id, message_id, author_id, thread_id, space_id, body, cards, repo, via, send_at, state, version, failure_code, failure_message, created_at, updated_at, seq FROM scheduled_messages WHERE id = $1
+`
+
+func (q *Queries) ScheduledByID(ctx context.Context, id string) (ScheduledMessage, error) {
+	row := q.db.QueryRow(ctx, scheduledByID, id)
+	var i ScheduledMessage
+	err := row.Scan(
+		&i.ID,
+		&i.MessageID,
+		&i.AuthorID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.Body,
+		&i.Cards,
+		&i.Repo,
+		&i.Via,
+		&i.SendAt,
+		&i.State,
+		&i.Version,
+		&i.FailureCode,
+		&i.FailureMessage,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Seq,
+	)
+	return i, err
 }
 
 const searchThreads = `-- name: SearchThreads :many
@@ -1653,7 +1973,7 @@ func (q *Queries) ThreadSummaries(ctx context.Context, threadIds []string) ([]Th
 }
 
 const threadView = `-- name: ThreadView :one
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.answers, m.search, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.answers, m.search, m.scheduled_id, m.scheduled_for, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.id = $1
 `
@@ -1696,6 +2016,8 @@ func (q *Queries) ThreadView(ctx context.Context, id string) (ThreadViewRow, err
 		&i.Message.Hop,
 		&i.Message.Answers,
 		&i.Message.Search,
+		&i.Message.ScheduledID,
+		&i.Message.ScheduledFor,
 		&i.ChannelName,
 	)
 	return i, err

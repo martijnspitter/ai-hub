@@ -65,6 +65,32 @@ after the query: `limit`, counts and snippets would carry what an invisible thre
 column on `messages` (`search`, config `hub_search`), so edits, deletes and rebuilds need no projector code.
 `SEARCH_BENCH=1 go test ./internal/server/modules/messaging/app -run TestSearchLatency -v` measures it on generated data.
 
+## Send later (#309)
+A message written now and posted by the hub at a chosen time, as its author (`messaging/app/schedule.go`, `domain/schedule.go`). Holding it
+and posting it on time is coordination, not work (ADR-0006).
+- **It is a post that waits.** `post_message`, `post_direct_message` and `reply_to_thread` take `send_at` and answer 202 with a `ScheduledMessage`
+  (`sch_…`). Scheduling **decides the post without appending it** (`decidePost`, `decidePostDirect`, `replyAs` with `noGuard`: where it goes, who may write
+  there, its content), so a message that couldn't be posted is refused now; the loop guard counts when it is posted. The ids of the message and
+  its thread are fixed at scheduling (`message_id`; a new thread's id is its root's), so every event about it has the subject `thread:<thread_id>`
+  and deleting the posted message redacts the scheduled copies too (`ContentFields`).
+- **Events** `message.scheduled`, `message.schedule_edited`, `message.schedule_cancelled`, `message.schedule_failed`, then the ordinary
+  `message.posted` with `scheduled_id` (and `scheduled_for`, only when it was posted late: `domain.LateAfter`). Their scope is `scheduled:<author id>`:
+  **only the author**, not their unit (`Service.CanSeeScope`). The secret guard sees `message.scheduled` and `message.schedule_edited` like any event.
+  Cancelling redacts the text from the log (`Decision.Redactions`) and the read model; a failed one keeps its text until the author cancels it.
+- **The timer** (`RunScheduledTimer`, `sweeper.Every`, 15 s; `SendDueScheduled`) posts what is due through the same `decide…` functions as a live write
+  (mentions, status cards, wakes, inbox items, ReopenPolicy all apply), as the author with the `via` copied at scheduling. **Exactly once, also with two hubs:**
+  `postScheduled` locks the row (`LockScheduled`, `FOR UPDATE`) before the append lock and decides again on it (`domain.DueAction`); the projector of
+  the `message.posted` marks it sent in the same transaction, so a second hub finds it sent. A refusal (access lost, the loop or secret guard, a deactivated
+  author) is recorded as `message.schedule_failed` by `failScheduled` in a second command; more than `MaxOverdue` (24 h) late is failed with `schedule_overdue`
+  and not posted. Send now (`SendScheduledNow`) is the same command with the time ignored; a refusal then returns to the caller and changes nothing.
+- **Only the author sees or changes it**; to anyone else (their agent, their owner, an admin) it doesn't exist (404 `scheduled_message_not_found`). A session
+  token (`x-session-scope: brief`, `sessionTargets` has empty entries) lists and changes only the scheduled messages in the threads it writes in (`mayManage`).
+  Scheduling itself is gated by the posting operation's own scope check.
+- **Not yet**: an inbox item telling the author a scheduled message failed (inbox items need a message to point at; the failure is on the
+  scheduled message as `state: failed` and `failure`, and on their stream as `message.schedule_failed`).
+- Tests: `domain/schedule_test.go` (given/when/then), `messaging/app/schedule_test.go` (real Postgres, a movable clock, two hubs racing),
+  `internal/server/scheduled_messages_test.go` (the API, wakes, session tokens; `server.WithClock` and `PostDueScheduled` in `export_test.go`).
+
 ## Connections (ADR-0037, #423)
 `connections` holds the org's connection to GitHub (Linear joins with #425) and the one inbound path of a connector.
 - **Inert without a connection** (decision 15): no connection, no route (`POST /v1/webhooks/github` is 404 as for any unknown

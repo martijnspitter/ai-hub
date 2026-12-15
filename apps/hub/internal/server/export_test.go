@@ -1,6 +1,10 @@
 package server
 
-import "context"
+import (
+	"context"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+)
 
 // ExpireAsks runs the sweep that expires asks and scope requests now, instead of at the next tick: tests of what
 // happens when a turn ends use it.
@@ -20,3 +24,15 @@ func WithoutReconcileLoop() Option { return func(o *options) { o.noReconcileLoop
 
 // ReconcilesInBackground says whether Serve starts the background reconciliation loop.
 func (s *Server) ReconcilesInBackground() bool { return s.reconcileInBackground }
+
+// WithClock makes the event store (the time events are stamped with) and messaging's timers read c, so that a test moves time.
+func WithClock(c kernel.Clock) Option { return func(o *options) { o.clock = c } }
+
+// WithoutScheduledTimer leaves the timer that posts scheduled messages off: a test that posts them by hand (PostDueScheduled)
+// is the only one that does.
+func WithoutScheduledTimer() Option { return func(o *options) { o.noScheduledTimer = true } }
+
+// PostDueScheduled runs the timer that posts scheduled messages (send later, #309) now, instead of at the next tick.
+func (s *Server) PostDueScheduled(ctx context.Context) (int, error) {
+	return s.messaging.SendDueScheduled(ctx, s.logger)
+}

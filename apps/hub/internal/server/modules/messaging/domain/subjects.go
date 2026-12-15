@@ -51,6 +51,19 @@ func (e MessageEdited) Subject() string { return "thread:" + e.ThreadID }
 // Subject implements the event subject.
 func (e MessageCardUpdated) Subject() string { return "thread:" + e.ThreadID }
 
+// Subject implements the event subject. A scheduled message's events share the subject of the thread it is for (the new
+// thread's own id, fixed when scheduling), so deleting the message redacts them with its other events.
+func (e MessageScheduled) Subject() string { return "thread:" + e.ThreadID }
+
+// Subject implements the event subject.
+func (e MessageScheduleEdited) Subject() string { return "thread:" + e.ThreadID }
+
+// Subject implements the event subject.
+func (e MessageScheduleCancelled) Subject() string { return "thread:" + e.ThreadID }
+
+// Subject implements the event subject.
+func (e MessageScheduleFailed) Subject() string { return "thread:" + e.ThreadID }
+
 // Subject implements the event subject.
 func (e ReactionAdded) Subject() string { return "thread:" + e.ThreadID }
 

@@ -60,6 +60,7 @@ func policies() []eventstore.Policy {
 func (d *deps) wireStores(ctx context.Context) error {
 	d.events = eventstore.New(d.pool, eventstore.Options{
 		Guard:      secretguard.Guard{},
+		Clock:      d.o.clock,
 		Projectors: projectors(),
 		Policies:   policies(),
 		Upcasters:  inboxstore.Upcasters(),

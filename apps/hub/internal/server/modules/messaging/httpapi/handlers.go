@@ -185,6 +185,13 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 	if err != nil {
 		return nil, err
 	}
+	if req.Body.SendAt != nil {
+		v, err := h.svc.SchedulePost(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, str(req.Body.Repo), *req.Body.SendAt)
+		if err != nil {
+			return nil, err
+		}
+		return api.PostMessage202JSONResponse(toScheduledMessage(v)), nil
+	}
 	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
@@ -268,6 +275,13 @@ func (h *Messaging) ReplyToThread(ctx context.Context, req api.ReplyToThreadRequ
 	attached, err := cardsOf(req.Body.Cards)
 	if err != nil {
 		return nil, err
+	}
+	if req.Body.SendAt != nil {
+		v, err := h.svc.ScheduleReply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Body.AnswersAskId), *req.Body.SendAt)
+		if err != nil {
+			return nil, err
+		}
+		return api.ReplyToThread202JSONResponse(toScheduledMessage(v)), nil
 	}
 	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Params.HubTrigger), deref(req.Body.AnswersAskId))
 	if err != nil {
@@ -354,6 +368,13 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 	attached, err := cardsOf(req.Body.Cards)
 	if err != nil {
 		return nil, err
+	}
+	if req.Body.SendAt != nil {
+		v, err := h.svc.SchedulePostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, str(req.Body.Repo), *req.Body.SendAt)
+		if err != nil {
+			return nil, err
+		}
+		return api.PostDirectMessage202JSONResponse(toScheduledMessage(v)), nil
 	}
 	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
 	if err != nil {
@@ -513,6 +534,7 @@ func toMessage(v app.MessageView) api.Message {
 		m.DeletedAt, m.DeletedBy = v.Message.DeletedAt, &by
 	}
 	m.Version, m.EditedAt = int(v.Message.Version), v.Message.EditedAt
+	m.ScheduledId, m.ScheduledFor = v.Message.ScheduledID, v.Message.ScheduledFor
 	if len(v.Reactions) > 0 {
 		reactions := make([]api.Reaction, len(v.Reactions))
 		for i, r := range v.Reactions {

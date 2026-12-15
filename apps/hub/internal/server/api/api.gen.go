@@ -1426,6 +1426,48 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for ScheduledMessageKind.
+const (
+	ScheduledMessageKindNewThread ScheduledMessageKind = "new_thread"
+	ScheduledMessageKindReply     ScheduledMessageKind = "reply"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledMessageKind enum.
+func (e ScheduledMessageKind) Valid() bool {
+	switch e {
+	case ScheduledMessageKindNewThread:
+		return true
+	case ScheduledMessageKindReply:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledMessageState.
+const (
+	ScheduledMessageStateCancelled ScheduledMessageState = "cancelled"
+	ScheduledMessageStateFailed    ScheduledMessageState = "failed"
+	ScheduledMessageStatePending   ScheduledMessageState = "pending"
+	ScheduledMessageStateSent      ScheduledMessageState = "sent"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledMessageState enum.
+func (e ScheduledMessageState) Valid() bool {
+	switch e {
+	case ScheduledMessageStateCancelled:
+		return true
+	case ScheduledMessageStateFailed:
+		return true
+	case ScheduledMessageStatePending:
+		return true
+	case ScheduledMessageStateSent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScopeDuration.
 const (
 	ScopeDurationThread24h ScopeDuration = "thread_24h"
@@ -3844,6 +3886,15 @@ type EditMessageRequest struct {
 	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
+// EditScheduledMessageRequest defines model for EditScheduledMessageRequest.
+type EditScheduledMessageRequest struct {
+	// Body The new Markdown body. Checked like a post (secret check, length).
+	Body *string `json:"body,omitempty"`
+
+	// SendAt The new time, at least 1 minute ahead and at most 30 days.
+	SendAt *time.Time `json:"send_at,omitempty"`
+}
+
 // Event One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
 type Event struct {
 	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -4004,6 +4055,18 @@ type EventPayloads struct {
 
 	// MessagePosted The payload of `message.posted` (messaging module): records a message.
 	MessagePosted *MessagePostedPayload `json:"message.posted,omitempty"`
+
+	// MessageScheduleCancelled The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log.
+	MessageScheduleCancelled *MessageScheduleCancelledPayload `json:"message.schedule_cancelled,omitempty"`
+
+	// MessageScheduleEdited The payload of `message.schedule_edited` (messaging module): records a change of a pending scheduled message: its body and time as they are now.
+	MessageScheduleEdited *MessageScheduleEditedPayload `json:"message.schedule_edited,omitempty"`
+
+	// MessageScheduleFailed The payload of `message.schedule_failed` (messaging module): records that a scheduled message could not be posted at its time (the author lost access, was refused by the loop guard or the secret check, or it was more than 24 hours overdue).
+	MessageScheduleFailed *MessageScheduleFailedPayload `json:"message.schedule_failed,omitempty"`
+
+	// MessageScheduled The payload of `message.scheduled` (messaging module): records a message written now and posted later by the hub, as its author. Scope `scheduled:<author id>`: only the author's own clients see it.
+	MessageScheduled *MessageScheduledPayload `json:"message.scheduled,omitempty"`
 
 	// OnboardingDismissed The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good.
 	OnboardingDismissed *OnboardingDismissedPayload `json:"onboarding.dismissed,omitempty"`
@@ -4876,6 +4939,14 @@ type Message struct {
 	// and on deleted messages.
 	Reactions *[]Reaction `json:"reactions,omitempty"`
 
+	// ScheduledFor When the author scheduled it for, set only when the hub posted it **late** (it was down at that time, or busy: more than
+	// 2 minutes after `send_at`), so clients can show "scheduled for 15:02" next to `created_at`. Absent for a message posted on
+	// time, or sent now (send_scheduled_message_now).
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+
+	// ScheduledId `sch_…`: the hub posted this message at the time its author chose (send later, #309). Absent for any other message.
+	ScheduledId *string `json:"scheduled_id,omitempty"`
+
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
 
@@ -4976,8 +5047,49 @@ type MessagePostedPayload struct {
 	Mentions        *[]string    `json:"mentions,omitempty"`
 	MessageId       string       `json:"message_id"`
 	Repo            *string      `json:"repo,omitempty"`
+	ScheduledFor    *time.Time   `json:"scheduled_for,omitempty"`
+	ScheduledId     *string      `json:"scheduled_id,omitempty"`
 	SpaceId         string       `json:"space_id"`
 	ThreadId        string       `json:"thread_id"`
+}
+
+// MessageScheduleCancelledPayload The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log.
+type MessageScheduleCancelledPayload struct {
+	MessageId   string `json:"message_id"`
+	ScheduledId string `json:"scheduled_id"`
+	ThreadId    string `json:"thread_id"`
+}
+
+// MessageScheduleEditedPayload The payload of `message.schedule_edited` (messaging module): records a change of a pending scheduled message: its body and time as they are now.
+type MessageScheduleEditedPayload struct {
+	Body        string    `json:"body"`
+	MessageId   string    `json:"message_id"`
+	ScheduledId string    `json:"scheduled_id"`
+	SendAt      time.Time `json:"send_at"`
+	ThreadId    string    `json:"thread_id"`
+	Version     int       `json:"version"`
+}
+
+// MessageScheduleFailedPayload The payload of `message.schedule_failed` (messaging module): records that a scheduled message could not be posted at its time (the author lost access, was refused by the loop guard or the secret check, or it was more than 24 hours overdue).
+type MessageScheduleFailedPayload struct {
+	Code        string `json:"code"`
+	Message     string `json:"message"`
+	MessageId   string `json:"message_id"`
+	ScheduledId string `json:"scheduled_id"`
+	ThreadId    string `json:"thread_id"`
+}
+
+// MessageScheduledPayload The payload of `message.scheduled` (messaging module): records a message written now and posted later by the hub, as its author. Scope `scheduled:<author id>`: only the author's own clients see it.
+type MessageScheduledPayload struct {
+	AuthorId    string       `json:"author_id"`
+	Body        string       `json:"body"`
+	Cards       *[]EventCard `json:"cards,omitempty"`
+	MessageId   string       `json:"message_id"`
+	Repo        *string      `json:"repo,omitempty"`
+	ScheduledId string       `json:"scheduled_id"`
+	SendAt      time.Time    `json:"send_at"`
+	SpaceId     string       `json:"space_id"`
+	ThreadId    string       `json:"thread_id"`
 }
 
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
@@ -5299,6 +5411,16 @@ type PostMessageRequest struct {
 	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
 	// thread's session, and never changes.
 	Repo *string `json:"repo,omitempty"`
+
+	// SendAt Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
+	// operation answers **202** with a `ScheduledMessage` (`state: pending`) instead of a message. The hub posts it within a
+	// minute of `send_at`, as an ordinary message (wakes, inbox items, mentions, the loop guard and notifications apply as if you
+	// had sent it then); the message then says `scheduled_id`. At least 1 minute ahead (else 422 `schedule_too_soon`), at most
+	// 30 days (422 `schedule_too_far`), at most 50 pending per author (409 `too_many_scheduled_messages`). The secret check
+	// runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
+	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
+	// `cancel_scheduled_message`.
+	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
 // Problem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
@@ -5464,6 +5586,17 @@ type ReplyToThreadRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+
+	// SendAt Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
+	// operation answers **202** with a `ScheduledMessage` (`state: pending`) instead of a message. The hub posts it within a
+	// minute of `send_at`, as an ordinary message (wakes, inbox items, mentions, the loop guard and notifications apply as if you
+	// had sent it then); the message then says `scheduled_id`. At least 1 minute ahead (else 422 `schedule_too_soon`), at most
+	// 30 days (422 `schedule_too_far`), at most 50 pending per author (409 `too_many_scheduled_messages`). The secret check
+	// runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
+	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
+	// `cancel_scheduled_message`.
+	// A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
 // RepoAddedPayload The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
@@ -5827,6 +5960,64 @@ type RunnerViewRequestedPayload struct {
 	// Viewer `rex`.
 	Viewer string `json:"viewer"`
 }
+
+// ScheduledMessage A message written now and posted by the hub later, as its author (send later, #309). Only its author sees it.
+// `pending` until it is posted (`sent`), cancelled (`cancelled`, the body is gone) or could not be posted (`failed`, see `failure`).
+type ScheduledMessage struct {
+	// Body Markdown, as written. Empty once cancelled.
+	Body string `json:"body"`
+
+	// Cards The cards it will carry. Omitted when there are none.
+	Cards *[]Card `json:"cards,omitempty"`
+
+	// ChannelId The space (`spc_…`) it will be posted in, a channel or a direct conversation.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Failure Why a `failed` scheduled message was not posted. The author's text is kept until they cancel it, so they can copy it.
+	Failure *ScheduledMessageFailure `json:"failure,omitempty"`
+
+	// Id `sch_…`
+	Id string `json:"id"`
+
+	// Kind Whether it starts a thread in a channel or direct conversation, or replies in a thread.
+	Kind ScheduledMessageKind `json:"kind"`
+
+	// MessageId `msg_…`: the id the message has, or will have, once posted. For a new thread it is the thread's id too.
+	MessageId string `json:"message_id"`
+
+	// Repo The repo the new thread will work in (#291), when one was given.
+	Repo *string `json:"repo,omitempty"`
+
+	// SendAt When the hub posts it (UTC). Show it in the viewer's time zone.
+	SendAt time.Time `json:"send_at"`
+
+	// State `pending` waits for its time. `sent` was posted (`message_id` is the message). `cancelled` was cancelled by its author
+	// and its body is gone. `failed` was not posted: see `failure`. Clients must tolerate values they don't know.
+	State ScheduledMessageState `json:"state"`
+
+	// ThreadId The thread it is a reply in; for `new_thread` the id the new thread will have (equal to `message_id`).
+	ThreadId string `json:"thread_id"`
+
+	// Version 1 when scheduled, one more with every edit. Send it as `If-Match` (`"2"`) to edit_scheduled_message.
+	Version int `json:"version"`
+}
+
+// ScheduledMessageFailure Why a `failed` scheduled message was not posted. The author's text is kept until they cancel it, so they can copy it.
+type ScheduledMessageFailure struct {
+	// Code A problem code of the write it would have been: `thread_not_found`, `conversation_not_found` or `channel_not_found` when the
+	// author lost access, `agent_loop_limit` / `agent_budget_exceeded` (the loop guard), `secret_detected`, or
+	// `schedule_overdue` (the hub was down and it is more than 24 hours past `send_at`: not posted late).
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// ScheduledMessageKind Whether it starts a thread in a channel or direct conversation, or replies in a thread.
+type ScheduledMessageKind string
+
+// ScheduledMessageState `pending` waits for its time. `sent` was posted (`message_id` is the message). `cancelled` was cancelled by its author
+// and its body is gone. `failed` was not posted: see `failure`. Clients must tolerate values they don't know.
+type ScheduledMessageState string
 
 // ScopeDeniedPayload The payload of `scope.denied` (asks module): records that the owner denied the request.
 type ScopeDeniedPayload struct {
@@ -7652,6 +7843,9 @@ type MessageId = string
 // Repo defines model for Repo.
 type Repo = string
 
+// ScheduledMessageId defines model for ScheduledMessageId.
+type ScheduledMessageId = string
+
 // ScopeRequestId defines model for ScopeRequestId.
 type ScopeRequestId = string
 
@@ -8927,6 +9121,53 @@ type SetRunnerSettingsParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListScheduledMessagesParams defines parameters for ListScheduledMessages.
+type ListScheduledMessagesParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// EditScheduledMessageParams defines parameters for EditScheduledMessage.
+type EditScheduledMessageParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SendScheduledMessageNowParams defines parameters for SendScheduledMessageNow.
+type SendScheduledMessageNowParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListScopeRequestsParams defines parameters for ListScopeRequests.
 type ListScopeRequestsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -9629,6 +9870,9 @@ type SetRunnerRepoPlacementJSONRequestBody = SetRunnerRepoPlacementRequest
 
 // SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
 type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
+
+// EditScheduledMessageJSONRequestBody defines body for EditScheduledMessage for application/json ContentType.
+type EditScheduledMessageJSONRequestBody = EditScheduledMessageRequest
 
 // RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
 type RequestScopeJSONRequestBody = RequestScopeRequest
@@ -10616,6 +10860,18 @@ type ServerInterface interface {
 	// SetRunnerSettings Change a runner's settings
 	// (POST /runners/{runner_id}/settings)
 	SetRunnerSettings(w http.ResponseWriter, r *http.Request, runnerId string, params SetRunnerSettingsParams)
+	// ListScheduledMessages List your scheduled messages
+	// (GET /scheduled-messages)
+	ListScheduledMessages(w http.ResponseWriter, r *http.Request, params ListScheduledMessagesParams)
+	// CancelScheduledMessage Cancel a scheduled message
+	// (DELETE /scheduled-messages/{scheduled_id})
+	CancelScheduledMessage(w http.ResponseWriter, r *http.Request, scheduledId ScheduledMessageId)
+	// EditScheduledMessage Edit or reschedule a scheduled message
+	// (PATCH /scheduled-messages/{scheduled_id})
+	EditScheduledMessage(w http.ResponseWriter, r *http.Request, scheduledId ScheduledMessageId, params EditScheduledMessageParams)
+	// SendScheduledMessageNow Send a scheduled message now
+	// (POST /scheduled-messages/{scheduled_id}/send)
+	SendScheduledMessageNow(w http.ResponseWriter, r *http.Request, scheduledId ScheduledMessageId, params SendScheduledMessageNowParams)
 	// ListScopeRequests List scope requests
 	// (GET /scope-requests)
 	ListScopeRequests(w http.ResponseWriter, r *http.Request, params ListScopeRequestsParams)
@@ -18954,6 +19210,323 @@ func (siw *ServerInterfaceWrapper) SetRunnerSettings(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ListScheduledMessages operation middleware
+func (siw *ServerInterfaceWrapper) ListScheduledMessages(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListScheduledMessagesParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScheduledMessages(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelScheduledMessage operation middleware
+func (siw *ServerInterfaceWrapper) CancelScheduledMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scheduled_id" -------------
+	var scheduledId ScheduledMessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scheduled_id", r.PathValue("scheduled_id"), &scheduledId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scheduled_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelScheduledMessage(w, r, scheduledId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditScheduledMessage operation middleware
+func (siw *ServerInterfaceWrapper) EditScheduledMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scheduled_id" -------------
+	var scheduledId ScheduledMessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scheduled_id", r.PathValue("scheduled_id"), &scheduledId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scheduled_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params EditScheduledMessageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditScheduledMessage(w, r, scheduledId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SendScheduledMessageNow operation middleware
+func (siw *ServerInterfaceWrapper) SendScheduledMessageNow(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scheduled_id" -------------
+	var scheduledId ScheduledMessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scheduled_id", r.PathValue("scheduled_id"), &scheduledId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scheduled_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SendScheduledMessageNowParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SendScheduledMessageNow(w, r, scheduledId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListScopeRequests operation middleware
 func (siw *ServerInterfaceWrapper) ListScopeRequests(w http.ResponseWriter, r *http.Request) {
 
@@ -22737,6 +23310,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations/{conversation_id}/star", wrapper.SetDirectConversationStar)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}/threads", wrapper.ListDirectConversationThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations/{conversation_id}/messages", wrapper.PostDirectMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scheduled-messages", wrapper.ListScheduledMessages)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/scheduled-messages/{scheduled_id}", wrapper.CancelScheduledMessage)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/scheduled-messages/{scheduled_id}", wrapper.EditScheduledMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scheduled-messages/{scheduled_id}/send", wrapper.SendScheduledMessageNow)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/bootstrap", wrapper.GetBootstrap)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.StreamEvents)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/inbox", wrapper.ListInbox)
@@ -24728,6 +25305,20 @@ func (response PostMessage201JSONResponse) VisitPostMessageResponse(w http.Respo
 	return err
 }
 
+type PostMessage202JSONResponse ScheduledMessage
+
+func (response PostMessage202JSONResponse) VisitPostMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type PostMessagedefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -25250,6 +25841,20 @@ func (response PostDirectMessage201JSONResponse) VisitPostDirectMessageResponse(
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostDirectMessage202JSONResponse ScheduledMessage
+
+func (response PostDirectMessage202JSONResponse) VisitPostDirectMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
 	_, err := buf.WriteTo(w)
 	return err
 }
@@ -27662,6 +28267,170 @@ func (response SetRunnerSettingsdefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ListScheduledMessagesRequestObject struct {
+	Params ListScheduledMessagesParams
+}
+
+type ListScheduledMessagesResponseObject interface {
+	VisitListScheduledMessagesResponse(w http.ResponseWriter) error
+}
+
+type ListScheduledMessages200JSONResponse struct {
+	Data []ScheduledMessage `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListScheduledMessages200JSONResponse) VisitListScheduledMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScheduledMessagesdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListScheduledMessagesdefaultApplicationProblemPlusJSONResponse) VisitListScheduledMessagesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelScheduledMessageRequestObject struct {
+	ScheduledId ScheduledMessageId `json:"scheduled_id"`
+}
+
+type CancelScheduledMessageResponseObject interface {
+	VisitCancelScheduledMessageResponse(w http.ResponseWriter) error
+}
+
+type CancelScheduledMessage200JSONResponse ScheduledMessage
+
+func (response CancelScheduledMessage200JSONResponse) VisitCancelScheduledMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelScheduledMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CancelScheduledMessagedefaultApplicationProblemPlusJSONResponse) VisitCancelScheduledMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditScheduledMessageRequestObject struct {
+	ScheduledId ScheduledMessageId `json:"scheduled_id"`
+	Params      EditScheduledMessageParams
+	Body        *EditScheduledMessageJSONRequestBody
+}
+
+type EditScheduledMessageResponseObject interface {
+	VisitEditScheduledMessageResponse(w http.ResponseWriter) error
+}
+
+type EditScheduledMessage200JSONResponse ScheduledMessage
+
+func (response EditScheduledMessage200JSONResponse) VisitEditScheduledMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditScheduledMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EditScheduledMessagedefaultApplicationProblemPlusJSONResponse) VisitEditScheduledMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendScheduledMessageNowRequestObject struct {
+	ScheduledId ScheduledMessageId `json:"scheduled_id"`
+	Params      SendScheduledMessageNowParams
+}
+
+type SendScheduledMessageNowResponseObject interface {
+	VisitSendScheduledMessageNowResponse(w http.ResponseWriter) error
+}
+
+type SendScheduledMessageNow201JSONResponse Message
+
+func (response SendScheduledMessageNow201JSONResponse) VisitSendScheduledMessageNowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SendScheduledMessageNowdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SendScheduledMessageNowdefaultApplicationProblemPlusJSONResponse) VisitSendScheduledMessageNowResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListScopeRequestsRequestObject struct {
 	Params ListScopeRequestsParams
 }
@@ -28960,6 +29729,20 @@ func (response ReplyToThread201JSONResponse) VisitReplyToThreadResponse(w http.R
 	return err
 }
 
+type ReplyToThread202JSONResponse ScheduledMessage
+
+func (response ReplyToThread202JSONResponse) VisitReplyToThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ReplyToThreaddefaultApplicationProblemPlusJSONResponse struct {
 	Body       Problem
 	StatusCode int
@@ -29560,6 +30343,18 @@ type StrictServerInterface interface {
 	// SetRunnerSettings Change a runner's settings
 	// (POST /runners/{runner_id}/settings)
 	SetRunnerSettings(ctx context.Context, request SetRunnerSettingsRequestObject) (SetRunnerSettingsResponseObject, error)
+	// ListScheduledMessages List your scheduled messages
+	// (GET /scheduled-messages)
+	ListScheduledMessages(ctx context.Context, request ListScheduledMessagesRequestObject) (ListScheduledMessagesResponseObject, error)
+	// CancelScheduledMessage Cancel a scheduled message
+	// (DELETE /scheduled-messages/{scheduled_id})
+	CancelScheduledMessage(ctx context.Context, request CancelScheduledMessageRequestObject) (CancelScheduledMessageResponseObject, error)
+	// EditScheduledMessage Edit or reschedule a scheduled message
+	// (PATCH /scheduled-messages/{scheduled_id})
+	EditScheduledMessage(ctx context.Context, request EditScheduledMessageRequestObject) (EditScheduledMessageResponseObject, error)
+	// SendScheduledMessageNow Send a scheduled message now
+	// (POST /scheduled-messages/{scheduled_id}/send)
+	SendScheduledMessageNow(ctx context.Context, request SendScheduledMessageNowRequestObject) (SendScheduledMessageNowResponseObject, error)
 	// ListScopeRequests List scope requests
 	// (GET /scope-requests)
 	ListScopeRequests(ctx context.Context, request ListScopeRequestsRequestObject) (ListScopeRequestsResponseObject, error)
@@ -33074,6 +33869,119 @@ func (sh *strictHandler) SetRunnerSettings(w http.ResponseWriter, r *http.Reques
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetRunnerSettingsResponseObject); ok {
 		if err := validResponse.VisitSetRunnerSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListScheduledMessages operation middleware
+func (sh *strictHandler) ListScheduledMessages(w http.ResponseWriter, r *http.Request, params ListScheduledMessagesParams) {
+	var request ListScheduledMessagesRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListScheduledMessages(ctx, request.(ListScheduledMessagesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListScheduledMessages")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListScheduledMessagesResponseObject); ok {
+		if err := validResponse.VisitListScheduledMessagesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelScheduledMessage operation middleware
+func (sh *strictHandler) CancelScheduledMessage(w http.ResponseWriter, r *http.Request, scheduledId ScheduledMessageId) {
+	var request CancelScheduledMessageRequestObject
+
+	request.ScheduledId = scheduledId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelScheduledMessage(ctx, request.(CancelScheduledMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelScheduledMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelScheduledMessageResponseObject); ok {
+		if err := validResponse.VisitCancelScheduledMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditScheduledMessage operation middleware
+func (sh *strictHandler) EditScheduledMessage(w http.ResponseWriter, r *http.Request, scheduledId ScheduledMessageId, params EditScheduledMessageParams) {
+	var request EditScheduledMessageRequestObject
+
+	request.ScheduledId = scheduledId
+	request.Params = params
+
+	var body EditScheduledMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EditScheduledMessage(ctx, request.(EditScheduledMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditScheduledMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditScheduledMessageResponseObject); ok {
+		if err := validResponse.VisitEditScheduledMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SendScheduledMessageNow operation middleware
+func (sh *strictHandler) SendScheduledMessageNow(w http.ResponseWriter, r *http.Request, scheduledId ScheduledMessageId, params SendScheduledMessageNowParams) {
+	var request SendScheduledMessageNowRequestObject
+
+	request.ScheduledId = scheduledId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SendScheduledMessageNow(ctx, request.(SendScheduledMessageNowRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SendScheduledMessageNow")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SendScheduledMessageNowResponseObject); ok {
+		if err := validResponse.VisitSendScheduledMessageNowResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

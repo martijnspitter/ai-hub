@@ -18,6 +18,10 @@ func (s *Service) CanSeeScope(ctx context.Context, a auth.Actor, scope string) (
 	if scope == orgScope {
 		return true, nil
 	}
+	// A scheduled message's events (#309) are their author's alone, not their unit's.
+	if author, ok := strings.CutPrefix(scope, "scheduled:"); ok {
+		return a.ID == author, nil
+	}
 	id, ok := strings.CutPrefix(scope, "space:")
 	if !ok {
 		return false, nil

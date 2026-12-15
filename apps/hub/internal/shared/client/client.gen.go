@@ -1424,6 +1424,48 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for ScheduledMessageKind.
+const (
+	ScheduledMessageKindNewThread ScheduledMessageKind = "new_thread"
+	ScheduledMessageKindReply     ScheduledMessageKind = "reply"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledMessageKind enum.
+func (e ScheduledMessageKind) Valid() bool {
+	switch e {
+	case ScheduledMessageKindNewThread:
+		return true
+	case ScheduledMessageKindReply:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScheduledMessageState.
+const (
+	ScheduledMessageStateCancelled ScheduledMessageState = "cancelled"
+	ScheduledMessageStateFailed    ScheduledMessageState = "failed"
+	ScheduledMessageStatePending   ScheduledMessageState = "pending"
+	ScheduledMessageStateSent      ScheduledMessageState = "sent"
+)
+
+// Valid indicates whether the value is a known member of the ScheduledMessageState enum.
+func (e ScheduledMessageState) Valid() bool {
+	switch e {
+	case ScheduledMessageStateCancelled:
+		return true
+	case ScheduledMessageStateFailed:
+		return true
+	case ScheduledMessageStatePending:
+		return true
+	case ScheduledMessageStateSent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScopeDuration.
 const (
 	ScopeDurationThread24h ScopeDuration = "thread_24h"
@@ -3842,6 +3884,15 @@ type EditMessageRequest struct {
 	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
+// EditScheduledMessageRequest defines model for EditScheduledMessageRequest.
+type EditScheduledMessageRequest struct {
+	// Body The new Markdown body. Checked like a post (secret check, length).
+	Body *string `json:"body,omitempty"`
+
+	// SendAt The new time, at least 1 minute ahead and at most 30 days.
+	SendAt *time.Time `json:"send_at,omitempty"`
+}
+
 // Event One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
 type Event struct {
 	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -4002,6 +4053,18 @@ type EventPayloads struct {
 
 	// MessagePosted The payload of `message.posted` (messaging module): records a message.
 	MessagePosted *MessagePostedPayload `json:"message.posted,omitempty"`
+
+	// MessageScheduleCancelled The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log.
+	MessageScheduleCancelled *MessageScheduleCancelledPayload `json:"message.schedule_cancelled,omitempty"`
+
+	// MessageScheduleEdited The payload of `message.schedule_edited` (messaging module): records a change of a pending scheduled message: its body and time as they are now.
+	MessageScheduleEdited *MessageScheduleEditedPayload `json:"message.schedule_edited,omitempty"`
+
+	// MessageScheduleFailed The payload of `message.schedule_failed` (messaging module): records that a scheduled message could not be posted at its time (the author lost access, was refused by the loop guard or the secret check, or it was more than 24 hours overdue).
+	MessageScheduleFailed *MessageScheduleFailedPayload `json:"message.schedule_failed,omitempty"`
+
+	// MessageScheduled The payload of `message.scheduled` (messaging module): records a message written now and posted later by the hub, as its author. Scope `scheduled:<author id>`: only the author's own clients see it.
+	MessageScheduled *MessageScheduledPayload `json:"message.scheduled,omitempty"`
 
 	// OnboardingDismissed The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good.
 	OnboardingDismissed *OnboardingDismissedPayload `json:"onboarding.dismissed,omitempty"`
@@ -4874,6 +4937,14 @@ type Message struct {
 	// and on deleted messages.
 	Reactions *[]Reaction `json:"reactions,omitempty"`
 
+	// ScheduledFor When the author scheduled it for, set only when the hub posted it **late** (it was down at that time, or busy: more than
+	// 2 minutes after `send_at`), so clients can show "scheduled for 15:02" next to `created_at`. Absent for a message posted on
+	// time, or sent now (send_scheduled_message_now).
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+
+	// ScheduledId `sch_…`: the hub posted this message at the time its author chose (send later, #309). Absent for any other message.
+	ScheduledId *string `json:"scheduled_id,omitempty"`
+
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
 
@@ -4974,8 +5045,49 @@ type MessagePostedPayload struct {
 	Mentions        *[]string    `json:"mentions,omitempty"`
 	MessageId       string       `json:"message_id"`
 	Repo            *string      `json:"repo,omitempty"`
+	ScheduledFor    *time.Time   `json:"scheduled_for,omitempty"`
+	ScheduledId     *string      `json:"scheduled_id,omitempty"`
 	SpaceId         string       `json:"space_id"`
 	ThreadId        string       `json:"thread_id"`
+}
+
+// MessageScheduleCancelledPayload The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log.
+type MessageScheduleCancelledPayload struct {
+	MessageId   string `json:"message_id"`
+	ScheduledId string `json:"scheduled_id"`
+	ThreadId    string `json:"thread_id"`
+}
+
+// MessageScheduleEditedPayload The payload of `message.schedule_edited` (messaging module): records a change of a pending scheduled message: its body and time as they are now.
+type MessageScheduleEditedPayload struct {
+	Body        string    `json:"body"`
+	MessageId   string    `json:"message_id"`
+	ScheduledId string    `json:"scheduled_id"`
+	SendAt      time.Time `json:"send_at"`
+	ThreadId    string    `json:"thread_id"`
+	Version     int       `json:"version"`
+}
+
+// MessageScheduleFailedPayload The payload of `message.schedule_failed` (messaging module): records that a scheduled message could not be posted at its time (the author lost access, was refused by the loop guard or the secret check, or it was more than 24 hours overdue).
+type MessageScheduleFailedPayload struct {
+	Code        string `json:"code"`
+	Message     string `json:"message"`
+	MessageId   string `json:"message_id"`
+	ScheduledId string `json:"scheduled_id"`
+	ThreadId    string `json:"thread_id"`
+}
+
+// MessageScheduledPayload The payload of `message.scheduled` (messaging module): records a message written now and posted later by the hub, as its author. Scope `scheduled:<author id>`: only the author's own clients see it.
+type MessageScheduledPayload struct {
+	AuthorId    string       `json:"author_id"`
+	Body        string       `json:"body"`
+	Cards       *[]EventCard `json:"cards,omitempty"`
+	MessageId   string       `json:"message_id"`
+	Repo        *string      `json:"repo,omitempty"`
+	ScheduledId string       `json:"scheduled_id"`
+	SendAt      time.Time    `json:"send_at"`
+	SpaceId     string       `json:"space_id"`
+	ThreadId    string       `json:"thread_id"`
 }
 
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
@@ -5297,6 +5409,16 @@ type PostMessageRequest struct {
 	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
 	// thread's session, and never changes.
 	Repo *string `json:"repo,omitempty"`
+
+	// SendAt Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
+	// operation answers **202** with a `ScheduledMessage` (`state: pending`) instead of a message. The hub posts it within a
+	// minute of `send_at`, as an ordinary message (wakes, inbox items, mentions, the loop guard and notifications apply as if you
+	// had sent it then); the message then says `scheduled_id`. At least 1 minute ahead (else 422 `schedule_too_soon`), at most
+	// 30 days (422 `schedule_too_far`), at most 50 pending per author (409 `too_many_scheduled_messages`). The secret check
+	// runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
+	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
+	// `cancel_scheduled_message`.
+	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
 // Problem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
@@ -5462,6 +5584,17 @@ type ReplyToThreadRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+
+	// SendAt Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
+	// operation answers **202** with a `ScheduledMessage` (`state: pending`) instead of a message. The hub posts it within a
+	// minute of `send_at`, as an ordinary message (wakes, inbox items, mentions, the loop guard and notifications apply as if you
+	// had sent it then); the message then says `scheduled_id`. At least 1 minute ahead (else 422 `schedule_too_soon`), at most
+	// 30 days (422 `schedule_too_far`), at most 50 pending per author (409 `too_many_scheduled_messages`). The secret check
+	// runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
+	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
+	// `cancel_scheduled_message`.
+	// A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
 // RepoAddedPayload The payload of `repo.added` (identity module): an admin put a repo on the org's list (#603).
@@ -5825,6 +5958,64 @@ type RunnerViewRequestedPayload struct {
 	// Viewer `rex`.
 	Viewer string `json:"viewer"`
 }
+
+// ScheduledMessage A message written now and posted by the hub later, as its author (send later, #309). Only its author sees it.
+// `pending` until it is posted (`sent`), cancelled (`cancelled`, the body is gone) or could not be posted (`failed`, see `failure`).
+type ScheduledMessage struct {
+	// Body Markdown, as written. Empty once cancelled.
+	Body string `json:"body"`
+
+	// Cards The cards it will carry. Omitted when there are none.
+	Cards *[]Card `json:"cards,omitempty"`
+
+	// ChannelId The space (`spc_…`) it will be posted in, a channel or a direct conversation.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Failure Why a `failed` scheduled message was not posted. The author's text is kept until they cancel it, so they can copy it.
+	Failure *ScheduledMessageFailure `json:"failure,omitempty"`
+
+	// Id `sch_…`
+	Id string `json:"id"`
+
+	// Kind Whether it starts a thread in a channel or direct conversation, or replies in a thread.
+	Kind ScheduledMessageKind `json:"kind"`
+
+	// MessageId `msg_…`: the id the message has, or will have, once posted. For a new thread it is the thread's id too.
+	MessageId string `json:"message_id"`
+
+	// Repo The repo the new thread will work in (#291), when one was given.
+	Repo *string `json:"repo,omitempty"`
+
+	// SendAt When the hub posts it (UTC). Show it in the viewer's time zone.
+	SendAt time.Time `json:"send_at"`
+
+	// State `pending` waits for its time. `sent` was posted (`message_id` is the message). `cancelled` was cancelled by its author
+	// and its body is gone. `failed` was not posted: see `failure`. Clients must tolerate values they don't know.
+	State ScheduledMessageState `json:"state"`
+
+	// ThreadId The thread it is a reply in; for `new_thread` the id the new thread will have (equal to `message_id`).
+	ThreadId string `json:"thread_id"`
+
+	// Version 1 when scheduled, one more with every edit. Send it as `If-Match` (`"2"`) to edit_scheduled_message.
+	Version int `json:"version"`
+}
+
+// ScheduledMessageFailure Why a `failed` scheduled message was not posted. The author's text is kept until they cancel it, so they can copy it.
+type ScheduledMessageFailure struct {
+	// Code A problem code of the write it would have been: `thread_not_found`, `conversation_not_found` or `channel_not_found` when the
+	// author lost access, `agent_loop_limit` / `agent_budget_exceeded` (the loop guard), `secret_detected`, or
+	// `schedule_overdue` (the hub was down and it is more than 24 hours past `send_at`: not posted late).
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// ScheduledMessageKind Whether it starts a thread in a channel or direct conversation, or replies in a thread.
+type ScheduledMessageKind string
+
+// ScheduledMessageState `pending` waits for its time. `sent` was posted (`message_id` is the message). `cancelled` was cancelled by its author
+// and its body is gone. `failed` was not posted: see `failure`. Clients must tolerate values they don't know.
+type ScheduledMessageState string
 
 // ScopeDeniedPayload The payload of `scope.denied` (asks module): records that the owner denied the request.
 type ScopeDeniedPayload struct {
@@ -7650,6 +7841,9 @@ type MessageId = string
 // Repo defines model for Repo.
 type Repo = string
 
+// ScheduledMessageId defines model for ScheduledMessageId.
+type ScheduledMessageId = string
+
 // ScopeRequestId defines model for ScopeRequestId.
 type ScopeRequestId = string
 
@@ -8925,6 +9119,53 @@ type SetRunnerSettingsParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListScheduledMessagesParams defines parameters for ListScheduledMessages.
+type ListScheduledMessagesParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// EditScheduledMessageParams defines parameters for EditScheduledMessage.
+type EditScheduledMessageParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SendScheduledMessageNowParams defines parameters for SendScheduledMessageNow.
+type SendScheduledMessageNowParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListScopeRequestsParams defines parameters for ListScopeRequests.
 type ListScopeRequestsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -9627,6 +9868,9 @@ type SetRunnerRepoPlacementJSONRequestBody = SetRunnerRepoPlacementRequest
 
 // SetRunnerSettingsJSONRequestBody defines body for SetRunnerSettings for application/json ContentType.
 type SetRunnerSettingsJSONRequestBody = SetRunnerSettingsRequest
+
+// EditScheduledMessageJSONRequestBody defines body for EditScheduledMessage for application/json ContentType.
+type EditScheduledMessageJSONRequestBody = EditScheduledMessageRequest
 
 // RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
 type RequestScopeJSONRequestBody = RequestScopeRequest
@@ -11109,6 +11353,7 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
@@ -11121,6 +11366,7 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
@@ -11382,7 +11628,7 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012).
+	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -11393,7 +11639,7 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012).
+	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -12528,6 +12774,70 @@ type ClientInterface interface {
 	// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
 	SetRunnerSettings(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListScheduledMessages List your scheduled messages
+	//
+	// The messages you wrote and scheduled to be posted later (send later, #309): the ones that wait (`pending`) and the ones
+	// that could not be posted (`failed`, so you can copy the text and cancel them), soonest first. **Your own only**: nobody
+	// else, not even your owner or your agent, lists them. A session token sees the ones in the threads it may write in.
+	// There are at most 50 pending per author, so filter by `thread_id` on the client.
+	//
+	// Corresponds with GET /scheduled-messages (the `ListScheduledMessages` operationId).
+	ListScheduledMessages(ctx context.Context, params *ListScheduledMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelScheduledMessage Cancel a scheduled message
+	//
+	// Cancels your own scheduled message (#309): it is never posted, and what it said is removed from every read and from the event
+	// log (the `message.scheduled` and `message.schedule_edited` events are redacted, like a deleted message, #99). It works on a
+	// `pending` one and on a `failed` one (to get rid of its text). The answer is the `ScheduledMessage` with `state: cancelled`
+	// and an empty body. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`; one that was sent or is cancelled
+	// already is 409 `scheduled_message_closed` (a message that was sent is deleted with delete_message).
+	//
+	// Corresponds with DELETE /scheduled-messages/{scheduled_id} (the `CancelScheduledMessage` operationId).
+	CancelScheduledMessage(ctx context.Context, scheduledId ScheduledMessageId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditScheduledMessageWithBody Edit or reschedule a scheduled message
+	//
+	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// ahead, at most 30 days).
+	//
+	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+	// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+	// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+	// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+	EditScheduledMessageWithBody(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditScheduledMessage Edit or reschedule a scheduled message
+	//
+	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// ahead, at most 30 days).
+	//
+	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+	// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+	// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+	// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+	EditScheduledMessage(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, body EditScheduledMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SendScheduledMessageNow Send a scheduled message now
+	//
+	// Posts your own pending scheduled message right away (#309), as you, through the normal write path: the same checks as a live
+	// post (access, the secret check, the loop guard) run now, and the message wakes, notifies and mentions as if you had just
+	// written it. The scheduled message becomes `sent`. If posting is refused, nothing is posted and it stays `pending`, so you
+	// can fix it. The answer is the posted message. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`;
+	// one that is not pending any more is 409 `scheduled_message_closed`.
+	//
+	// Corresponds with POST /scheduled-messages/{scheduled_id}/send (the `SendScheduledMessageNow` operationId).
+	SendScheduledMessageNow(ctx context.Context, scheduledId ScheduledMessageId, params *SendScheduledMessageNowParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListScopeRequests List scope requests
 	//
 	// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
@@ -13288,7 +13598,7 @@ type ClientInterface interface {
 	// ReplyToThreadWithBody Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
@@ -13311,7 +13621,7 @@ type ClientInterface interface {
 	// ReplyToThread Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
@@ -14817,6 +15127,7 @@ func (c *Client) LeaveChannel(ctx context.Context, channel ChannelRef, params *L
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
@@ -14839,6 +15150,7 @@ func (c *Client) PostMessageWithBody(ctx context.Context, channel ChannelRef, pa
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
@@ -15280,7 +15592,7 @@ func (c *Client) GetDirectConversation(ctx context.Context, conversationId Conve
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012).
+// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // Takes any type of body and a specified content type.
 //
@@ -15301,7 +15613,7 @@ func (c *Client) PostDirectMessageWithBody(ctx context.Context, conversationId C
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012).
+// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -17256,6 +17568,120 @@ func (c *Client) SetRunnerSettings(ctx context.Context, runnerId string, params 
 	return c.Client.Do(req)
 }
 
+// ListScheduledMessages List your scheduled messages
+//
+// The messages you wrote and scheduled to be posted later (send later, #309): the ones that wait (`pending`) and the ones
+// that could not be posted (`failed`, so you can copy the text and cancel them), soonest first. **Your own only**: nobody
+// else, not even your owner or your agent, lists them. A session token sees the ones in the threads it may write in.
+// There are at most 50 pending per author, so filter by `thread_id` on the client.
+//
+// Corresponds with GET /scheduled-messages (the `ListScheduledMessages` operationId).
+func (c *Client) ListScheduledMessages(ctx context.Context, params *ListScheduledMessagesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListScheduledMessagesRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelScheduledMessage Cancel a scheduled message
+//
+// Cancels your own scheduled message (#309): it is never posted, and what it said is removed from every read and from the event
+// log (the `message.scheduled` and `message.schedule_edited` events are redacted, like a deleted message, #99). It works on a
+// `pending` one and on a `failed` one (to get rid of its text). The answer is the `ScheduledMessage` with `state: cancelled`
+// and an empty body. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`; one that was sent or is cancelled
+// already is 409 `scheduled_message_closed` (a message that was sent is deleted with delete_message).
+//
+// Corresponds with DELETE /scheduled-messages/{scheduled_id} (the `CancelScheduledMessage` operationId).
+func (c *Client) CancelScheduledMessage(ctx context.Context, scheduledId ScheduledMessageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelScheduledMessageRequest(c.Server, scheduledId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditScheduledMessageWithBody Edit or reschedule a scheduled message
+//
+// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// ahead, at most 30 days).
+//
+// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+func (c *Client) EditScheduledMessageWithBody(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditScheduledMessageRequestWithBody(c.Server, scheduledId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditScheduledMessage Edit or reschedule a scheduled message
+//
+// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// ahead, at most 30 days).
+//
+// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+func (c *Client) EditScheduledMessage(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, body EditScheduledMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditScheduledMessageRequest(c.Server, scheduledId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SendScheduledMessageNow Send a scheduled message now
+//
+// Posts your own pending scheduled message right away (#309), as you, through the normal write path: the same checks as a live
+// post (access, the secret check, the loop guard) run now, and the message wakes, notifies and mentions as if you had just
+// written it. The scheduled message becomes `sent`. If posting is refused, nothing is posted and it stays `pending`, so you
+// can fix it. The answer is the posted message. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`;
+// one that is not pending any more is 409 `scheduled_message_closed`.
+//
+// Corresponds with POST /scheduled-messages/{scheduled_id}/send (the `SendScheduledMessageNow` operationId).
+func (c *Client) SendScheduledMessageNow(ctx context.Context, scheduledId ScheduledMessageId, params *SendScheduledMessageNowParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSendScheduledMessageNowRequest(c.Server, scheduledId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListScopeRequests List scope requests
 //
 // The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
@@ -18498,7 +18924,7 @@ func (c *Client) ReopenThread(ctx context.Context, threadId ThreadId, params *Re
 // ReplyToThreadWithBody Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 //
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
@@ -18531,7 +18957,7 @@ func (c *Client) ReplyToThreadWithBody(ctx context.Context, threadId ThreadId, p
 // ReplyToThread Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 //
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
@@ -26634,6 +27060,288 @@ func NewSetRunnerSettingsRequestWithBody(server string, runnerId string, params 
 	return req, nil
 }
 
+// NewListScheduledMessagesRequest constructs an http.Request for the ListScheduledMessages method
+func NewListScheduledMessagesRequest(server string, params *ListScheduledMessagesParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scheduled-messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelScheduledMessageRequest constructs an http.Request for the CancelScheduledMessage method
+func NewCancelScheduledMessageRequest(server string, scheduledId ScheduledMessageId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scheduled_id", scheduledId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scheduled-messages/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEditScheduledMessageRequest calls the generic EditScheduledMessage builder with application/json body
+func NewEditScheduledMessageRequest(server string, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, body EditScheduledMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEditScheduledMessageRequestWithBody(server, scheduledId, params, "application/json", bodyReader)
+}
+
+// NewEditScheduledMessageRequestWithBody constructs an http.Request for the EditScheduledMessage method, with any body, and a specified content type
+func NewEditScheduledMessageRequestWithBody(server string, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scheduled_id", scheduledId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scheduled-messages/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSendScheduledMessageNowRequest constructs an http.Request for the SendScheduledMessageNow method
+func NewSendScheduledMessageNowRequest(server string, scheduledId ScheduledMessageId, params *SendScheduledMessageNowParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scheduled_id", scheduledId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scheduled-messages/" + pathParam0 + "/send"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListScopeRequestsRequest constructs an http.Request for the ListScopeRequests method
 func NewListScopeRequestsRequest(server string, params *ListScopeRequestsParams) (*http.Request, error) {
 	var err error
@@ -30695,6 +31403,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
@@ -30707,6 +31416,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
@@ -30978,7 +31688,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012).
+	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -30989,7 +31699,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012).
+	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -32198,6 +32908,76 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /runners/{runner_id}/settings (the `SetRunnerSettings` operationId).
 	SetRunnerSettingsWithResponse(ctx context.Context, runnerId string, params *SetRunnerSettingsParams, body SetRunnerSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetRunnerSettingsResponse, error)
 
+	// ListScheduledMessagesWithResponse List your scheduled messages
+	//
+	// The messages you wrote and scheduled to be posted later (send later, #309): the ones that wait (`pending`) and the ones
+	// that could not be posted (`failed`, so you can copy the text and cancel them), soonest first. **Your own only**: nobody
+	// else, not even your owner or your agent, lists them. A session token sees the ones in the threads it may write in.
+	// There are at most 50 pending per author, so filter by `thread_id` on the client.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scheduled-messages (the `ListScheduledMessages` operationId).
+	ListScheduledMessagesWithResponse(ctx context.Context, params *ListScheduledMessagesParams, reqEditors ...RequestEditorFn) (*ListScheduledMessagesResponse, error)
+
+	// CancelScheduledMessageWithResponse Cancel a scheduled message
+	//
+	// Cancels your own scheduled message (#309): it is never posted, and what it said is removed from every read and from the event
+	// log (the `message.scheduled` and `message.schedule_edited` events are redacted, like a deleted message, #99). It works on a
+	// `pending` one and on a `failed` one (to get rid of its text). The answer is the `ScheduledMessage` with `state: cancelled`
+	// and an empty body. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`; one that was sent or is cancelled
+	// already is 409 `scheduled_message_closed` (a message that was sent is deleted with delete_message).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /scheduled-messages/{scheduled_id} (the `CancelScheduledMessage` operationId).
+	CancelScheduledMessageWithResponse(ctx context.Context, scheduledId ScheduledMessageId, reqEditors ...RequestEditorFn) (*CancelScheduledMessageResponse, error)
+
+	// EditScheduledMessageWithBodyWithResponse Edit or reschedule a scheduled message
+	//
+	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// ahead, at most 30 days).
+	//
+	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+	// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+	// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+	// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+	EditScheduledMessageWithBodyWithResponse(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditScheduledMessageResponse, error)
+
+	// EditScheduledMessageWithResponse Edit or reschedule a scheduled message
+	//
+	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// ahead, at most 30 days).
+	//
+	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+	// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+	// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+	// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+	EditScheduledMessageWithResponse(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, body EditScheduledMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditScheduledMessageResponse, error)
+
+	// SendScheduledMessageNowWithResponse Send a scheduled message now
+	//
+	// Posts your own pending scheduled message right away (#309), as you, through the normal write path: the same checks as a live
+	// post (access, the secret check, the loop guard) run now, and the message wakes, notifies and mentions as if you had just
+	// written it. The scheduled message becomes `sent`. If posting is refused, nothing is posted and it stays `pending`, so you
+	// can fix it. The answer is the posted message. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`;
+	// one that is not pending any more is 409 `scheduled_message_closed`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scheduled-messages/{scheduled_id}/send (the `SendScheduledMessageNow` operationId).
+	SendScheduledMessageNowWithResponse(ctx context.Context, scheduledId ScheduledMessageId, params *SendScheduledMessageNowParams, reqEditors ...RequestEditorFn) (*SendScheduledMessageNowResponse, error)
+
 	// ListScopeRequestsWithResponse List scope requests
 	//
 	// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
@@ -32986,7 +33766,7 @@ type ClientWithResponsesInterface interface {
 	// ReplyToThreadWithBodyWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
@@ -33009,7 +33789,7 @@ type ClientWithResponsesInterface interface {
 	// ReplyToThreadWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
@@ -35377,6 +36157,8 @@ type PostMessageResponse struct {
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Message
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ScheduledMessage
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
@@ -35384,6 +36166,11 @@ type PostMessageResponse struct {
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r PostMessageResponse) GetJSON201() *Message {
 	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r PostMessageResponse) GetJSON202() *ScheduledMessage {
+	return r.JSON202
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -35997,6 +36784,8 @@ type PostDirectMessageResponse struct {
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Message
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ScheduledMessage
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
@@ -36004,6 +36793,11 @@ type PostDirectMessageResponse struct {
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r PostDirectMessageResponse) GetJSON201() *Message {
 	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r PostDirectMessageResponse) GetJSON202() *ScheduledMessage {
+	return r.JSON202
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -38936,6 +39730,208 @@ func (r SetRunnerSettingsResponse) ContentType() string {
 	return ""
 }
 
+type ListScheduledMessagesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []ScheduledMessage `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListScheduledMessagesResponse) GetJSON200() *struct {
+	Data []ScheduledMessage `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListScheduledMessagesResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListScheduledMessagesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListScheduledMessagesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListScheduledMessagesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListScheduledMessagesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelScheduledMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ScheduledMessage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelScheduledMessageResponse) GetJSON200() *ScheduledMessage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelScheduledMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelScheduledMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelScheduledMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelScheduledMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelScheduledMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EditScheduledMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ScheduledMessage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EditScheduledMessageResponse) GetJSON200() *ScheduledMessage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EditScheduledMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EditScheduledMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EditScheduledMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EditScheduledMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EditScheduledMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SendScheduledMessageNowResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r SendScheduledMessageNowResponse) GetJSON201() *Message {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SendScheduledMessageNowResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SendScheduledMessageNowResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SendScheduledMessageNowResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SendScheduledMessageNowResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SendScheduledMessageNowResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListScopeRequestsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -40485,6 +41481,8 @@ type ReplyToThreadResponse struct {
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
 	JSON201 *Message
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *ScheduledMessage
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
@@ -40492,6 +41490,11 @@ type ReplyToThreadResponse struct {
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
 func (r ReplyToThreadResponse) GetJSON201() *Message {
 	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r ReplyToThreadResponse) GetJSON202() *ScheduledMessage {
+	return r.JSON202
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -42006,6 +43009,7 @@ func (c *ClientWithResponses) LeaveChannelWithResponse(ctx context.Context, chan
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
@@ -42024,6 +43028,7 @@ func (c *ClientWithResponses) PostMessageWithBodyWithResponse(ctx context.Contex
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
@@ -42403,7 +43408,7 @@ func (c *ClientWithResponses) GetDirectConversationWithResponse(ctx context.Cont
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012).
+// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -42420,7 +43425,7 @@ func (c *ClientWithResponses) PostDirectMessageWithBodyWithResponse(ctx context.
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012).
+// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -44121,6 +45126,106 @@ func (c *ClientWithResponses) SetRunnerSettingsWithResponse(ctx context.Context,
 	return ParseSetRunnerSettingsResponse(rsp)
 }
 
+// ListScheduledMessagesWithResponse List your scheduled messages
+//
+// The messages you wrote and scheduled to be posted later (send later, #309): the ones that wait (`pending`) and the ones
+// that could not be posted (`failed`, so you can copy the text and cancel them), soonest first. **Your own only**: nobody
+// else, not even your owner or your agent, lists them. A session token sees the ones in the threads it may write in.
+// There are at most 50 pending per author, so filter by `thread_id` on the client.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scheduled-messages (the `ListScheduledMessages` operationId).
+func (c *ClientWithResponses) ListScheduledMessagesWithResponse(ctx context.Context, params *ListScheduledMessagesParams, reqEditors ...RequestEditorFn) (*ListScheduledMessagesResponse, error) {
+	rsp, err := c.ListScheduledMessages(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListScheduledMessagesResponse(rsp)
+}
+
+// CancelScheduledMessageWithResponse Cancel a scheduled message
+//
+// Cancels your own scheduled message (#309): it is never posted, and what it said is removed from every read and from the event
+// log (the `message.scheduled` and `message.schedule_edited` events are redacted, like a deleted message, #99). It works on a
+// `pending` one and on a `failed` one (to get rid of its text). The answer is the `ScheduledMessage` with `state: cancelled`
+// and an empty body. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`; one that was sent or is cancelled
+// already is 409 `scheduled_message_closed` (a message that was sent is deleted with delete_message).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /scheduled-messages/{scheduled_id} (the `CancelScheduledMessage` operationId).
+func (c *ClientWithResponses) CancelScheduledMessageWithResponse(ctx context.Context, scheduledId ScheduledMessageId, reqEditors ...RequestEditorFn) (*CancelScheduledMessageResponse, error) {
+	rsp, err := c.CancelScheduledMessage(ctx, scheduledId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelScheduledMessageResponse(rsp)
+}
+
+// EditScheduledMessageWithBodyWithResponse Edit or reschedule a scheduled message
+//
+// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// ahead, at most 30 days).
+//
+// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+func (c *ClientWithResponses) EditScheduledMessageWithBodyWithResponse(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditScheduledMessageResponse, error) {
+	rsp, err := c.EditScheduledMessageWithBody(ctx, scheduledId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditScheduledMessageResponse(rsp)
+}
+
+// EditScheduledMessageWithResponse Edit or reschedule a scheduled message
+//
+// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
+// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// ahead, at most 30 days).
+//
+// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
+// fails with 412 `scheduled_message_version_mismatch`. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`
+// (nobody learns that it exists); one that is not pending any more (sent, cancelled or failed) is 409 `scheduled_message_closed`.
+// Problems of the time: 422 `schedule_too_soon` and `schedule_too_far`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /scheduled-messages/{scheduled_id} (the `EditScheduledMessage` operationId).
+func (c *ClientWithResponses) EditScheduledMessageWithResponse(ctx context.Context, scheduledId ScheduledMessageId, params *EditScheduledMessageParams, body EditScheduledMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditScheduledMessageResponse, error) {
+	rsp, err := c.EditScheduledMessage(ctx, scheduledId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditScheduledMessageResponse(rsp)
+}
+
+// SendScheduledMessageNowWithResponse Send a scheduled message now
+//
+// Posts your own pending scheduled message right away (#309), as you, through the normal write path: the same checks as a live
+// post (access, the secret check, the loop guard) run now, and the message wakes, notifies and mentions as if you had just
+// written it. The scheduled message becomes `sent`. If posting is refused, nothing is posted and it stays `pending`, so you
+// can fix it. The answer is the posted message. Someone else's, or an unknown id, is 404 `scheduled_message_not_found`;
+// one that is not pending any more is 409 `scheduled_message_closed`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scheduled-messages/{scheduled_id}/send (the `SendScheduledMessageNow` operationId).
+func (c *ClientWithResponses) SendScheduledMessageNowWithResponse(ctx context.Context, scheduledId ScheduledMessageId, params *SendScheduledMessageNowParams, reqEditors ...RequestEditorFn) (*SendScheduledMessageNowResponse, error) {
+	rsp, err := c.SendScheduledMessageNow(ctx, scheduledId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSendScheduledMessageNowResponse(rsp)
+}
+
 // ListScopeRequestsWithResponse List scope requests
 //
 // The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
@@ -45199,7 +46304,7 @@ func (c *ClientWithResponses) ReopenThreadWithResponse(ctx context.Context, thre
 // ReplyToThreadWithBodyWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 //
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
@@ -45228,7 +46333,7 @@ func (c *ClientWithResponses) ReplyToThreadWithBodyWithResponse(ctx context.Cont
 // ReplyToThreadWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
-// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 //
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
@@ -47002,6 +48107,13 @@ func ParsePostMessageResponse(rsp *http.Response) (*PostMessageResponse, error) 
 		}
 		response.JSON201 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ScheduledMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
@@ -47426,6 +48538,13 @@ func ParsePostDirectMessageResponse(rsp *http.Response) (*PostDirectMessageRespo
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ScheduledMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -49414,6 +50533,143 @@ func ParseSetRunnerSettingsResponse(rsp *http.Response) (*SetRunnerSettingsRespo
 	return response, nil
 }
 
+// ParseListScheduledMessagesResponse parses an HTTP response from a ListScheduledMessagesWithResponse call
+func ParseListScheduledMessagesResponse(rsp *http.Response) (*ListScheduledMessagesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListScheduledMessagesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []ScheduledMessage `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelScheduledMessageResponse parses an HTTP response from a CancelScheduledMessageWithResponse call
+func ParseCancelScheduledMessageResponse(rsp *http.Response) (*CancelScheduledMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelScheduledMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ScheduledMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEditScheduledMessageResponse parses an HTTP response from a EditScheduledMessageWithResponse call
+func ParseEditScheduledMessageResponse(rsp *http.Response) (*EditScheduledMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EditScheduledMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ScheduledMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSendScheduledMessageNowResponse parses an HTTP response from a SendScheduledMessageNowWithResponse call
+func ParseSendScheduledMessageNowResponse(rsp *http.Response) (*SendScheduledMessageNowResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SendScheduledMessageNowResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListScopeRequestsResponse parses an HTTP response from a ListScopeRequestsWithResponse call
 func ParseListScopeRequestsResponse(rsp *http.Response) (*ListScopeRequestsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -50484,6 +51740,13 @@ func ParseReplyToThreadResponse(rsp *http.Response) (*ReplyToThreadResponse, err
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest ScheduledMessage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

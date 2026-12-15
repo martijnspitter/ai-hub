@@ -36,6 +36,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // askExpiryInterval is how often the hub expires asks whose deadline passed.
@@ -50,6 +51,10 @@ const sessionIdleSweepInterval = 10 * time.Minute
 // threadTimerInterval is how often the hub looks for threads to close (HUB_THREAD_INACTIVE_CLOSE) and archive
 // (HUB_THREAD_ARCHIVE_AFTER, #287).
 const threadTimerInterval = 10 * time.Minute
+
+// scheduledTimerInterval is how often the hub looks for scheduled messages (send later, #309) whose time has come: they are posted
+// within about this long of it.
+const scheduledTimerInterval = 15 * time.Second
 
 // cleanUpInterval is how often the hub forgets what it no longer needs (#139): idempotency keys past their
 // retention and runner tokens long expired.
@@ -74,6 +79,8 @@ type Server struct {
 	connections *connectionsapp.Service
 	// reconcileInBackground starts that loop in Serve; only tests turn it off (#745).
 	reconcileInBackground bool
+	// noScheduledTimer leaves the timer that posts scheduled messages off; only tests do (they run it by hand).
+	noScheduledTimer bool
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
@@ -92,6 +99,10 @@ type options struct {
 	// noReconcileLoop leaves the background reconciliation loop off, so that a test that reconciles by hand is the only
 	// reconciler (#745).
 	noReconcileLoop bool
+	// clock is the clock of the event store and of messaging's timers (nil: the system clock); tests move it (WithClock).
+	clock kernel.Clock
+	// noScheduledTimer leaves the timer that posts scheduled messages off, so that a test that runs it by hand is the only one.
+	noScheduledTimer bool
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }
@@ -350,6 +361,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		go s.sessions.RunIdleSweep(bg, s.cfg.Limits.SessionIdleEnd, sessionIdleSweepInterval, s.logger)
 	}
 	go s.messaging.RunThreadTimers(bg, s.cfg.Limits.ThreadInactiveClose, s.cfg.Limits.ThreadArchiveAfter, threadTimerInterval, s.logger)
+	if !s.noScheduledTimer {
+		go s.messaging.RunScheduledTimer(bg, scheduledTimerInterval, s.logger)
+	}
 	go s.cleanUp(bg, cleanUpInterval)
 	return s.http.Serve(ctx, ln)
 }

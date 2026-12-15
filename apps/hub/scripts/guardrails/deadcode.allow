@@ -5,6 +5,5 @@ internal/runner/daemon/gate.go Daemon.kick # test seam: gate_internal_test.go (#
 internal/runner/daemon/worktree.go Daemon.worktreePath # test seam: worktree_clean_internal_test.go (#506)
 internal/server/server.go WithPushClient # test seam: push_test.go injects a fake push client (#506)
 internal/server/session_scope.go hasSessionTarget # test seam: session_scope_internal_test.go (#506)
-internal/server/modules/messaging/app/close.go WithClock # test seam: close_test.go (#506)
 internal/server/platform/config/config.go IsValidationError # test seam: config_test.go (#506)
 internal/shared/cards/cards.go Schema # test seam: cards_test.go (#506)

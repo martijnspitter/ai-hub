@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -76,6 +77,10 @@ type MessagePosted struct {
 	// Repo is the repo of the thread this message starts (#291), optional: a normalised remote. Only the message that
 	// starts a thread has one.
 	Repo string `json:"repo,omitempty"`
+	// ScheduledID is the scheduled message this posts (send later, #309), set by the hub at the author's chosen time.
+	ScheduledID string `json:"scheduled_id,omitempty"`
+	// ScheduledFor is when it was scheduled for, set only when the hub posted it late (domain.LateAfter), so it can say so.
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
 }
 
 // EventType implements kernel.Event.

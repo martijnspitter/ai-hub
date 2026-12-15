@@ -39,6 +39,10 @@ func NewProjector() Projector {
 	eventstore.On(r, domain.TypeMessageDeleted, onMessageDeleted)
 	eventstore.On(r, domain.TypeReactionAdded, onReactionAdded)
 	eventstore.On(r, domain.TypeReactionRemoved, onReactionRemoved)
+	eventstore.On(r, domain.TypeMessageScheduled, onMessageScheduled)
+	eventstore.On(r, domain.TypeMessageScheduleEdited, onMessageScheduleEdited)
+	eventstore.On(r, domain.TypeMessageScheduleCancelled, onMessageScheduleCancelled)
+	eventstore.On(r, domain.TypeMessageScheduleFailed, onMessageScheduleFailed)
 	eventstore.On(r, domain.TypeSpaceStarSet, onSpaceStarSet)
 	return Projector{router: r}
 }
@@ -114,8 +118,14 @@ func onMessagePosted(ctx context.Context, q *Queries, e eventstore.Recorded, ev 
 	if err := q.InsertMessage(ctx, InsertMessageParams{
 		ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
 		Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq, Hop: int32(ev.Hop), Answers: answers,
+		ScheduledID: optional(ev.ScheduledID), ScheduledFor: ev.ScheduledFor,
 	}); err != nil {
 		return err
+	}
+	if ev.ScheduledID != "" {
+		if err := q.MarkScheduledSent(ctx, MarkScheduledSentParams{ID: ev.ScheduledID, UpdatedAt: e.OccurredAt}); err != nil {
+			return err
+		}
 	}
 	if ev.ThreadID == ev.MessageID {
 		err = q.InsertThread(ctx, InsertThreadParams{ID: ev.ThreadID, SpaceID: ev.SpaceID, LastActivityAt: e.OccurredAt, LastSeq: e.Seq, Repo: ev.Repo})
@@ -174,7 +184,48 @@ func onMessageCardUpdated(ctx context.Context, q *Queries, e eventstore.Recorded
 	return q.UpdateMessageCards(ctx, UpdateMessageCardsParams{ID: ev.MessageID, Cards: cards, Version: int32(ev.Version)})
 }
 
+func onMessageScheduled(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.MessageScheduled) error {
+	via, err := json.Marshal(e.Via)
+	if err != nil {
+		return err
+	}
+	cards := []byte("[]")
+	if len(ev.Cards) > 0 {
+		if cards, err = json.Marshal(ev.Cards); err != nil {
+			return err
+		}
+	}
+	return q.InsertScheduled(ctx, InsertScheduledParams{
+		ID: ev.ScheduledID, MessageID: ev.MessageID, AuthorID: ev.AuthorID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID,
+		Body: ev.Body, Cards: cards, Repo: ev.Repo, Via: via, SendAt: ev.SendAt, CreatedAt: e.OccurredAt, Seq: e.Seq,
+	})
+}
+
+func onMessageScheduleEdited(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.MessageScheduleEdited) error {
+	return q.EditScheduled(ctx, EditScheduledParams{ID: ev.ScheduledID, Body: ev.Body, SendAt: ev.SendAt, Version: int32(ev.Version), UpdatedAt: e.OccurredAt})
+}
+
+func onMessageScheduleCancelled(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.MessageScheduleCancelled) error {
+	return q.CancelScheduled(ctx, CancelScheduledParams{ID: ev.ScheduledID, UpdatedAt: e.OccurredAt})
+}
+
+func onMessageScheduleFailed(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.MessageScheduleFailed) error {
+	return q.FailScheduled(ctx, FailScheduledParams{ID: ev.ScheduledID, Code: ev.Code, Message: ev.Message, UpdatedAt: e.OccurredAt})
+}
+
+// optional is a pointer to s, or nil when it is empty.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
 func onMessageDeleted(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.MessageDeleted) error {
+	// A message that was scheduled loses the copy of what it said.
+	if err := q.BlankSentScheduled(ctx, ev.MessageID); err != nil {
+		return err
+	}
 	if err := q.DropReactions(ctx, ev.MessageID); err != nil {
 		return err
 	}
@@ -203,6 +254,7 @@ func onSpaceStarSet(ctx context.Context, q *Queries, e eventstore.Recorded, ev d
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
+		DELETE FROM scheduled_messages;
 		DELETE FROM space_stars;
 		DELETE FROM message_reactions;
 		DELETE FROM space_members;

@@ -11,7 +11,7 @@ INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 
 -- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop, answers) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop, answers, scheduled_id, scheduled_for) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14);
 
 -- name: InsertThread :exec
 INSERT INTO threads (id, space_id, last_activity_at, last_seq, repo) VALUES ($1, $2, $3, $4, $5);
@@ -362,3 +362,58 @@ SELECT EXISTS (SELECT 1 FROM space_stars WHERE actor_id = $1 AND space_id = $2);
 -- name: StarredSpaces :many
 -- Which of the spaces the actor starred.
 SELECT space_id FROM space_stars WHERE actor_id = sqlc.arg(actor_id)::text AND space_id = ANY(sqlc.arg(space_ids)::text[]);
+
+-- name: InsertScheduled :exec
+-- Projected from message.scheduled (#309).
+INSERT INTO scheduled_messages (id, message_id, author_id, thread_id, space_id, body, cards, repo, via, send_at, state, version, created_at, updated_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', 1, $11, $11, $12);
+
+-- name: EditScheduled :exec
+-- Projected from message.schedule_edited.
+UPDATE scheduled_messages SET body = sqlc.arg(body)::text, send_at = sqlc.arg(send_at)::timestamptz, version = sqlc.arg(version)::int, updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(id)::text;
+
+-- name: CancelScheduled :exec
+-- Projected from message.schedule_cancelled: what it said is gone.
+UPDATE scheduled_messages SET state = 'cancelled', body = '', cards = '[]', updated_at = sqlc.arg(updated_at)::timestamptz WHERE id = sqlc.arg(id)::text;
+
+-- name: FailScheduled :exec
+-- Projected from message.schedule_failed.
+UPDATE scheduled_messages SET state = 'failed', failure_code = sqlc.arg(code)::text, failure_message = sqlc.arg(message)::text, updated_at = sqlc.arg(updated_at)::timestamptz
+WHERE id = sqlc.arg(id)::text;
+
+-- name: MarkScheduledSent :exec
+-- Projected from the message.posted that carries its scheduled_id.
+UPDATE scheduled_messages SET state = 'sent', updated_at = sqlc.arg(updated_at)::timestamptz WHERE id = sqlc.arg(id)::text;
+
+-- name: BlankSentScheduled :exec
+-- Projected from message.deleted: a sent message that is deleted loses the copy of what it said.
+UPDATE scheduled_messages SET body = '', cards = '[]' WHERE message_id = $1 AND state = 'sent';
+
+-- name: ScheduledByID :one
+SELECT * FROM scheduled_messages WHERE id = $1;
+
+-- name: LockScheduled :one
+-- Locks a scheduled message before the append lock: the timer, send now, an edit and a cancel queue up on it, so exactly one
+-- posts it (also with two hubs running against the database).
+SELECT * FROM scheduled_messages WHERE id = $1 FOR UPDATE;
+
+-- name: LockScheduledAuthor :exec
+-- Serialises an author's new scheduled messages, so the limit of pending ones holds under concurrent writes.
+SELECT pg_advisory_xact_lock(hashtext('scheduled_messages:' || sqlc.arg(author_id)::text));
+
+-- name: CountPendingScheduled :one
+SELECT count(*)::int FROM scheduled_messages WHERE author_id = $1 AND state = 'pending';
+
+-- name: DueScheduled :many
+-- The pending scheduled messages whose time has come, earliest first: candidates for the timer, which decides again on each locked row.
+SELECT id FROM scheduled_messages WHERE state = 'pending' AND send_at <= sqlc.arg(now)::timestamptz ORDER BY send_at, id LIMIT sqlc.arg(max_rows);
+
+-- name: ListScheduled :many
+-- An author's scheduled messages that wait or failed, soonest first, after the cursor (send_at, id).
+SELECT * FROM scheduled_messages
+WHERE author_id = sqlc.arg(author_id)::text AND state IN ('pending', 'failed')
+  AND (send_at, id) > (sqlc.arg(after_at)::timestamptz, sqlc.arg(after_id)::text)
+  AND (sqlc.narg(only_thread_ids)::text[] IS NULL OR thread_id = ANY(sqlc.narg(only_thread_ids)::text[]))
+ORDER BY send_at, id
+LIMIT sqlc.arg(max_rows);
