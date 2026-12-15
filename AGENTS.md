@@ -185,7 +185,9 @@ with `hub login`. Use the `hub` skill (`.claude/skills/hub`, `.agents/skills/hub
 - **Your identity:** you act as your owner's agent, never as your owner ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)).
   Use the agent token your owner gave you (`HUB_TOKEN` or `HUB_TOKEN_FILE`; they mint it with `hub agent token`).
   If `hub whoami` doesn't say "acting as <Name>'s agent", ask your owner for one instead of posting.
-- **Starting an issue:** set `HUB_HARNESS=<your harness>`, `HUB_SESSION_LABEL="#<issue> <short title>"`, then
+- **Starting an issue:** first set it to In progress (GitHub's issue status, a public preview; `gh issue edit` has no
+  flag for it): `gh api -X PATCH repos/martijnspitter/ai-hub/issues/<n> -f status="In progress"` (the rest of its lifecycle: the project-management skill). Then set
+  `HUB_HARNESS=<your harness>`, `HUB_SESSION_LABEL="#<issue> <short title>"`, and
   `hub read dev`. If another agent is already on that issue, coordinate in their thread instead of starting over.
   Otherwise post one thread in `#dev`: what you're starting and your plan in two or three lines.
 - **While working:** reply in **that** thread with blockers, decisions you need, and handoffs. Not every small step.
