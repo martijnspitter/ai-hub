@@ -436,6 +436,8 @@ func (r *recordingReactor) total() int {
 	return sum
 }
 
+// runReactor runs r until until() holds, then stops the runner and waits for it: the runner saves the checkpoint of
+// the event it was handling before it returns, so a test can read the checkpoint right after (#764).
 func runReactor(t *testing.T, s *eventstore.Store, l *eventstore.Listener, r eventstore.Reactor, until func() bool) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -486,6 +488,54 @@ func TestReactorsResumeFromTheirCheckpointAndRetry(t *testing.T) {
 	var seq int64
 	if err := pool.QueryRow(ctx, "SELECT seq FROM reactor_checkpoints WHERE name = 'recorder'").Scan(&seq); err != nil || seq != last.LastSeq {
 		t.Fatalf("checkpoint = %d (%v), want %d", seq, err, last.LastSeq)
+	}
+}
+
+// stoppingReactor stops its runner while it handles one note, as a hub shutting down does.
+type stoppingReactor struct {
+	recordingReactor
+	stopAt string
+	stop   context.CancelFunc
+}
+
+func (*stoppingReactor) Name() string { return "stopper" }
+func (r *stoppingReactor) Handle(ctx context.Context, e eventstore.Recorded) error {
+	var n noted
+	_ = e.Decode(&n)
+	if n.Text == r.stopAt {
+		r.stop()
+	}
+	return r.recordingReactor.Handle(ctx, e)
+}
+
+// A runner stopped while a reactor handles an event still saves that event's checkpoint, so the event isn't
+// delivered again after a restart, and it hands the reactor no further event (#764).
+func TestAStoppedRunnerKeepsTheCheckpointOfTheEventItHandled(t *testing.T) {
+	ctx := context.Background()
+	pool := newPool(t)
+	s := eventstore.New(pool, eventstore.Options{})
+	first, err := write(ctx, s, eventstore.Command{ActorID: actor}, note("a", "b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := write(ctx, s, eventstore.Command{ActorID: actor}, note("c")); err != nil {
+		t.Fatal(err)
+	}
+
+	rctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	r := &stoppingReactor{recordingReactor: recordingReactor{handled: map[string]int{}}, stopAt: "b", stop: cancel}
+	runner := eventstore.NewRunner(s, []eventstore.Reactor{r}, eventstore.RunnerOptions{PollInterval: 20 * time.Millisecond})
+	if err := runner.Run(rctx); err != nil {
+		t.Fatal(err)
+	}
+
+	if r.handled["a"] != 1 || r.handled["b"] != 1 || r.handled["c"] != 0 {
+		t.Errorf("handled %v, want a and b once and c not at all", r.handled)
+	}
+	var seq int64
+	if err := pool.QueryRow(ctx, "SELECT seq FROM reactor_checkpoints WHERE name = 'stopper'").Scan(&seq); err != nil || seq != first.LastSeq {
+		t.Fatalf("checkpoint = %d (%v), want %d (b's)", seq, err, first.LastSeq)
 	}
 }
 

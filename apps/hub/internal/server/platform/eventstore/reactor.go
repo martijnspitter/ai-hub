@@ -113,10 +113,13 @@ func (r *Runner) runOne(ctx context.Context, re Reactor) error {
 			events = nil
 		}
 		for _, e := range events {
+			if ctx.Err() != nil {
+				return ctx.Err() // stopping: hand the reactor no further event
+			}
 			if err := r.handle(ctx, re, e); err != nil {
 				return err // ctx cancellation, or the dead letter couldn't be recorded
 			}
-			if _, err := pool.Exec(ctx, `UPDATE reactor_checkpoints SET seq = $2, updated_at = now() WHERE name = $1`, re.Name(), e.Seq); err != nil {
+			if err := r.saveCheckpoint(ctx, re, e.Seq); err != nil {
 				return err
 			}
 			seq = e.Seq
@@ -131,6 +134,19 @@ func (r *Runner) runOne(ctx context.Context, re Reactor) error {
 		case <-ticker.C:
 		}
 	}
+}
+
+// checkpointSaveTimeout bounds saving a checkpoint once the runner is stopping.
+const checkpointSaveTimeout = 5 * time.Second
+
+// saveCheckpoint records that re handled the event at seq. It runs even when ctx was cancelled while the event was
+// handled (the hub stopping), so a handled event isn't delivered again after a restart (#764); a bounded timeout
+// keeps a stuck database from holding up shutdown.
+func (r *Runner) saveCheckpoint(ctx context.Context, re Reactor, seq int64) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), checkpointSaveTimeout)
+	defer cancel()
+	_, err := r.store.pool.Exec(ctx, `UPDATE reactor_checkpoints SET seq = $2, updated_at = now() WHERE name = $1`, re.Name(), seq)
+	return err
 }
 
 // handle retries e with exponential backoff until it succeeds, ctx ends, or MaxAttempts is reached: then the event is
