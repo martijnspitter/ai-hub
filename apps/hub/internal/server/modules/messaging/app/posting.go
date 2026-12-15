@@ -258,3 +258,55 @@ func (TxThreads) UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string,
 	}
 	return toEvents(scopeOf(sp), events), nil
 }
+
+// ReplaceHubContent replaces the body and the hub's card of card's type on a message by editorID, at the version they read
+// (domain.ReplaceHubContent), through another module's command transaction: a command's result replaced in place (#752). It
+// locks the message.
+func (TxThreads) ReplaceHubContent(ctx context.Context, tx pgx.Tx, messageID, editorID string, ifMatch int, body string, card cards.Card) ([]eventstore.NewEvent, error) {
+	q := store.New(tx)
+	locked, err := q.LockMessage(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrThreadNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	sp, err := q.SpaceByID(ctx, locked.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	var attached []cards.Card
+	if err := json.Unmarshal(locked.Cards, &attached); err != nil {
+		return nil, err
+	}
+	events, err := domain.ReplaceHubContent(domain.Message{
+		Exists: true, ID: locked.ID, ThreadID: locked.ThreadID, SpaceID: locked.SpaceID, AuthorID: locked.AuthorID, Body: locked.Body,
+		Deleted: locked.DeletedAt != nil, Version: int(locked.Version), Cards: attached,
+	}, editorID, ifMatch, body, card)
+	if err != nil {
+		return nil, err
+	}
+	return toEvents(scopeOf(sp), events), nil
+}
+
+// HubCard is the hub's card of a type@version on a message, read through tx; ok is false for an unknown or deleted message, or
+// one without such a card.
+func (TxThreads) HubCard(ctx context.Context, tx pgx.Tx, messageID, key string) (cards.Card, bool, error) {
+	m, err := store.New(tx).MessageByID(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return cards.Card{}, false, nil
+	}
+	if err != nil || m.DeletedAt != nil {
+		return cards.Card{}, false, err
+	}
+	var attached []cards.Card
+	if err := json.Unmarshal(m.Cards, &attached); err != nil {
+		return cards.Card{}, false, err
+	}
+	for _, c := range attached {
+		if c.Key() == key {
+			return c, true, nil
+		}
+	}
+	return cards.Card{}, false, nil
+}

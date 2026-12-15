@@ -74,7 +74,7 @@ func (s *Service) hubCatalog(ctx context.Context, q *store.Queries) ([]HubExtens
 		})
 	}
 	for _, c := range cmds {
-		cmd, err := commandOf(c.ID, c.Kind, c.Title, c.Description, c.Effects, c.Args)
+		cmd, err := commandOf(c.ID, c.Kind, c.Title, c.Description, c.Effects, c.Args, c.Output)
 		if err != nil {
 			return nil, err
 		}
@@ -224,7 +224,7 @@ func (s *Service) hubCommandOf(ctx context.Context, q *store.Queries, extensionI
 	if err != nil {
 		return nil, err
 	}
-	cmd, err := commandOf(row.ID, row.Kind, row.Title, row.Description, row.Effects, row.Args)
+	cmd, err := commandOf(row.ID, row.Kind, row.Title, row.Description, row.Effects, row.Args, row.Output)
 	return &cmd, err
 }
 

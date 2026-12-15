@@ -88,6 +88,8 @@ type Command struct {
 	// Prompt is the Markdown file of a prompt command, relative to the extension. It stays on the machine.
 	Prompt string `toml:"prompt" json:"prompt,omitempty"`
 	Args   []Arg  `toml:"args" json:"args,omitempty"`
+	// Output is the shape of the command's answer ([commands.output], ADR-0038 amendment 2): nil, it answers with a message.
+	Output *Output `toml:"output" json:"output,omitempty"`
 }
 
 // Arg is one argument of a command: a small schema the hub validates a run against.
@@ -248,6 +250,9 @@ func (c *checker) command(where string, cmd Command) {
 		}
 		seen[a.ID] = true
 		c.arg(prefix+"arg "+clip(a.ID), a)
+	}
+	if cmd.Output != nil {
+		c.problems = append(c.problems, outputProblems(prefix+"output", *cmd.Output)...)
 	}
 }
 

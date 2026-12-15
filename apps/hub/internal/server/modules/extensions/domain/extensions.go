@@ -58,7 +58,13 @@ type Command struct {
 	Description string `json:"description"`
 	Effects     string `json:"effects"`
 	Args        []Arg  `json:"args,omitempty"`
+	// Output is what its answer must hold ([commands.output], ADR-0038 amendment 2); nil, it answers with a message. Optional,
+	// so version 1 stays.
+	Output *Output `json:"output,omitempty"`
 }
+
+// Output is a command's declared answer shape: a layout, its outcomes and its sections (extmanifest checks it).
+type Output = extmanifest.Output
 
 // ExtensionRegistered records an extension's declared catalog: it replaces what the same installer declared for that id before.
 type ExtensionRegistered struct {
@@ -106,6 +112,9 @@ type CommandInvoked struct {
 	// References are the items the reference arguments name, by argument id, as resolved now (#732); their values in Args are
 	// the items' short forms. Optional, so version 1 stays.
 	References map[string]Reference `json:"references,omitempty"`
+	// Output is what the answer must hold, as the command declared it now: a result is checked against it (#752). Optional, so
+	// version 1 stays.
+	Output *Output `json:"output,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -232,7 +241,7 @@ func Invoke(cmd *Command, r Run) ([]kernel.Event, error) {
 	return []kernel.Event{CommandInvoked{
 		InvocationID: r.InvocationID, UserID: r.UserID, ExtensionID: r.ExtensionID, CommandID: cmd.ID, Kind: cmd.Kind,
 		Effects: cmd.Effects, AgentID: r.AgentID, InvokerID: r.InvokerID, ThreadID: r.ThreadID, RunnerOffline: r.RunnerOffline, Args: args,
-		Source: r.Source, ExtensionVersion: r.ExtensionVersion, References: refs,
+		Source: r.Source, ExtensionVersion: r.ExtensionVersion, References: refs, Output: cmd.Output,
 	}}, nil
 }
 
@@ -314,6 +323,9 @@ type Invocation struct {
 	// Source and ExtensionVersion as the invocation recorded them (SourceHub and a version for a hub command).
 	Source           string
 	ExtensionVersion string
+	// Output is what its answer must hold, as recorded (nil: a message); ResultMessageID the message with its result, once posted.
+	Output          *Output
+	ResultMessageID string
 }
 
 // Start decides taking a queued invocation: only a queued one is taken, by one process. runnerID is the runner's, when it is one.
@@ -337,10 +349,15 @@ func Start(inv Invocation, runnerID string, hub HubNow) ([]kernel.Event, error) 
 }
 
 // Finish decides ending a running invocation as done, or failed with a reason. Reporting the state it already has changes nothing
-// (a retry is safe); a queued invocation isn't finished, it is taken first, and one that ended differently stays as it ended.
+// (a retry is safe); a queued invocation isn't finished, it is taken first, and one that ended differently stays as it ended. A
+// run of a command that declares an output, in a thread, that ends done without a result ends failed (ReasonNoResult), so
+// "required" holds (ADR-0038 amendment 2, point 5).
 func Finish(inv Invocation, state, reason string) ([]kernel.Event, error) {
 	if state != StateDone && state != StateFailed {
 		return nil, ErrInvalidFinish
+	}
+	if state == StateDone && inv.State == StateRunning && inv.Output != nil && inv.ThreadID != "" && inv.ResultMessageID == "" {
+		state, reason = StateFailed, ReasonNoResult
 	}
 	switch inv.State {
 	case state:

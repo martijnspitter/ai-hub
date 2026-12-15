@@ -19,7 +19,7 @@ import (
 // Limits.
 const (
 	MaxPerMessage = 5     // cards on one message
-	MaxDataBytes  = 10000 // a card's data as JSON, like a message body's 10,000 characters
+	MaxDataBytes  = 10000 // a card's data as JSON, like a message body's 10,000 characters (MaxBytes: one type has more)
 )
 
 // Card is a card on a message: its catalog entry (Type@Version) and its data (JSON).
@@ -40,6 +40,8 @@ type entry struct {
 	// hubOnly: only the hub attaches and updates cards of this type (an ask's approval card, #90); clients can't
 	// send them (Validate refuses them, ValidateHub takes them).
 	hubOnly bool
+	// maxBytes: the data's limit as JSON when it isn't MaxDataBytes (command_result@1, ADR-0026 amendment 1).
+	maxBytes int
 }
 
 var catalog = map[string]entry{
@@ -57,6 +59,18 @@ var catalog = map[string]entry{
 	"external_event@1": {
 		schema: "ExternalEventCardV1", check: checkExternalEventV1, text: externalEventV1Text, hubOnly: true,
 	},
+	"command_result@1": {
+		schema: "CommandResultCardV1", check: checkCommandResultV1, text: commandResultV1Text, hubOnly: true,
+		maxBytes: MaxCommandResultBytes,
+	},
+}
+
+// MaxBytes is the limit of a catalog entry's data as JSON: MaxDataBytes, except for command_result@1 (MaxCommandResultBytes).
+func MaxBytes(key string) int {
+	if e, ok := catalog[key]; ok && e.maxBytes > 0 {
+		return e.maxBytes
+	}
+	return MaxDataBytes
 }
 
 // Keys lists the catalog's entries, sorted ("facts@1", …).
@@ -133,8 +147,8 @@ func validate(cs []Card) ([]Card, error) {
 			ch.fail("required", "the card has no data")
 		case json.Compact(&compact, trimmed) != nil:
 			ch.fail("invalid_json", "the data is not valid JSON")
-		case compact.Len() > MaxDataBytes:
-			ch.fail("too_long", fmt.Sprintf("the data is longer than %d bytes as JSON", MaxDataBytes))
+		case compact.Len() > MaxBytes(c.Key()):
+			ch.fail("too_long", fmt.Sprintf("the data is longer than %d bytes as JSON", MaxBytes(c.Key())))
 		default:
 			var data any
 			dec := json.NewDecoder(bytes.NewReader(compact.Bytes()))

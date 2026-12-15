@@ -13,6 +13,7 @@ import (
 const (
 	TypeCommandFinished     = domain.TypeCommandFinished     // command.finished
 	TypeCommandInvoked      = domain.TypeCommandInvoked      // command.invoked
+	TypeCommandResultPosted = domain.TypeCommandResultPosted // command.result_posted
 	TypeCommandStarted      = domain.TypeCommandStarted      // command.started
 	TypeCommandTurnedOff    = domain.TypeCommandTurnedOff    // command.turned_off
 	TypeCommandTurnedOn     = domain.TypeCommandTurnedOn     // command.turned_on
@@ -30,6 +31,8 @@ type (
 	CommandStarted = domain.CommandStarted
 	// CommandInvoked is command.invoked: a command run for an agent, queued.
 	CommandInvoked = domain.CommandInvoked
+	// CommandResultPosted is command.result_posted: the invocation's agent posted (or replaced) its result card.
+	CommandResultPosted = domain.CommandResultPosted
 	// ExtensionRegistered is extension.registered: an extension's declared catalog.
 	ExtensionRegistered = domain.ExtensionRegistered
 	// ExtensionUnlinked is extension.unlinked: an installer removed an extension.
@@ -49,6 +52,7 @@ var All = []kernel.Event{
 	CommandInvoked{},
 	CommandStarted{},
 	CommandFinished{},
+	CommandResultPosted{},
 	ExtensionRegistered{},
 	ExtensionUnlinked{},
 	ExtensionOffered{},

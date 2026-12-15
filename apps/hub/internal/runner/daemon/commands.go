@@ -152,7 +152,7 @@ func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocatio
 	raw, err := json.Marshal(commandContext{
 		Command: run.ref(), Invocation: inv.Id, Thread: thread, Message: thread,
 		Invoker: commandActor{ID: inv.Invoker.Id, Type: string(inv.Invoker.Type), Handle: inv.Invoker.Handle, Name: inv.Invoker.DisplayName}, Arguments: inv.Args,
-		References: refs,
+		References: refs, Output: inv.Output,
 	})
 	if err != nil {
 		return nil, err
@@ -195,6 +195,8 @@ type commandContext struct {
 	Arguments  map[string]string `json:"arguments"`
 	// References: the pull request or issue each reference argument names, by argument id, as the hub resolved it (#732).
 	References map[string]client.CommandReference `json:"references,omitempty"`
+	// Output: what the answer must hold ([commands.output], ADR-0038 amendment 2), to post with hub command result <invocation>.
+	Output *client.CommandOutput `json:"output,omitempty"`
 }
 
 // ReferenceLine is a reference argument's item as its prompt gets it, on one line: `acme/web-app#812 Fix login (open, CI passed)`.

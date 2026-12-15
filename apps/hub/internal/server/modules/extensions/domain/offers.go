@@ -41,11 +41,13 @@ type OfferedCommand struct {
 	Effects     string `json:"effects"`
 	Args        []Arg  `json:"args,omitempty"`
 	Prompt      string `json:"prompt"`
+	// Output is what its answer must hold ([commands.output]); optional, so version 1 stays.
+	Output *Output `json:"output,omitempty"`
 }
 
 // Command is the declared command, without its prompt.
 func (c OfferedCommand) Command() Command {
-	return Command{ID: c.ID, Kind: c.Kind, Title: c.Title, Description: c.Description, Effects: c.Effects, Args: c.Args}
+	return Command{ID: c.ID, Kind: c.Kind, Title: c.Title, Description: c.Description, Effects: c.Effects, Args: c.Args, Output: c.Output}
 }
 
 // ExtensionOffered records an admin offering an extension to the org, with its prompts: it replaces the version offered under
@@ -137,6 +139,7 @@ func Offer(m extmanifest.Manifest, prompts map[string]string, s OfferState) ([]k
 	for _, c := range h.Commands {
 		ev.Commands = append(ev.Commands, OfferedCommand{
 			ID: c.ID, Kind: c.Kind, Title: c.Title, Description: c.Description, Effects: c.Effects, Args: c.Args, Prompt: h.Prompts[c.ID],
+			Output: c.Output,
 		})
 	}
 	return []kernel.Event{ev}, nil

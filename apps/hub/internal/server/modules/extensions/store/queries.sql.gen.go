@@ -76,7 +76,7 @@ func (q *Queries) ForgetCommandsOff(ctx context.Context, extensionID string) err
 }
 
 const getCommand = `-- name: GetCommand :one
-SELECT user_id, extension_id, id, position, kind, title, description, effects, args FROM extension_commands WHERE user_id = $1 AND extension_id = $2 AND id = $3
+SELECT user_id, extension_id, id, position, kind, title, description, effects, args, output FROM extension_commands WHERE user_id = $1 AND extension_id = $2 AND id = $3
 `
 
 type GetCommandParams struct {
@@ -98,12 +98,13 @@ func (q *Queries) GetCommand(ctx context.Context, arg GetCommandParams) (Extensi
 		&i.Description,
 		&i.Effects,
 		&i.Args,
+		&i.Output,
 	)
 	return i, err
 }
 
 const getHubExtensionCommand = `-- name: GetHubExtensionCommand :one
-SELECT c.extension_id, c.id, c.position, c.kind, c.title, c.description, c.effects, c.args, c.prompt, e.version FROM hub_extension_commands c JOIN hub_extensions e ON e.id = c.extension_id
+SELECT c.extension_id, c.id, c.position, c.kind, c.title, c.description, c.effects, c.args, c.prompt, c.output, e.version FROM hub_extension_commands c JOIN hub_extensions e ON e.id = c.extension_id
 WHERE c.extension_id = $1 AND c.id = $2
 `
 
@@ -122,6 +123,7 @@ type GetHubExtensionCommandRow struct {
 	Effects     string
 	Args        []byte
 	Prompt      string
+	Output      []byte
 	Version     string
 }
 
@@ -138,6 +140,7 @@ func (q *Queries) GetHubExtensionCommand(ctx context.Context, arg GetHubExtensio
 		&i.Effects,
 		&i.Args,
 		&i.Prompt,
+		&i.Output,
 		&i.Version,
 	)
 	return i, err
@@ -189,8 +192,8 @@ func (q *Queries) HubExtensionVersion(ctx context.Context, id string) (string, e
 }
 
 const insertCommand = `-- name: InsertCommand :exec
-INSERT INTO extension_commands (user_id, extension_id, id, position, kind, title, description, effects, args)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO extension_commands (user_id, extension_id, id, position, kind, title, description, effects, args, output)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertCommandParams struct {
@@ -203,6 +206,7 @@ type InsertCommandParams struct {
 	Description string
 	Effects     string
 	Args        []byte
+	Output      []byte
 }
 
 func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) error {
@@ -216,6 +220,7 @@ func (q *Queries) InsertCommand(ctx context.Context, arg InsertCommandParams) er
 		arg.Description,
 		arg.Effects,
 		arg.Args,
+		arg.Output,
 	)
 	return err
 }
@@ -247,8 +252,8 @@ func (q *Queries) InsertExtension(ctx context.Context, arg InsertExtensionParams
 }
 
 const insertHubExtensionCommand = `-- name: InsertHubExtensionCommand :exec
-INSERT INTO hub_extension_commands (extension_id, id, position, kind, title, description, effects, args, prompt)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO hub_extension_commands (extension_id, id, position, kind, title, description, effects, args, prompt, output)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 `
 
 type InsertHubExtensionCommandParams struct {
@@ -261,6 +266,7 @@ type InsertHubExtensionCommandParams struct {
 	Effects     string
 	Args        []byte
 	Prompt      string
+	Output      []byte
 }
 
 func (q *Queries) InsertHubExtensionCommand(ctx context.Context, arg InsertHubExtensionCommandParams) error {
@@ -274,13 +280,14 @@ func (q *Queries) InsertHubExtensionCommand(ctx context.Context, arg InsertHubEx
 		arg.Effects,
 		arg.Args,
 		arg.Prompt,
+		arg.Output,
 	)
 	return err
 }
 
 const insertInvocation = `-- name: InsertInvocation :exec
-INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version, refs)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $16, $9, $10, $11, $12, $13, $14, $15)
+INSERT INTO command_invocations (id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, event_id, created_at, scope, source, extension_version, refs, output)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $17, $9, $10, $11, $12, $13, $14, $15, $16)
 `
 
 type InsertInvocationParams struct {
@@ -299,6 +306,7 @@ type InsertInvocationParams struct {
 	Source           string
 	ExtensionVersion string
 	Refs             []byte
+	Output           []byte
 	ThreadID         *string
 }
 
@@ -319,13 +327,14 @@ func (q *Queries) InsertInvocation(ctx context.Context, arg InsertInvocationPara
 		arg.Source,
 		arg.ExtensionVersion,
 		arg.Refs,
+		arg.Output,
 		arg.ThreadID,
 	)
 	return err
 }
 
 const invocationByID = `-- name: InvocationByID :one
-SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs FROM command_invocations WHERE id = $1
+SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs, output, result_message_id FROM command_invocations WHERE id = $1
 `
 
 func (q *Queries) InvocationByID(ctx context.Context, id string) (CommandInvocation, error) {
@@ -353,6 +362,8 @@ func (q *Queries) InvocationByID(ctx context.Context, id string) (CommandInvocat
 		&i.Source,
 		&i.ExtensionVersion,
 		&i.Refs,
+		&i.Output,
+		&i.ResultMessageID,
 	)
 	return i, err
 }
@@ -374,7 +385,7 @@ func (q *Queries) IsCommandOff(ctx context.Context, arg IsCommandOffParams) (boo
 }
 
 const listCommands = `-- name: ListCommands :many
-SELECT user_id, extension_id, id, position, kind, title, description, effects, args FROM extension_commands WHERE user_id = $1 ORDER BY extension_id, position
+SELECT user_id, extension_id, id, position, kind, title, description, effects, args, output FROM extension_commands WHERE user_id = $1 ORDER BY extension_id, position
 `
 
 // Everything an installer declared, by extension and the manifest's order.
@@ -397,6 +408,7 @@ func (q *Queries) ListCommands(ctx context.Context, userID string) ([]ExtensionC
 			&i.Description,
 			&i.Effects,
 			&i.Args,
+			&i.Output,
 		); err != nil {
 			return nil, err
 		}
@@ -469,7 +481,7 @@ func (q *Queries) ListExtensions(ctx context.Context, userID string) ([]Extensio
 }
 
 const listHubExtensionCommands = `-- name: ListHubExtensionCommands :many
-SELECT extension_id, id, position, kind, title, description, effects, args, prompt FROM hub_extension_commands ORDER BY extension_id, position
+SELECT extension_id, id, position, kind, title, description, effects, args, prompt, output FROM hub_extension_commands ORDER BY extension_id, position
 `
 
 // Every offered command, by extension and the manifest's order.
@@ -492,6 +504,7 @@ func (q *Queries) ListHubExtensionCommands(ctx context.Context) ([]HubExtensionC
 			&i.Effects,
 			&i.Args,
 			&i.Prompt,
+			&i.Output,
 		); err != nil {
 			return nil, err
 		}
@@ -535,7 +548,7 @@ func (q *Queries) ListHubExtensions(ctx context.Context) ([]HubExtension, error)
 }
 
 const listInvocations = `-- name: ListInvocations :many
-SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs FROM command_invocations WHERE agent_id = $1 AND state = $2 ORDER BY created_at, id LIMIT $3
+SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs, output, result_message_id FROM command_invocations WHERE agent_id = $1 AND state = $2 ORDER BY created_at, id LIMIT $3
 `
 
 type ListInvocationsParams struct {
@@ -576,6 +589,8 @@ func (q *Queries) ListInvocations(ctx context.Context, arg ListInvocationsParams
 			&i.Source,
 			&i.ExtensionVersion,
 			&i.Refs,
+			&i.Output,
+			&i.ResultMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -598,7 +613,7 @@ func (q *Queries) LockHubExtensions(ctx context.Context) error {
 }
 
 const lockInvocation = `-- name: LockInvocation :one
-SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs FROM command_invocations WHERE id = $1 AND agent_id = $2 FOR UPDATE
+SELECT id, user_id, extension_id, command_id, kind, effects, agent_id, invoker_id, thread_id, args, state, event_id, created_at, scope, reason, runner_id, started_at, finished_at, source, extension_version, refs, output, result_message_id FROM command_invocations WHERE id = $1 AND agent_id = $2 FOR UPDATE
 `
 
 type LockInvocationParams struct {
@@ -632,6 +647,8 @@ func (q *Queries) LockInvocation(ctx context.Context, arg LockInvocationParams) 
 		&i.Source,
 		&i.ExtensionVersion,
 		&i.Refs,
+		&i.Output,
+		&i.ResultMessageID,
 	)
 	return i, err
 }
@@ -669,6 +686,21 @@ type MarkInvocationStartedParams struct {
 
 func (q *Queries) MarkInvocationStarted(ctx context.Context, arg MarkInvocationStartedParams) error {
 	_, err := q.db.Exec(ctx, markInvocationStarted, arg.ID, arg.StartedAt, arg.RunnerID)
+	return err
+}
+
+const setInvocationResult = `-- name: SetInvocationResult :exec
+UPDATE command_invocations SET result_message_id = $2 WHERE id = $1
+`
+
+type SetInvocationResultParams struct {
+	ID              string
+	ResultMessageID *string
+}
+
+// The message with the invocation's result card (command.result_posted); replacing it keeps the same message.
+func (q *Queries) SetInvocationResult(ctx context.Context, arg SetInvocationResultParams) error {
+	_, err := q.db.Exec(ctx, setInvocationResult, arg.ID, arg.ResultMessageID)
 	return err
 }
 

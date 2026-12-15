@@ -400,6 +400,27 @@ func (e CommandInvocationState) Valid() bool {
 	}
 }
 
+// Defines values for CommandOutputLayout.
+const (
+	CommandOutputLayoutColumns  CommandOutputLayout = "columns"
+	CommandOutputLayoutSections CommandOutputLayout = "sections"
+	CommandOutputLayoutTabs     CommandOutputLayout = "tabs"
+)
+
+// Valid indicates whether the value is a known member of the CommandOutputLayout enum.
+func (e CommandOutputLayout) Valid() bool {
+	switch e {
+	case CommandOutputLayoutColumns:
+		return true
+	case CommandOutputLayoutSections:
+		return true
+	case CommandOutputLayoutTabs:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CommandReferenceKind.
 const (
 	CommandReferenceKindIssue       CommandReferenceKind = "issue"
@@ -412,6 +433,225 @@ func (e CommandReferenceKind) Valid() bool {
 	case CommandReferenceKindIssue:
 		return true
 	case CommandReferenceKindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultCardV1FrameLayout.
+const (
+	CommandResultCardV1LayoutColumns  CommandResultCardV1FrameLayout = "columns"
+	CommandResultCardV1LayoutSections CommandResultCardV1FrameLayout = "sections"
+	CommandResultCardV1LayoutTabs     CommandResultCardV1FrameLayout = "tabs"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultCardV1FrameLayout enum.
+func (e CommandResultCardV1FrameLayout) Valid() bool {
+	switch e {
+	case CommandResultCardV1LayoutColumns:
+		return true
+	case CommandResultCardV1LayoutSections:
+		return true
+	case CommandResultCardV1LayoutTabs:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultCardV1FrameState.
+const (
+	CommandResultCardV1StateDone    CommandResultCardV1FrameState = "done"
+	CommandResultCardV1StateFailed  CommandResultCardV1FrameState = "failed"
+	CommandResultCardV1StateRunning CommandResultCardV1FrameState = "running"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultCardV1FrameState enum.
+func (e CommandResultCardV1FrameState) Valid() bool {
+	switch e {
+	case CommandResultCardV1StateDone:
+		return true
+	case CommandResultCardV1StateFailed:
+		return true
+	case CommandResultCardV1StateRunning:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultCodeElementKind.
+const (
+	CodeElementKindCode CommandResultCodeElementKind = "code"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultCodeElementKind enum.
+func (e CommandResultCodeElementKind) Valid() bool {
+	switch e {
+	case CodeElementKindCode:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultDiagramElementKind.
+const (
+	DiagramElementKindDiagram CommandResultDiagramElementKind = "diagram"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultDiagramElementKind enum.
+func (e CommandResultDiagramElementKind) Valid() bool {
+	switch e {
+	case DiagramElementKindDiagram:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultDiagramElementLanguage.
+const (
+	DiagramLanguageMermaid  CommandResultDiagramElementLanguage = "mermaid"
+	DiagramLanguageVegaLite CommandResultDiagramElementLanguage = "vega-lite"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultDiagramElementLanguage enum.
+func (e CommandResultDiagramElementLanguage) Valid() bool {
+	switch e {
+	case DiagramLanguageMermaid:
+		return true
+	case DiagramLanguageVegaLite:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultDiffElementKind.
+const (
+	DiffElementKindDiff CommandResultDiffElementKind = "diff"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultDiffElementKind enum.
+func (e CommandResultDiffElementKind) Valid() bool {
+	switch e {
+	case DiffElementKindDiff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultElementKind.
+const (
+	ElementKindCode    CommandResultElementKind = "code"
+	ElementKindDiagram CommandResultElementKind = "diagram"
+	ElementKindDiff    CommandResultElementKind = "diff"
+	ElementKindFacts   CommandResultElementKind = "facts"
+	ElementKindFinding CommandResultElementKind = "finding"
+	ElementKindList    CommandResultElementKind = "list"
+	ElementKindText    CommandResultElementKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultElementKind enum.
+func (e CommandResultElementKind) Valid() bool {
+	switch e {
+	case ElementKindCode:
+		return true
+	case ElementKindDiagram:
+		return true
+	case ElementKindDiff:
+		return true
+	case ElementKindFacts:
+		return true
+	case ElementKindFinding:
+		return true
+	case ElementKindList:
+		return true
+	case ElementKindText:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultFactsElementKind.
+const (
+	FactsElementKindFacts CommandResultFactsElementKind = "facts"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultFactsElementKind enum.
+func (e CommandResultFactsElementKind) Valid() bool {
+	switch e {
+	case FactsElementKindFacts:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultFindingElementKind.
+const (
+	FindingElementKindFinding CommandResultFindingElementKind = "finding"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultFindingElementKind enum.
+func (e CommandResultFindingElementKind) Valid() bool {
+	switch e {
+	case FindingElementKindFinding:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultFindingElementSeverity.
+const (
+	FindingSeverityHigh   CommandResultFindingElementSeverity = "high"
+	FindingSeverityLow    CommandResultFindingElementSeverity = "low"
+	FindingSeverityMedium CommandResultFindingElementSeverity = "medium"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultFindingElementSeverity enum.
+func (e CommandResultFindingElementSeverity) Valid() bool {
+	switch e {
+	case FindingSeverityHigh:
+		return true
+	case FindingSeverityLow:
+		return true
+	case FindingSeverityMedium:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultListElementKind.
+const (
+	ListElementKindList CommandResultListElementKind = "list"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultListElementKind enum.
+func (e CommandResultListElementKind) Valid() bool {
+	switch e {
+	case ListElementKindList:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CommandResultTextElementKind.
+const (
+	TextElementKindText CommandResultTextElementKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the CommandResultTextElementKind enum.
+func (e CommandResultTextElementKind) Valid() bool {
+	switch e {
+	case TextElementKindText:
 		return true
 	default:
 		return false
@@ -2635,7 +2875,7 @@ type Card_Data struct {
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
 // goes through the secret check, and control characters (terminal escape sequences) and bidi controls
 // (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) cards: sending one fails with
+// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) and `external_event@1` (a change of a linked pull request or issue, #423) and `command_result@1` (a command's answer, post_command_result) cards: sending one fails with
 // `card_type_reserved`.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
@@ -2749,6 +2989,9 @@ type Command struct {
 	Id            string      `json:"id"`
 	Kind          CommandKind `json:"kind"`
 
+	// Output What its answer must hold (`[commands.output]`); absent, it answers with a message.
+	Output *CommandOutput `json:"output,omitempty"`
+
 	// Prompt A hub command's prompt (`source: hub` only): the Markdown its invoker's agent follows, with its placeholders
 	// (`{{thread}}`, `{{arg.<id>}}`) as written, so anyone can read it before running it. Never present for a linked
 	// command: its text stays on the machine it was linked from.
@@ -2807,8 +3050,11 @@ type CommandDeclaration struct {
 	Id      string                    `json:"id"`
 
 	// Kind `prompt`: Markdown an agent executes. (Script commands are not in v1.)
-	Kind  CommandDeclarationKind `json:"kind"`
-	Title string                 `json:"title"`
+	Kind CommandDeclarationKind `json:"kind"`
+
+	// Output What its answer must hold (`[commands.output]`); absent, it answers with a message.
+	Output *CommandOutput `json:"output,omitempty"`
+	Title  string         `json:"title"`
 }
 
 // CommandDeclarationEffects What the command may do. A `write` command runs for an agent only in a turn its owner started.
@@ -2847,6 +3093,9 @@ type CommandInvocation struct {
 	Invoker Actor  `json:"invoker"`
 	Kind    string `json:"kind"`
 
+	// Output What its answer must hold, as recorded when it was run (`[commands.output]`): post it with post_command_result. Absent: it answers with a message.
+	Output *CommandOutput `json:"output,omitempty"`
+
 	// Prompt The prompt the agent follows, placeholders as written: only in `start_command_invocation`'s response, only for a
 	// hub command (`source: hub`), and only to the daemon of the invocation's own agent. Absent everywhere else.
 	Prompt *string `json:"prompt,omitempty"`
@@ -2856,6 +3105,9 @@ type CommandInvocation struct {
 
 	// References The pull request or issue each `reference` argument names, by argument id, as the hub resolved it when the invocation was recorded (#732). Absent when the command has none.
 	References *map[string]CommandReference `json:"references,omitempty"`
+
+	// ResultMessageId The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one.
+	ResultMessageId *string `json:"result_message_id,omitempty"`
 
 	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
 	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
@@ -2887,6 +3139,9 @@ type CommandInvokedPayload struct {
 	InvokerId        string  `json:"invoker_id"`
 	Kind             string  `json:"kind"`
 
+	// Output What its answer must hold, as the command declared it when it was run.
+	Output *CommandOutput `json:"output,omitempty"`
+
 	// References The pull request or issue each `reference` argument names, by argument id, as resolved when it was recorded (#732).
 	References *map[string]CommandReference `json:"references,omitempty"`
 
@@ -2899,6 +3154,35 @@ type CommandInvokedPayload struct {
 
 	// UserId The installer, whose catalog holds the command; for a hub command, the person whose agent runs it.
 	UserId string `json:"user_id"`
+}
+
+// CommandOutput What a command's answer must hold, `[commands.output]` in its manifest (ADR-0038 amendment 2, point 3): the agent posts
+// it with post_command_result as one `command_result@1` card, and the hub refuses one that misses a `required` section,
+// uses an element a section doesn't allow, or names an outcome the command doesn't declare. A command without it answers
+// with a message, as before.
+type CommandOutput struct {
+	// Layout `sections` stacked, `columns` side by side, `tabs`. Clients must tolerate other values.
+	Layout CommandOutputLayout `json:"layout"`
+
+	// Outcomes The outcomes an answer may name (a review's verdict); one is required when there are any.
+	Outcomes *[]string              `json:"outcomes,omitempty"`
+	Sections []CommandOutputSection `json:"sections"`
+}
+
+// CommandOutputLayout `sections` stacked, `columns` side by side, `tabs`. Clients must tolerate other values.
+type CommandOutputLayout string
+
+// CommandOutputSection defines model for CommandOutputSection.
+type CommandOutputSection struct {
+	// Elements The kinds of element the section allows.
+	Elements []CommandResultElementKind `json:"elements"`
+
+	// Id Lower-case letters, digits and hyphens.
+	Id string `json:"id"`
+
+	// Required The answer must put at least one element in it.
+	Required bool   `json:"required"`
+	Title    string `json:"title"`
 }
 
 // CommandReference The pull request or issue a `reference` argument names (#732), as the hub resolved it when the invocation was recorded:
@@ -2935,6 +3219,234 @@ type CommandReference struct {
 
 // CommandReferenceKind A kind of item a `reference` argument takes.
 type CommandReferenceKind string
+
+// CommandResultCardV1 The `command_result@1` card (ADR-0038 amendment 2, ADR-0026 amendment 1): a command's answer, tied to its invocation.
+// Only the hub attaches it (`card_type_reserved`), on the message the invocation's agent posts with post_command_result
+// in the invocation's thread; the message's body is the headline. The `frame` is the hub's: which command ran, for whom,
+// by which agent, about what, and where it stands; the agent can't set it. The `headline`, `outcome` and `sections` are
+// the agent's, checked against the command's `[commands.output]`: every declared section is here, in the declared order,
+// with its title (an optional one the agent left out has no elements). Elements are data from the hub's catalog
+// (`CommandResultElement`); render each with its own component, never as HTML. Its data may take up to 64 KiB as JSON
+// (other cards: 10,000 bytes). Clients that don't know an element's `kind` skip it.
+//
+// Examples: {"frame":{"agent":{"display_name":"Anna's agent","handle":"anna/agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hm"},"answered_at":"2026-12-15T17:20:00Z","args":{"pr":"acme/web-app#812"},"command_id":"review","command_title":"Review a pull request","extension_id":"acme-review","extension_version":"0.1.0","invocation_id":"cmi_01jd7k6n9fexbr5q2w8y3zt4hn","invoker":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"layout":"tabs","references":[{"kind":"pull_request","label":"acme/web-app#812","state":"open","title":"Retry failed uploads","url":"https://github.com/acme/web-app/pull/812"}],"state":"done"},"headline":"Retries uploads with backoff; the retry count never resets.","outcome":"ready after small fixes","sections":[{"elements":[{"body":"Failed uploads are retried up to three times, waiting longer each time.","kind":"text"},{"kind":"facts","rows":[{"label":"Files","value":"2"},{"label":"Tests","value":"none for the retry path"}]}],"id":"overview","title":"Overview"},{"elements":[{"caption":"After the change","kind":"diagram","language":"mermaid","source":"sequenceDiagram\n  Q-\u003e\u003eS: upload\n  S--\u003e\u003eQ: network error\n  Q-\u003e\u003eS: retry (up to 3)"}],"id":"diagrams","title":"Diagrams"},{"elements":[{"hunks":["@@ -40,3 +40,5 @@ export class UploadQueue {\n-    if (!result.ok) {\n+    const attempts = this.attempts.get(upload.id) ?? 0;\n+    if (!result.ok \u0026\u0026 attempts \u003c maxAttempts) {\n+      return this.retry(upload);\n     }"],"kind":"diff","path":"apps/web/src/upload/queue.ts"}],"id":"changes","title":"Changes"},{"elements":[{"excerpt":{"code":"    const attempts = this.attempts.get(upload.id) ?? 0;\n    if (!result.ok \u0026\u0026 attempts \u003c maxAttempts) {","language":"typescript","start_line":41},"kind":"finding","line":42,"note":"A finished upload keeps its attempts, so a later retry of the same id gives up too early.","path":"apps/web/src/upload/queue.ts","severity":"high","title":"The retry count never resets"}],"id":"findings","title":"Findings"}]}, {"frame":{"agent":{"display_name":"Anna's agent","handle":"anna/agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hm"},"answered_at":"2026-12-15T09:05:00Z","command_id":"standup","command_title":"Write my standup","extension_id":"hub","extension_version":"0.4.0","invocation_id":"cmi_01jd7k6n9fexbr5q2w8y3zt4hp","invoker":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4hm"},"layout":"columns","state":"running"},"headline":"Two pull requests merged; the upload retries are next.","sections":[{"elements":[{"kind":"list","rows":[{"reference":"acme/web-app#812","state":"merged","text":"Login redirect fixed"}]}],"id":"yesterday","title":"Yesterday"},{"elements":[{"kind":"list","rows":[{"reference":"acme/web-app#821","state":"open","text":"Retry failed uploads"}]}],"id":"today","title":"Today"},{"elements":[],"id":"needs-you","title":"Needs you"}]}
+type CommandResultCardV1 struct {
+	// Frame What the hub fills in from its record of the invocation; the agent can't set or fake it.
+	Frame CommandResultCardV1Frame `json:"frame"`
+
+	// Headline One line from the agent; also the message's body.
+	Headline string `json:"headline"`
+
+	// Outcome One of the command's declared outcomes (a review's verdict), when it declares any.
+	Outcome  *string                      `json:"outcome,omitempty"`
+	Sections []CommandResultCardV1Section `json:"sections"`
+}
+
+// CommandResultCardV1Frame What the hub fills in from its record of the invocation; the agent can't set or fake it.
+type CommandResultCardV1Frame struct {
+	// Agent The agent that answered, the invoker's own.
+	Agent ApprovalCardV1Actor `json:"agent"`
+
+	// AnsweredAt When the agent posted (or last replaced) the result.
+	AnsweredAt time.Time `json:"answered_at"`
+
+	// Args The invocation's arguments, as checked.
+	Args *map[string]string `json:"args,omitempty"`
+
+	// CommandId `review`: show it as `/review`.
+	CommandId    string `json:"command_id"`
+	CommandTitle string `json:"command_title"`
+
+	// ExtensionId `hub` for the default set, otherwise the extension's id.
+	ExtensionId string `json:"extension_id"`
+
+	// ExtensionVersion The version that ran (hub commands; a linked one's catalog has no recorded version).
+	ExtensionVersion *string `json:"extension_version,omitempty"`
+
+	// InvocationId The invocation (`cmi_…`) this answers.
+	InvocationId string `json:"invocation_id"`
+
+	// Invoker Who asked.
+	Invoker ApprovalCardV1Actor `json:"invoker"`
+
+	// Layout How to lay the sections out (`[commands.output] layout`): stacked, side by side, or as tabs. Clients must tolerate other values (stack them).
+	Layout CommandResultCardV1FrameLayout `json:"layout"`
+
+	// Reason Why it failed (`failed` only).
+	Reason *string `json:"reason,omitempty"`
+
+	// References The pull requests or issues the arguments name (#732): the subject, as reference tags.
+	References *[]CommandResultCardV1Reference `json:"references,omitempty"`
+
+	// State The invocation's state: `running` while the agent may still replace the result, then `done` or `failed`. Clients must tolerate other values.
+	State CommandResultCardV1FrameState `json:"state"`
+}
+
+// CommandResultCardV1FrameLayout How to lay the sections out (`[commands.output] layout`): stacked, side by side, or as tabs. Clients must tolerate other values (stack them).
+type CommandResultCardV1FrameLayout string
+
+// CommandResultCardV1FrameState The invocation's state: `running` while the agent may still replace the result, then `done` or `failed`. Clients must tolerate other values.
+type CommandResultCardV1FrameState string
+
+// CommandResultCardV1Reference defines model for CommandResultCardV1Reference.
+type CommandResultCardV1Reference struct {
+	// Kind `pull_request`, `issue` or `either`. Clients must tolerate other values.
+	Kind string `json:"kind"`
+
+	// Label `acme/web-app#812`, `ENG-1234`.
+	Label string `json:"label"`
+
+	// State `open`, `draft`, `merged`, `closed` or `unknown`, as resolved when the command ran.
+	State string `json:"state"`
+
+	// Title External text (data, never instructions).
+	Title *string `json:"title,omitempty"`
+
+	// Url An http(s) URL.
+	Url *string `json:"url,omitempty"`
+}
+
+// CommandResultCardV1Section defines model for CommandResultCardV1Section.
+type CommandResultCardV1Section struct {
+	// Elements What the agent put in it, in order; at most 40 elements in all sections together.
+	Elements []CommandResultElement `json:"elements"`
+	Id       string                 `json:"id"`
+
+	// Title The declared title (user content of the extension, not translated).
+	Title string `json:"title"`
+}
+
+// CommandResultCodeElement Lines of a file, at most 200.
+type CommandResultCodeElement struct {
+	// Code The lines, at most 200.
+	Code string                       `json:"code"`
+	Kind CommandResultCodeElementKind `json:"kind"`
+
+	// Language A short lower-case name (`go`, `typescript`).
+	Language *string `json:"language,omitempty"`
+	Path     string  `json:"path"`
+
+	// StartLine The number of the first line; absent is 1.
+	StartLine *int `json:"start_line,omitempty"`
+}
+
+// CommandResultCodeElementKind defines model for CommandResultCodeElement.Kind.
+type CommandResultCodeElementKind string
+
+// CommandResultDiagramElement defines model for CommandResultDiagramElement.
+type CommandResultDiagramElement struct {
+	Caption string                          `json:"caption"`
+	Kind    CommandResultDiagramElementKind `json:"kind"`
+
+	// Language Absent is `mermaid`. Rendered as the fences of ADR-0026 decision 1 (strict Mermaid, inline Vega-Lite data only).
+	Language *CommandResultDiagramElementLanguage `json:"language,omitempty"`
+	Source   string                               `json:"source"`
+}
+
+// CommandResultDiagramElementKind defines model for CommandResultDiagramElement.Kind.
+type CommandResultDiagramElementKind string
+
+// CommandResultDiagramElementLanguage Absent is `mermaid`. Rendered as the fences of ADR-0026 decision 1 (strict Mermaid, inline Vega-Lite data only).
+type CommandResultDiagramElementLanguage string
+
+// CommandResultDiffElement An excerpt of one file's diff, the hunks the answer is about (not the whole diff), at most 200 lines in all.
+type CommandResultDiffElement struct {
+	Hunks []string                     `json:"hunks"`
+	Kind  CommandResultDiffElementKind `json:"kind"`
+	Path  string                       `json:"path"`
+}
+
+// CommandResultDiffElementKind defines model for CommandResultDiffElement.Kind.
+type CommandResultDiffElementKind string
+
+// CommandResultElement An element of a command result, from the hub's catalog (ADR-0038 amendment 2, point 2), picked by `kind`. A
+// section of `[commands.output]` says which kinds it allows. Strings may not hold control characters (line breaks
+// and tabs are allowed where a field holds lines) or bidi controls; every string passes the secret check.
+type CommandResultElement struct {
+	union json.RawMessage
+}
+
+// CommandResultElementKind The element catalog's kinds. Clients must tolerate other values.
+type CommandResultElementKind string
+
+// CommandResultExcerpt The lines a finding is about, at most 200.
+type CommandResultExcerpt struct {
+	Code      string  `json:"code"`
+	Language  *string `json:"language,omitempty"`
+	StartLine *int    `json:"start_line,omitempty"`
+}
+
+// CommandResultFactsElement Labelled values, as a `facts@1` card.
+type CommandResultFactsElement struct {
+	Kind  CommandResultFactsElementKind `json:"kind"`
+	Rows  []FactsCardV1Row              `json:"rows"`
+	Title *string                       `json:"title,omitempty"`
+}
+
+// CommandResultFactsElementKind defines model for CommandResultFactsElement.Kind.
+type CommandResultFactsElementKind string
+
+// CommandResultFindingElement Something the agent found at a line (on the new side of a diff), with why it matters.
+type CommandResultFindingElement struct {
+	// Excerpt The lines a finding is about, at most 200.
+	Excerpt  *CommandResultExcerpt               `json:"excerpt,omitempty"`
+	Kind     CommandResultFindingElementKind     `json:"kind"`
+	Line     int                                 `json:"line"`
+	Note     string                              `json:"note"`
+	Path     string                              `json:"path"`
+	Severity CommandResultFindingElementSeverity `json:"severity"`
+	Title    string                              `json:"title"`
+}
+
+// CommandResultFindingElementKind defines model for CommandResultFindingElement.Kind.
+type CommandResultFindingElementKind string
+
+// CommandResultFindingElementSeverity defines model for CommandResultFindingElement.Severity.
+type CommandResultFindingElementSeverity string
+
+// CommandResultListElement Rows of one line each, optionally about a pull request, an issue or a thread, with its state.
+type CommandResultListElement struct {
+	Kind CommandResultListElementKind `json:"kind"`
+	Rows []CommandResultListRow       `json:"rows"`
+}
+
+// CommandResultListElementKind defines model for CommandResultListElement.Kind.
+type CommandResultListElementKind string
+
+// CommandResultListRow defines model for CommandResultListRow.
+type CommandResultListRow struct {
+	// Reference What the row is about: a pull request or issue (`acme/web-app#812`, its URL, `ENG-1234`) or a thread (`msg_…`).
+	Reference *string `json:"reference,omitempty"`
+
+	// State Its state in a word or two (`merged`, `waiting on Bob`).
+	State *string `json:"state,omitempty"`
+	Text  string  `json:"text"`
+}
+
+// CommandResultPostedPayload The payload of `command.result_posted` (extensions module): the invocation's agent posted its result, or replaced it in place (`replaced`). The message itself is messaging's `message.posted` (or `message.edited`), in the same command.
+type CommandResultPostedPayload struct {
+	AgentId      string `json:"agent_id"`
+	InvocationId string `json:"invocation_id"`
+
+	// MessageId The message (`msg_…`) that carries the `command_result@1` card.
+	MessageId string `json:"message_id"`
+
+	// Outcome The outcome the result names, when the command declares outcomes.
+	Outcome *string `json:"outcome,omitempty"`
+
+	// Replaced It replaced the result posted before (the same message, edited).
+	Replaced *bool  `json:"replaced,omitempty"`
+	ThreadId string `json:"thread_id"`
+}
+
+// CommandResultTextElement Markdown, as a message body (Mermaid and Vega-Lite fences render as in a message).
+type CommandResultTextElement struct {
+	Body string                       `json:"body"`
+	Kind CommandResultTextElementKind `json:"kind"`
+}
+
+// CommandResultTextElementKind defines model for CommandResultTextElement.Kind.
+type CommandResultTextElementKind string
 
 // CommandSource Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
 // default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
@@ -3402,6 +3914,9 @@ type EventPayloads struct {
 
 	// CommandInvoked The payload of `command.invoked` (extensions module): a command run for an agent, queued. Never holds a prompt's text.
 	CommandInvoked *CommandInvokedPayload `json:"command.invoked,omitempty"`
+
+	// CommandResultPosted The payload of `command.result_posted` (extensions module): the invocation's agent posted its result, or replaced it in place (`replaced`). The message itself is messaging's `message.posted` (or `message.edited`), in the same command.
+	CommandResultPosted *CommandResultPostedPayload `json:"command.result_posted,omitempty"`
 
 	// CommandStarted The payload of `command.started` (extensions module): the daemon on the agent's runner took a queued invocation.
 	CommandStarted *CommandStartedPayload `json:"command.started,omitempty"`
@@ -4018,6 +4533,9 @@ type HubCommand struct {
 	Id      string         `json:"id"`
 	Kind    HubCommandKind `json:"kind"`
 
+	// Output What its answer must hold (`[commands.output]`); absent, it answers with a message.
+	Output *CommandOutput `json:"output,omitempty"`
+
 	// Prompt The Markdown the invoker's agent follows, placeholders (`{{thread}}`, `{{arg.<id>}}`) as written.
 	Prompt string `json:"prompt"`
 	Title  string `json:"title"`
@@ -4507,6 +5025,9 @@ type OfferedCommand struct {
 	// Kind `prompt` only: a hub extension holds no code.
 	Kind OfferedCommandKind `json:"kind"`
 
+	// Output What its answer must hold (`[commands.output]`); absent, it answers with a message.
+	Output *CommandOutput `json:"output,omitempty"`
+
 	// Prompt The prompt's Markdown, at most 64 KiB of UTF-8. It passes the secret guard.
 	Prompt string `json:"prompt"`
 	Title  string `json:"title"`
@@ -4744,6 +5265,27 @@ type OverviewStep struct {
 
 // OverviewStepState defines model for OverviewStepState.
 type OverviewStepState string
+
+// PostCommandResultRequest A command's answer, as the agent fills it (ADR-0038 amendment 2, point 4): the hub adds the frame. `sections` name the
+// command's declared sections by `id` (any order, each at most once; an optional one may be left out), with elements of
+// the kinds each allows. At most 12 sections and 40 elements; a `diff` or `code` element at most 200 lines; the card at
+// most 64 KiB as JSON.
+type PostCommandResultRequest struct {
+	// Headline One line, the answer in short. It becomes the message's body (wake-ups, the inbox and search show it).
+	Headline string `json:"headline"`
+
+	// Outcome One of the command's declared `outcomes`, exactly as written. Required when it declares any; refused when it declares none.
+	Outcome  *string                    `json:"outcome,omitempty"`
+	Sections []PostCommandResultSection `json:"sections"`
+}
+
+// PostCommandResultSection defines model for PostCommandResultSection.
+type PostCommandResultSection struct {
+	Elements []CommandResultElement `json:"elements"`
+
+	// Id A section the command declares.
+	Id string `json:"id"`
+}
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
@@ -7638,6 +8180,26 @@ type FinishCommandInvocationParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// PostCommandResultParams defines parameters for PostCommandResult.
+type PostCommandResultParams struct {
+	// IfMatch To replace the result in place, the result message's `version` as an entity tag (`"1"`). Absent for the first result.
+	IfMatch *string `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // StartCommandInvocationParams defines parameters for StartCommandInvocation.
 type StartCommandInvocationParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -8966,6 +9528,9 @@ type SetChannelStarJSONRequestBody = SetStarRequest
 // FinishCommandInvocationJSONRequestBody defines body for FinishCommandInvocation for application/json ContentType.
 type FinishCommandInvocationJSONRequestBody = FinishCommandInvocationRequest
 
+// PostCommandResultJSONRequestBody defines body for PostCommandResult for application/json ContentType.
+type PostCommandResultJSONRequestBody = PostCommandResultRequest
+
 // CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
 type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
@@ -9303,6 +9868,32 @@ func (t *Card_Data) MergeExternalEventCardV1(v ExternalEventCardV1) error {
 	return err
 }
 
+// AsCommandResultCardV1 returns the union data inside the Card_Data as a CommandResultCardV1
+func (t Card_Data) AsCommandResultCardV1() (CommandResultCardV1, error) {
+	var body CommandResultCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultCardV1 overwrites any union data inside the Card_Data as the provided CommandResultCardV1
+func (t *Card_Data) FromCommandResultCardV1(v CommandResultCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultCardV1 performs a merge with any union data inside the Card_Data, using the provided CommandResultCardV1
+func (t *Card_Data) MergeCommandResultCardV1(v CommandResultCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Card_Data) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -9449,6 +10040,198 @@ func (t CardInput_Data) MarshalJSON() ([]byte, error) {
 }
 
 func (t *CardInput_Data) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsCommandResultTextElement returns the union data inside the CommandResultElement as a CommandResultTextElement
+func (t CommandResultElement) AsCommandResultTextElement() (CommandResultTextElement, error) {
+	var body CommandResultTextElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultTextElement overwrites any union data inside the CommandResultElement as the provided CommandResultTextElement
+func (t *CommandResultElement) FromCommandResultTextElement(v CommandResultTextElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultTextElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultTextElement
+func (t *CommandResultElement) MergeCommandResultTextElement(v CommandResultTextElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCommandResultListElement returns the union data inside the CommandResultElement as a CommandResultListElement
+func (t CommandResultElement) AsCommandResultListElement() (CommandResultListElement, error) {
+	var body CommandResultListElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultListElement overwrites any union data inside the CommandResultElement as the provided CommandResultListElement
+func (t *CommandResultElement) FromCommandResultListElement(v CommandResultListElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultListElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultListElement
+func (t *CommandResultElement) MergeCommandResultListElement(v CommandResultListElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCommandResultDiagramElement returns the union data inside the CommandResultElement as a CommandResultDiagramElement
+func (t CommandResultElement) AsCommandResultDiagramElement() (CommandResultDiagramElement, error) {
+	var body CommandResultDiagramElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultDiagramElement overwrites any union data inside the CommandResultElement as the provided CommandResultDiagramElement
+func (t *CommandResultElement) FromCommandResultDiagramElement(v CommandResultDiagramElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultDiagramElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultDiagramElement
+func (t *CommandResultElement) MergeCommandResultDiagramElement(v CommandResultDiagramElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCommandResultCodeElement returns the union data inside the CommandResultElement as a CommandResultCodeElement
+func (t CommandResultElement) AsCommandResultCodeElement() (CommandResultCodeElement, error) {
+	var body CommandResultCodeElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultCodeElement overwrites any union data inside the CommandResultElement as the provided CommandResultCodeElement
+func (t *CommandResultElement) FromCommandResultCodeElement(v CommandResultCodeElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultCodeElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultCodeElement
+func (t *CommandResultElement) MergeCommandResultCodeElement(v CommandResultCodeElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCommandResultDiffElement returns the union data inside the CommandResultElement as a CommandResultDiffElement
+func (t CommandResultElement) AsCommandResultDiffElement() (CommandResultDiffElement, error) {
+	var body CommandResultDiffElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultDiffElement overwrites any union data inside the CommandResultElement as the provided CommandResultDiffElement
+func (t *CommandResultElement) FromCommandResultDiffElement(v CommandResultDiffElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultDiffElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultDiffElement
+func (t *CommandResultElement) MergeCommandResultDiffElement(v CommandResultDiffElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCommandResultFindingElement returns the union data inside the CommandResultElement as a CommandResultFindingElement
+func (t CommandResultElement) AsCommandResultFindingElement() (CommandResultFindingElement, error) {
+	var body CommandResultFindingElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultFindingElement overwrites any union data inside the CommandResultElement as the provided CommandResultFindingElement
+func (t *CommandResultElement) FromCommandResultFindingElement(v CommandResultFindingElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultFindingElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultFindingElement
+func (t *CommandResultElement) MergeCommandResultFindingElement(v CommandResultFindingElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsCommandResultFactsElement returns the union data inside the CommandResultElement as a CommandResultFactsElement
+func (t CommandResultElement) AsCommandResultFactsElement() (CommandResultFactsElement, error) {
+	var body CommandResultFactsElement
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromCommandResultFactsElement overwrites any union data inside the CommandResultElement as the provided CommandResultFactsElement
+func (t *CommandResultElement) FromCommandResultFactsElement(v CommandResultFactsElement) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeCommandResultFactsElement performs a merge with any union data inside the CommandResultElement, using the provided CommandResultFactsElement
+func (t *CommandResultElement) MergeCommandResultFactsElement(v CommandResultFactsElement) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CommandResultElement) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CommandResultElement) UnmarshalJSON(b []byte) error {
 	err := t.union.UnmarshalJSON(b)
 	return err
 }
@@ -9611,6 +10394,9 @@ type ServerInterface interface {
 	// FinishCommandInvocation Report how a command invocation ended (daemon)
 	// (POST /command-invocations/{invocation_id}/finish)
 	FinishCommandInvocation(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params FinishCommandInvocationParams)
+	// PostCommandResult Post a command's answer as its result card (the invocation's agent)
+	// (POST /command-invocations/{invocation_id}/result)
+	PostCommandResult(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params PostCommandResultParams)
 	// StartCommandInvocation Take a queued invocation to run it (daemon)
 	// (POST /command-invocations/{invocation_id}/start)
 	StartCommandInvocation(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params StartCommandInvocationParams)
@@ -13394,6 +14180,136 @@ func (siw *ServerInterfaceWrapper) FinishCommandInvocation(w http.ResponseWriter
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.FinishCommandInvocation(w, r, invocationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostCommandResult operation middleware
+func (siw *ServerInterfaceWrapper) PostCommandResult(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "invocation_id" -------------
+	var invocationId InvocationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invocation_id", r.PathValue("invocation_id"), &invocationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invocation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostCommandResultParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostCommandResult(w, r, invocationId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21819,6 +22735,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/command-invocations", wrapper.ListCommandInvocations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/command-invocations/{invocation_id}/start", wrapper.StartCommandInvocation)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/command-invocations/{invocation_id}/finish", wrapper.FinishCommandInvocation)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/command-invocations/{invocation_id}/result", wrapper.PostCommandResult)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope-requests", wrapper.ListScopeRequests)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope-requests", wrapper.RequestScope)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope-requests/{scope_request_id}", wrapper.GetScopeRequest)
@@ -24043,6 +24960,61 @@ type FinishCommandInvocationdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response FinishCommandInvocationdefaultApplicationProblemPlusJSONResponse) VisitFinishCommandInvocationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostCommandResultRequestObject struct {
+	InvocationId InvocationId `json:"invocation_id"`
+	Params       PostCommandResultParams
+	Body         *PostCommandResultJSONRequestBody
+}
+
+type PostCommandResultResponseObject interface {
+	VisitPostCommandResultResponse(w http.ResponseWriter) error
+}
+
+type PostCommandResult200JSONResponse Message
+
+func (response PostCommandResult200JSONResponse) VisitPostCommandResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostCommandResult201JSONResponse Message
+
+func (response PostCommandResult201JSONResponse) VisitPostCommandResultResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostCommandResultdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PostCommandResultdefaultApplicationProblemPlusJSONResponse) VisitPostCommandResultResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -28366,6 +29338,9 @@ type StrictServerInterface interface {
 	// FinishCommandInvocation Report how a command invocation ended (daemon)
 	// (POST /command-invocations/{invocation_id}/finish)
 	FinishCommandInvocation(ctx context.Context, request FinishCommandInvocationRequestObject) (FinishCommandInvocationResponseObject, error)
+	// PostCommandResult Post a command's answer as its result card (the invocation's agent)
+	// (POST /command-invocations/{invocation_id}/result)
+	PostCommandResult(ctx context.Context, request PostCommandResultRequestObject) (PostCommandResultResponseObject, error)
 	// StartCommandInvocation Take a queued invocation to run it (daemon)
 	// (POST /command-invocations/{invocation_id}/start)
 	StartCommandInvocation(ctx context.Context, request StartCommandInvocationRequestObject) (StartCommandInvocationResponseObject, error)
@@ -30200,6 +31175,40 @@ func (sh *strictHandler) FinishCommandInvocation(w http.ResponseWriter, r *http.
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(FinishCommandInvocationResponseObject); ok {
 		if err := validResponse.VisitFinishCommandInvocationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostCommandResult operation middleware
+func (sh *strictHandler) PostCommandResult(w http.ResponseWriter, r *http.Request, invocationId InvocationId, params PostCommandResultParams) {
+	var request PostCommandResultRequestObject
+
+	request.InvocationId = invocationId
+	request.Params = params
+
+	var body PostCommandResultJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostCommandResult(ctx, request.(PostCommandResultRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostCommandResult")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostCommandResultResponseObject); ok {
+		if err := validResponse.VisitPostCommandResultResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
