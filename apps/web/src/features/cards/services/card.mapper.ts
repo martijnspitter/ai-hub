@@ -33,6 +33,8 @@ export function toCardViewModels(
 	overviewHref: string | null = null,
 	/** The message's own text: the hub's event line of a finished CI says how many checks in it (#646). */
 	messageBody = "",
+	/** The message's id: a command's result card is drawn from it (#752); without, it isn't drawn. */
+	messageId = "",
 ): readonly CardViewModel[] {
 	const out: CardViewModel[] = [];
 	(cards ?? []).forEach((card, index) => {
@@ -44,7 +46,11 @@ export function toCardViewModels(
 				? toApprovalV1(card.data, `${index}`, context)
 				: key === "status@1"
 					? { kind: "status@1" as const, key: `${index}`, overviewHref }
-					: (drawers[key]?.(card.data, `${index}`, messageBody) ?? null);
+					: key === "command_result@1"
+						? messageId === ""
+							? null
+							: { kind: "command_result@1" as const, key: `${index}`, messageId, body: messageBody }
+						: (drawers[key]?.(card.data, `${index}`, messageBody) ?? null);
 		if (drawn) {
 			out.push(drawn);
 		}

@@ -341,8 +341,13 @@ says the grip is back.
     missing required section, an element a section doesn't allow, an unknown outcome; 64 KiB for this card only (≤12 sections, ≤40
     elements, ≤200 lines per diff or code); the message is the agent's in the invocation's thread (body = headline, event
     `command.result_posted`); a run that ends done without its result is failed; the card's frame follows the end; search reads its
-    frame and headline only. `hub read` shows the text version, `hub command show` the declared sections. **Left:** the web card in place
-    of the invocation line (slice 4) and the hub's prompts answering with it (slice 5).
+    frame and headline only. `hub read` shows the text version, `hub command show` the declared sections. **Slice 4, the web card (in
+    review):** the agent's result message is the card (`command-runs`): the frame (command and version, who asked, the agent, the subject's
+    reference tags, the state, the headline, the outcome) and the sections in the declared layout (tabs, columns, stacked; a phone stacks
+    them) with an element registry for the seven elements, each finding under its line in the diff; a run of a command with an output and
+    no result yet is that frame with its sections empty (queued, running) or failed with its reason and **Run again**, where the
+    invocation line was; Run again marks the older card *superseded*; **Copy as Markdown** and **Reply** to a finding or a hunk (quoted in
+    the composer); all live from the event stream. **Left:** the hub's prompts answering with it (slice 5).
 - **Personal connections:** a person connects their own Linear or GitHub, so their agent can use it on their behalf.
 - Slack notifications.
 

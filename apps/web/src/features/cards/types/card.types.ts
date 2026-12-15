@@ -48,6 +48,14 @@ export type CardViewModel =
 			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
 			readonly spec: string;
 	  }
+	| {
+			/** A command's result (#752): drawn from its message by the command-runs feature, live, with its actions. */
+			readonly kind: "command_result@1";
+			readonly key: string;
+			readonly messageId: string;
+			/** The headline: what stands in for a card that can't be drawn. */
+			readonly body: string;
+	  }
 	| ExternalEventCardViewModel
 	| ApprovalCardViewModel
 	| HandoffCardViewModel

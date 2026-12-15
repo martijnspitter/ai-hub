@@ -7,6 +7,12 @@ export interface DraftChange {
 	readonly change: Partial<Draft>;
 }
 
+export interface DraftAppend {
+	readonly scope: string;
+	readonly text: string;
+	readonly separator: string;
+}
+
 type DraftsState = Readonly<Record<string, Draft>>;
 
 const initialState: DraftsState = {};
@@ -31,12 +37,13 @@ const draftsSlice = createSlice({
 			const { scope, change } = action.payload;
 			state[scope] = { ...emptyDraft, ...state[scope], caretAfterRender: null, ...change };
 		},
-		// "Add someone": an `@` at the end of the draft (after a space, when the text doesn't end in one) with the caret
-		// after it, so the composer suggests people and agents.
-		mentionStarted(state, action: PayloadAction<{ readonly scope: string }>) {
-			const { scope } = action.payload;
+		// Text at the end of the draft, after `separator` when it has text, the caret after it: "Add someone"'s `@` (so the
+		// composer suggests people and agents), or a quote of a command result's element (#752).
+		textAppended(state, action: PayloadAction<DraftAppend>) {
+			const { scope, text: added, separator } = action.payload;
 			const before = { ...emptyDraft, ...state[scope] };
-			const text = `${before.text}${before.text === "" || /\s$/.test(before.text) ? "" : " "}@`;
+			const text =
+				before.text.trimEnd() === "" ? added : `${before.text.trimEnd()}${separator}${added}`;
 			state[scope] = {
 				...before,
 				text,
@@ -54,7 +61,7 @@ const draftsSlice = createSlice({
 	},
 });
 
-export const { draftChanged, mentionStarted } = draftsSlice.actions;
+export const { draftChanged, textAppended } = draftsSlice.actions;
 export const draftsReducer = draftsSlice.reducer;
 
 export interface DraftsRootState {

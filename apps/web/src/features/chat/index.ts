@@ -7,8 +7,6 @@ export { useConversationsRepository } from "./repositories/use-conversations.rep
 export { conversationLabel } from "./services/conversation-label.mapper";
 
 export type { ChatMe, DirectConversation } from "./types/chat.types";
-export type { AnswerLineViewModel } from "./types/message.types";
 export { ChatView } from "./views/chat.view";
 export { ChatNavView } from "./views/chat-nav.view";
 export { MeNavView } from "./views/me-nav.view";
-export { AnswerLineView } from "./views/message.view";

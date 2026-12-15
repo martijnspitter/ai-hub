@@ -13,9 +13,12 @@ import { ResultTag } from "./result-elements.view";
 export function ResultFrameView({
 	frame,
 	children,
+	actions,
 }: {
 	frame: ResultFrameViewModel;
 	children?: ReactNode;
+	/** The frame's actions as the live card draws them; without, the workshop's specimen buttons. */
+	actions?: ReactNode;
 }) {
 	const answered = frame.state === "done" || frame.state === "superseded";
 	return (
@@ -33,8 +36,11 @@ export function ResultFrameView({
 					<code className="rounded-control bg-accent-soft px-1.5 py-0.5 font-mono font-semibold text-accent-strong text-sm">
 						{frame.command}
 					</code>
-					<span className="font-medium text-ink text-sm">{frame.title}</span>
-					{frame.subject && <ResultTag reference={frame.subject} />}
+					{frame.title && <span className="font-medium text-ink text-sm">{frame.title}</span>}
+					{frame.version && <span className="text-ink-muted text-xs">{frame.version}</span>}
+					{frame.subjects.map((subject) => (
+						<ResultTag key={subject.key} reference={subject} />
+					))}
 				</div>
 				<div className="flex flex-wrap items-center justify-between gap-2">
 					<span className="text-ink-muted text-xs">{frame.meta}</span>
@@ -61,11 +67,13 @@ export function ResultFrameView({
 			{children}
 			{frame.actions.length > 0 && (
 				<footer className="flex flex-wrap justify-end gap-2 border-line-soft border-t pt-3">
-					{frame.actions.map((action) => (
-						<Button key={action.key} variant="ghost" className="px-2 py-1 text-xs">
-							{action.label}
-						</Button>
-					))}
+					{actions === undefined
+						? frame.actions.map((action) => (
+								<Button key={action.key} variant="ghost" className="px-2 py-1 text-xs">
+									{action.label}
+								</Button>
+							))
+						: actions}
 				</footer>
 			)}
 		</article>

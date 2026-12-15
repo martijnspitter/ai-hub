@@ -11,6 +11,10 @@ const invocation = (id: string, extra: Partial<Invocation> = {}): Invocation => 
 	state: "queued",
 	runnerOffline: false,
 	reason: "",
+	args: {},
+	references: [],
+	output: null,
+	resultMessageId: null,
 	...extra,
 });
 
@@ -18,6 +22,13 @@ const lines = (list: Invocation[], me: string | null = "usr_me") =>
 	toInvocationLines(list, "msg_1", me).map((line) => [line.state, line.text, line.note]);
 
 describe("toInvocationLines", () => {
+	it("has no line for a command that declares an output: its run is the result card's frame (#752)", () => {
+		const output = { layout: "tabs", sections: [{ id: "overview", title: "Overview" }] };
+		expect(lines([invocation("cmi_1", { output }), invocation("cmi_2")])).toEqual([
+			["queued", "/gate is queued for your agent.", ""],
+		]);
+	});
+
 	it("says where an invocation is: queued, waiting for the runner, running, failed with the reason", () => {
 		expect(lines([invocation("cmi_1")])).toEqual([
 			["queued", "/gate is queued for your agent.", ""],

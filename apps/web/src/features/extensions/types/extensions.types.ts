@@ -40,6 +40,20 @@ export interface CatalogCommand {
 
 type InvocationState = "queued" | "running" | "done" | "failed";
 
+/** A pull request or issue an invocation's `reference` argument names (#732), as the hub resolved it. */
+interface InvocationReference {
+	readonly kind: string;
+	readonly label: string;
+	readonly url: string;
+	readonly state: string;
+}
+
+/** What a command's answer holds (`[commands.output]`, ADR-0038 amendment 2): its layout and its sections' titles. */
+interface InvocationOutput {
+	readonly layout: string;
+	readonly sections: readonly { readonly id: string; readonly title: string }[];
+}
+
 /** A command run for an agent, as the `command.*` events tell it (glossary: Command invocation). */
 export interface Invocation {
 	readonly id: string;
@@ -53,6 +67,14 @@ export interface Invocation {
 	readonly runnerOffline: boolean;
 	/** The daemon's own sentence, with `failed`. */
 	readonly reason: string;
+	/** The checked arguments: Run again sends them as they are. */
+	readonly args: Readonly<Record<string, string>>;
+	/** The pull requests or issues its arguments name, by argument id order. */
+	readonly references: readonly InvocationReference[];
+	/** What its answer must hold; null: it answers with a message (and the thread shows a line, not a frame). */
+	readonly output: InvocationOutput | null;
+	/** The message with its result card (`command.result_posted`); null until its agent posts one. */
+	readonly resultMessageId: string | null;
 }
 
 /** What is typed into an argument form, and what the hub refused. */

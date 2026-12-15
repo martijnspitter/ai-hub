@@ -684,4 +684,12 @@ describe("toCardViewModels", () => {
 			});
 		});
 	});
+
+	it("leaves a command's result card to its message (#752): drawn from the message's id, the body standing in", () => {
+		const cards = [{ type: "command_result", version: 1, data: { frame: {} } }];
+		expect(toCardViewModels(cards, undefined, null, "Looks fine.", "msg_r")).toEqual([
+			{ kind: "command_result@1", key: "0", messageId: "msg_r", body: "Looks fine." },
+		]);
+		expect(toCardViewModels(cards)).toEqual([]);
+	});
 });

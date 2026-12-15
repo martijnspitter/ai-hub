@@ -4,8 +4,8 @@ import {
 	draftChanged,
 	draftsReducer,
 	emptyDraft,
-	mentionStarted,
 	selectDraft,
+	textAppended,
 } from "../drafts.slice";
 
 const draftOf = (state: ReturnType<typeof draftsReducer>, scope: string) =>
@@ -45,14 +45,19 @@ describe("drafts slice", () => {
 	});
 
 	it("starts a mention at the end of the draft, after a space when the text doesn't end in one", () => {
-		const empty = draftsReducer(undefined, mentionStarted({ scope: "s1" }));
+		const empty = draftsReducer(
+			undefined,
+			textAppended({ scope: "s1", text: "@", separator: " " }),
+		);
 		expect(draftOf(empty, "s1")).toMatchObject({ text: "@", caret: 1, caretAfterRender: 1 });
 
 		const typed = draftsReducer(
 			undefined,
 			draftChanged({ scope: "s1", change: { text: "please look", caret: 11, dismissedAt: 3 } }),
 		);
-		expect(draftOf(draftsReducer(typed, mentionStarted({ scope: "s1" })), "s1")).toMatchObject({
+		expect(
+			draftOf(draftsReducer(typed, textAppended({ scope: "s1", text: "@", separator: " " })), "s1"),
+		).toMatchObject({
 			text: "please look @",
 			caret: 13,
 			caretAfterRender: 13,
@@ -63,6 +68,25 @@ describe("drafts slice", () => {
 			undefined,
 			draftChanged({ scope: "s1", change: { text: "hi ", caret: 3 } }),
 		);
-		expect(draftOf(draftsReducer(spaced, mentionStarted({ scope: "s1" })), "s1").text).toBe("hi @");
+		expect(
+			draftOf(draftsReducer(spaced, textAppended({ scope: "s1", text: "@", separator: " " })), "s1")
+				.text,
+		).toBe("hi @");
+	});
+
+	it("quotes at the end of the draft after a blank line, the caret after it (#752)", () => {
+		const typed = draftsReducer(
+			undefined,
+			draftChanged({ scope: "s1", change: { text: "About this: ", caret: 12 } }),
+		);
+		const quoted = draftsReducer(
+			typed,
+			textAppended({ scope: "s1", text: "> a hunk\n\n", separator: "\n\n" }),
+		);
+		expect(draftOf(quoted, "s1")).toMatchObject({
+			text: "About this:\n\n> a hunk\n\n",
+			caret: 23,
+			caretAfterRender: 23,
+		});
 	});
 });

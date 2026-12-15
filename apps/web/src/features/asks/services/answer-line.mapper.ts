@@ -1,6 +1,6 @@
 import type { Message } from "@/features/channels";
 import { paths } from "@/shared/lib/paths";
-import type { AnswerLineViewModel } from "../types/message.types";
+import type { AnswerLineViewModel } from "../types/ask.types";
 
 /** The question is shown on one line, at most this many characters. */
 const questionLength = 80;

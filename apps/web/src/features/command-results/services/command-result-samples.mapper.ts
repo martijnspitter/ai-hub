@@ -1,7 +1,6 @@
 import { type TranslationKey, type TranslationParams, translate } from "@/core/i18n/translate";
 import { type OverviewReference, referenceTag } from "@/features/references";
 import { referenceFromUrl } from "@/shared/lib/references";
-import type { BadgeTone } from "@/shared/ui/badge";
 import type {
 	CommandResultSpecimens,
 	CommandResultViewModel,
@@ -17,20 +16,8 @@ import type {
 	ResultState,
 } from "../types/command-result.types";
 import { diffCounts, toDiffRows, withFindings } from "./diff-rows.mapper";
-
-const stateTones: Record<ResultState, BadgeTone> = {
-	queued: "neutral",
-	running: "accent",
-	done: "success",
-	failed: "danger",
-	superseded: "neutral",
-};
-
-const severityTones: Record<FindingSeverity, BadgeTone> = {
-	high: "danger",
-	medium: "warning",
-	low: "neutral",
-};
+import { severityTones, stateTones } from "./result-card.mapper";
+import { fence } from "./result-markdown.mapper";
 
 const base: OverviewReference = {
 	kind: "pull_request",
@@ -89,9 +76,9 @@ function frame(
 		running: [],
 		done: [
 			{ key: "copy", label: t("commandResult.action.copy") },
-			{ key: "again", label: t("commandResult.action.runAgain") },
+			{ key: "runAgain", label: t("commandResult.action.runAgain") },
 		],
-		failed: [{ key: "again", label: t("commandResult.action.runAgain") }],
+		failed: [{ key: "runAgain", label: t("commandResult.action.runAgain") }],
 		superseded: [{ key: "newer", label: t("commandResult.action.newer") }],
 	};
 	const params = {
@@ -102,7 +89,8 @@ function frame(
 	return {
 		command: `/${command}`,
 		title: t(`commandResult.sample.${command}.title`),
-		subject: command === "review" ? referenceOf("pull", 812, { state: "open", ci: passed }) : null,
+		version: null,
+		subjects: command === "review" ? [referenceOf("pull", 812, { state: "open", ci: passed })] : [],
 		meta:
 			state === "done" || state === "superseded"
 				? t("commandResult.sample.asked", params)
@@ -252,6 +240,8 @@ function finding(
 		line,
 		title: t(title),
 		note: t(note),
+		excerpt: null,
+		quote: "",
 	};
 }
 
@@ -301,6 +291,7 @@ function reviewSections(): ResultSection[] {
 			{
 				kind: "facts",
 				key: "facts",
+				title: null,
 				facts: [
 					{ label: t("commandResult.sample.review.facts.files"), value: "4" },
 					{ label: t("commandResult.sample.review.facts.lines"), value: "+48 −12" },
@@ -320,13 +311,13 @@ function reviewSections(): ResultSection[] {
 				kind: "diagram",
 				key: "before",
 				caption: t("commandResult.sample.review.before"),
-				source: before,
+				body: fence("mermaid", before),
 			},
 			{
 				kind: "diagram",
 				key: "after",
 				caption: t("commandResult.sample.review.after"),
-				source: after,
+				body: fence("mermaid", after),
 			},
 		]),
 		section(

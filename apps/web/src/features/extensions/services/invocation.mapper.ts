@@ -16,7 +16,8 @@ export interface InvocationLineViewModel {
 /**
  * The thread's invocations still worth a line (the newest, oldest first), in the words of the person looking: their agent, or
  * just an agent. A done one has no line: its answer is the agent's reply in the thread, so the line would only linger.
- * Queued, waiting, running and failed ones stay (a failure keeps its reason).
+ * Queued, waiting, running and failed ones stay (a failure keeps its reason). A command that declares an output (ADR-0038
+ * amendment 2) has no line: its run is the result card's frame (`command-runs`).
  */
 export function toInvocationLines(
 	invocations: readonly Invocation[],
@@ -26,7 +27,9 @@ export function toInvocationLines(
 	return invocations
 		.filter(
 			(invocation): invocation is Invocation & { state: Exclude<Invocation["state"], "done"> } =>
-				invocation.threadId === threadId && invocation.state !== "done",
+				invocation.threadId === threadId &&
+				invocation.state !== "done" &&
+				invocation.output === null,
 		)
 		.slice(-MAX_LINES)
 		.map((invocation) => {
