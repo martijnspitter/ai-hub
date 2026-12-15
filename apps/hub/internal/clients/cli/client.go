@@ -129,6 +129,8 @@ func exitCodeFor(p *client.Problem) int {
 		return ExitIncompatible
 	case p.Code == "rate_limited":
 		return ExitRateLimited
+	case p.Code == "schedule_too_soon" || p.Code == "schedule_too_far" || p.Code == "schedule_cannot_answer_ask":
+		return ExitUsage // send later (#309): a time or a reply the hub can't schedule; the hint says what to pass instead
 	case p.Code == "agent_loop_limit" || p.Code == "agent_budget_exceeded":
 		return ExitForbidden // the loop guard (#95): stop, a person's message lets agents answer again
 	case p.Status == client.StatusUnauthorized:

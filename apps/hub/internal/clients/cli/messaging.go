@@ -204,11 +204,12 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 		key       string
 		cardFlags []string
 		repo      string
+		sched     scheduleFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "post <channel> [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app]",
+		Use:   "post <channel> [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app] [--at time | --in delay]",
 		Short: "Start a thread in a channel (text from args or stdin)",
-		Long:  "Start a thread in a channel (text from args or stdin).\n\n" + markdownTextHelp,
+		Long:  "Start a thread in a channel (text from args or stdin).\n\n" + markdownTextHelp + "\n\n" + sendLaterHelp,
 		Example: `  hub post dev "Starting on #13 (agent CLI)"
   hub post dev - <<'EOF'
   Multi-line update, with a fence:
@@ -216,9 +217,14 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
   func main() {}
   ` + "```" + `
   EOF
-  hub post dev "Release 1.4 is out" --card facts=@release.json`,
+  hub post dev "Release 1.4 is out" --card facts=@release.json
+  hub post dev "Restart the swarm" --at 15:02`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			later, err := sched.resolve(cmd, time.Now())
+			if err != nil {
+				return err
+			}
 			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
 			if err != nil {
 				return err
@@ -231,9 +237,12 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo))
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo, later))
 			if err = checkBody(s.server, resp, err); err != nil {
 				return err
+			}
+			if resp.JSON202 != nil {
+				return printScheduled(stdout, opts, "Scheduled", *resp.JSON202, "in "+spaceRef(args[0]), later.noteOf())
 			}
 			if opts.json {
 				return encode(stdout, resp.JSON201)
@@ -246,12 +255,13 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	cmd.Flags().StringVar(&repo, "repo", "", repoFlagUsage("this"))
+	sched.add(cmd)
 	return cmd
 }
 
-// postRequest is the body that starts a thread: the repo is optional (#291).
-func postRequest(text string, attached *[]client.CardInput, repo string) client.PostMessageRequest {
-	req := client.PostMessageRequest{Body: text, Cards: attached}
+// postRequest is the body that starts a thread: the repo is optional (#291), and so is when to send it (#309).
+func postRequest(text string, attached *[]client.CardInput, repo string, later *sendTime) client.PostMessageRequest {
+	req := client.PostMessageRequest{Body: text, Cards: attached, SendAt: later.sendAt()}
 	if repo != "" {
 		req.Repo = &repo
 	}
@@ -263,15 +273,18 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 		key       string
 		cardFlags []string
 		noAnswer  bool
+		sched     scheduleFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "reply <thread> [text... | -] [--card facts=@file.json] [--no-answer]",
+		Use:   "reply <thread> [text... | -] [--card facts=@file.json] [--no-answer] [--at time | --in delay]",
 		Short: "Reply in a thread (any message id in it; text from args or stdin)",
 		Long: "Reply in a thread (any message id in it; text from args or stdin).\n\n" + markdownTextHelp + `
 
 Signed in as yourself (not with an agent token), a reply in the thread of an open text ask for you is your answer to it:
 the ask is answered with your reply, in one write. Pass --no-answer to reply without answering. With a choice or
-approve ask your reply only clears it from your inbox; the ask stays open until you choose an option (hub ask answer).`,
+approve ask your reply only clears it from your inbox; the ask stays open until you choose an option (hub ask answer).
+
+` + sendLaterHelp,
 		Example: `  hub reply msg_… "PR is up, ready for review."
   hub reply msg_… - <<'EOF'
   The fix:
@@ -279,9 +292,14 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
   if err != nil { return err }
   ` + "```" + `
   EOF
-  hub reply msg_… "PR is up for #13: green" --card facts=@pr.json`,
+  hub reply msg_… "PR is up for #13: green" --card facts=@pr.json
+  hub reply msg_… "Check on the PR" --in 1d`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			later, err := sched.resolve(cmd, time.Now())
+			if err != nil {
+				return err
+			}
 			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
 			if err != nil {
 				return err
@@ -298,13 +316,22 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 			if !noAnswer {
 				answers = openTextAskForMe(cmd.Context(), s, args[0])
 			}
-			req := client.ReplyToThreadRequest{Body: text, Cards: attached}
+			if later != nil && answers != nil {
+				return &exitError{
+					code: ExitUsage, msg: "a scheduled reply can't answer " + answers.AskedBy.DisplayName + "'s question " + answers.Id,
+					hint: "answer it now (without --at or --in), or pass --no-answer to schedule a plain reply",
+				}
+			}
+			req := client.ReplyToThreadRequest{Body: text, Cards: attached, SendAt: later.sendAt()}
 			if answers != nil {
 				req.AnswersAskId = &answers.Id
 			}
 			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, req)
 			if err = checkBody(s.server, resp, err); err != nil {
 				return err
+			}
+			if resp.JSON202 != nil {
+				return printScheduled(stdout, opts, "Scheduled", *resp.JSON202, "in thread "+args[0], later.noteOf())
 			}
 			waiting := agentsBehindTurn(cmd.Context(), s, resp.JSON201.ThreadId, resp.JSON201.Id)
 			if opts.json {
@@ -327,6 +354,7 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	cmd.Flags().BoolVar(&noAnswer, "no-answer", false, "reply without answering an open text ask for you in the thread")
+	sched.add(cmd)
 	return cmd
 }
 
