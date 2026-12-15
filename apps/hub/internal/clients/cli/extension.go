@@ -121,10 +121,22 @@ func manifestRequest(m extmanifest.Manifest) client.RegisterExtensionRequest {
 		// The prompt's path and text stay here: the declaration has no field for them.
 		req.Commands[i] = client.CommandDeclaration{
 			Id: c.ID, Kind: client.CommandDeclarationKind(c.Kind), Title: c.Title, Description: c.Description,
-			Effects: client.CommandDeclarationEffects(c.Effects), Args: &args,
+			Effects: client.CommandDeclarationEffects(c.Effects), Args: &args, Output: clientOutput(c.Output),
 		}
 	}
 	return req
+}
+
+// clientOutput is a command's declared answer as the API takes it ([commands.output]); the two have the same JSON shape.
+func clientOutput(o *extmanifest.Output) *client.CommandOutput {
+	if o == nil {
+		return nil
+	}
+	var out client.CommandOutput
+	if b, err := json.Marshal(o); err != nil || json.Unmarshal(b, &out) != nil {
+		return nil
+	}
+	return &out
 }
 
 // clientArgs is the argument form of a command as the API takes it.

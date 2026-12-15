@@ -71,7 +71,10 @@
   for them, and `TestLinkingAnExtensionTellsTheHubTheCatalogAndNeverThePrompt` records every request body. The folder is remembered in the
   config dir (`extensions.json`, per server). Linking and unlinking are person-only (the hub refuses agent tokens); `list` and `run` are open to
   agents, `run` only queues an invocation (the hub wakes nobody; the daemon on the agent's runner takes it, `runner/daemon/README.md`, and finds the folder through `linkedDirFor`, which reads `extensions.json` at each call). The manifest's TOML library is used in `extmanifest.Parse` alone. **`hub extension offer <folder>`** (`extension_offer.go`, #738) is the one place a prompt's text leaves the machine, on purpose:
-  an admin offers the folder to everyone, so the hub holds its prompts; `withdraw`, `list --hub` and `hub command off|on` go with it.
+  an admin offers the folder to everyone, so the hub holds its prompts; `withdraw`, `list --hub` and `hub command off|on` go with it. **`hub command result <cmi_…> --from-file`**
+  (`command_result.go`, #752) posts a command's answer as JSON (`-` = stdin; checked to be JSON, at most 1 MiB, before it is sent); the
+  hub checks its shape and names the field, and `--if-match` replaces it while the run lasts. `hub command show` prints the declared
+  `[commands.output]`.
 - **`hub daemon` in the background** (#686, `daemon_service.go`, `daemon_status.go`, `daemon_settings.go`, `daemon_flags.go`,
   `internal/runner/service`): `start` saves `daemon.env` and drives launchd or systemd through `system.services`; **tests never
   reach the real service manager**: `testSystem` has no `services` (so `start` fails there), tests that need one use

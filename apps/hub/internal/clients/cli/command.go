@@ -34,13 +34,16 @@ bare name and the hub's stays hub/<id>.
   hub command show hub/gate                 # the prompt your agent will follow
   hub command run summarize --thread msg_…
   hub command run acme-standup/standup --arg since=monday --thread msg_…
+  hub command result cmi_… --from-file result.json   # the agent that runs it posts its answer
+
+A command that declares an output ([commands.output]) answers with one result card: hub command show lists its sections.
 
 An admin offers more of the hub's commands (hub extension offer) and turns any of them off for everyone, and on again:
 
   hub command off hub/standup
   hub command on hub/standup`,
 	}
-	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout),
+	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout), newCommandResultCmd(opts, stdin, stdout),
 		newCommandSwitchCmd(opts, stdin, stdout, stderr, false), newCommandSwitchCmd(opts, stdin, stdout, stderr, true))
 	return cmd
 }
@@ -272,6 +275,8 @@ type commandPrompt struct {
 	Effects string `json:"effects"`
 	Prompt  string `json:"prompt"`
 	Folder  string `json:"folder,omitempty"`
+	// Output is what its answer must hold ([commands.output]), when it declares one.
+	Output *client.CommandOutput `json:"output,omitempty"`
 }
 
 func newCommandShowCmd(opts *options, stdout io.Writer) *cobra.Command {
@@ -295,7 +300,7 @@ this machine (it never goes to the hub, so on another machine there is nothing t
 			if err != nil {
 				return err
 			}
-			out := commandPrompt{Command: c.ExtensionId + "/" + c.Id, Source: string(c.Source), Effects: string(c.Effects)}
+			out := commandPrompt{Command: c.ExtensionId + "/" + c.Id, Source: string(c.Source), Effects: string(c.Effects), Output: c.Output}
 			if c.Source == client.CommandSourceHub {
 				if c.Prompt == nil {
 					return &exitError{code: ExitError, msg: "the hub sent no prompt for " + out.Command, hint: "upgrade hub, or try again"}
@@ -322,6 +327,9 @@ this machine (it never goes to the hub, so on another machine there is nothing t
 				from = out.Folder
 			}
 			_, err = fmt.Fprintf(stdout, "%s (%s, effects: %s; prompt from %s)\n\n%s\n", out.Command, out.Source, out.Effects, from, strings.TrimRight(out.Prompt, "\n"))
+			if answer := describeOutput(out.Output); answer != "" && err == nil {
+				_, err = fmt.Fprintf(stdout, "\n%s\n", answer)
+			}
 			return err
 		},
 	}
