@@ -29,7 +29,7 @@ func offerRequest(m extmanifest.Manifest, prompts map[string]string) client.Offe
 		args := clientArgs(c.Args)
 		req.Commands[i] = client.OfferedCommand{
 			Id: c.ID, Kind: client.OfferedCommandKind(c.Kind), Title: c.Title, Description: c.Description,
-			Effects: client.OfferedCommandEffects(c.Effects), Args: &args, Prompt: prompts[c.ID],
+			Effects: client.OfferedCommandEffects(c.Effects), Args: &args, Prompt: prompts[c.ID], Output: clientOutput(c.Output),
 		}
 	}
 	return req
