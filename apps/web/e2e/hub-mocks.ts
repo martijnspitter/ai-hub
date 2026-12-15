@@ -1831,7 +1831,7 @@ export async function mockQuietReads(page: Page) {
 	);
 	await page.route("**/v1/me/agent/swarm-settings", (route) =>
 		route.fulfill({
-			json: { model: "", sub_agent_model: "", max_sub_agents: 0, hub_max_sub_agents: 4 },
+			json: { model: "", sub_agent_model: "", max_sub_agents: 4, hub_max_sub_agents: 4 },
 		}),
 	);
 	// Opening a thread marks it read, fire-and-forget; specs that assert on it add `mockMarkThreadRead` later.

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.29
+  version: 0.4.30
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -4898,9 +4898,10 @@ paths:
       summary: My agent's swarm settings
       description: |
         How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
-        a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
-        `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
-        token (hub daemon reads them before it runs a turn) its own.
+        its swarms may have at work at once (#770). An empty model means "not set": the daemon's `--model` and
+        `--sub-agent-model` apply. The number is the owner's alone, at least 1 and with no upper bound (the hub sets
+        none); 4 until they choose one. A swarm follows it live. With a person token the settings of your agent, with
+        an agent token (hub daemon reads them before it runs a turn) its own.
       parameters:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
@@ -4923,8 +4924,9 @@ paths:
       x-person-only: true
       summary: Change my agent's swarm settings
       description: |
-        Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
-        starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+        Changes the fields you pass and keeps the rest; an empty model clears it. A model name never
+        starts with a dash (422 `invalid_model`) and the number of sub-agents is at least 1 (422 `invalid_max_sub_agents`;
+        there is no upper bound, #770).
         Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
         on (ADR-0027). Passing what is already there records nothing.
       parameters:
@@ -4940,7 +4942,7 @@ paths:
               $ref: "#/components/schemas/SetSwarmSettingsRequest"
             example:
               sub_agent_model: claude-sonnet-4-5
-              max_sub_agents: 3
+              max_sub_agents: 6
       responses:
         "200":
           description: The settings, changed.
@@ -7142,7 +7144,8 @@ paths:
         Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
         thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
         it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-        (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+        (its own `max_sub_agents` when it has one, else the owner's swarm setting as it is now, #770), and with 409
+        `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
       parameters:
         - $ref: "#/components/parameters/SwarmId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -12432,6 +12435,7 @@ components:
           type: string
         max_sub_agents:
           type: integer
+          description: At most this many sub-agents at work at once; 0 until the owner chose a number (the default, 4, applies, #770).
     SwarmStartedPayload:
       description: "The payload of `swarm.started` (swarms module): records a swarm a personal agent leads, with its swarm channel."
       type: object
@@ -12448,6 +12452,7 @@ components:
           type: string
         max_sub_agents:
           type: integer
+          description: The swarm's own cap on sub-agents at work at once; 0 for none, the owner's setting then (#770).
         key_hash:
           type: string
         thread_id:
@@ -14584,7 +14589,10 @@ components:
           $ref: "#/components/schemas/SwarmState"
         max_sub_agents:
           type: integer
-          description: How many sub-agents may be at work at once.
+          description: |
+            How many sub-agents may be at work at once, now (#770): the swarm's own cap when it was started with one
+            (`hub swarm start --max-sub-agents`), else the owner's swarm setting as it is at the time, which a swarm
+            follows live: raise it and the lead may add more.
         key_hash:
           type: string
           description: The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
@@ -14605,7 +14613,7 @@ components:
           format: date-time
     SwarmSettings:
       type: object
-      description: How an agent's swarms run. Empty and 0 are "not set".
+      description: How an agent's swarms run. An empty model is "not set".
       additionalProperties: false
       required: [model, sub_agent_model, max_sub_agents, hub_max_sub_agents]
       properties:
@@ -14617,11 +14625,15 @@ components:
           description: The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`).
         max_sub_agents:
           type: integer
-          minimum: 0
-          description: How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+          minimum: 1
+          description: |
+            How many sub-agents the agent's swarms may have at work at once (#770): what the owner chose, else 4. No
+            upper bound; a swarm without a cap of its own follows it live.
         hub_max_sub_agents:
           type: integer
-          description: The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+          deprecated: true
+          description: |
+            Deprecated (#770), removed with the next API version: the hub has no limit any more. Equal to `max_sub_agents`.
     SetSwarmSettingsRequest:
       type: object
       additionalProperties: false
@@ -14637,7 +14649,9 @@ components:
         max_sub_agents:
           type: integer
           minimum: 0
-          description: 0 clears it; at most the hub's limit.
+          description: |
+            At least 1, with no upper bound (#770): 0 and below get 422 `invalid_max_sub_agents`. (The schema still says 0:
+            0 used to clear the number, and a tighter bound would break clients built before.)
     StartSwarmRequest:
       type: object
       additionalProperties: false
@@ -14651,7 +14665,9 @@ components:
         max_sub_agents:
           type: integer
           minimum: 1
-          description: At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+          description: |
+            This swarm's own cap on sub-agents at work at once (#770). Leave it out and the swarm follows the owner's swarm
+            setting live (4 until they choose a number), which is what you want: set one only to run fewer.
     AddSubAgentRequest:
       type: object
       additionalProperties: false
@@ -15319,8 +15335,8 @@ components:
       value:
         model: claude-opus-4-5
         sub_agent_model: claude-sonnet-4-5
-        max_sub_agents: 3
-        hub_max_sub_agents: 4
+        max_sub_agents: 6
+        hub_max_sub_agents: 6
     SwarmWorking:
       value:
         id: swm_01jd7k6n9fexbr5q2w8y3zt4hs

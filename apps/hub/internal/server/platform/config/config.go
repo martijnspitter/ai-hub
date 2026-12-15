@@ -36,6 +36,9 @@ type Config struct {
 	Limits           Limits   `yaml:"limits"`
 	Push             Push     `yaml:"push"`
 	Secrets          Secrets  `yaml:"secrets"`
+	// Warnings are what Load found worth saying about the configuration without refusing it (a setting that is ignored
+	// now, #770); the server logs them at start.
+	Warnings []string `yaml:"-"`
 }
 
 // Secrets configures the master key that encrypts what the hub stores for its connections (ADR-0037 decision 8). Without
@@ -112,7 +115,9 @@ type Limits struct {
 	// AgentWritesPerMinute is how many writes (POST) each agent token may make a minute (HUB_AGENT_RATE_LIMIT);
 	// 0 turns the limit off. Kept in memory: one hub replica.
 	AgentWritesPerMinute int `yaml:"agent_writes_per_minute"`
-	// MaxSubAgents is how many sub-agents a swarm may have at work at once (HUB_MAX_SUB_AGENTS, #175).
+	// MaxSubAgents is ignored (#770): the hub no longer caps the sub-agents at work at once, the owner's swarm setting
+	// decides (default 4). Still read, with HUB_MAX_SUB_AGENTS, so an existing file or environment keeps loading; Load
+	// says so in Config.Warnings. Removed in the next release.
 	MaxSubAgents int `yaml:"max_sub_agents"`
 	// SessionIdleEnd is how long a thread session may sit idle before the hub ends it as a safety net for runners that
 	// are off or gone (HUB_SESSION_IDLE_END, #286). 0 turns the sweep off.
@@ -209,7 +214,7 @@ func Defaults() Config {
 		HTTP: HTTP{Addr: "127.0.0.1:8080"},
 		Log:  Log{Level: "info"},
 		Limits: Limits{
-			AgentWritesPerMinute: 60, MaxSubAgents: 4, SessionIdleEnd: 7 * 24 * time.Hour,
+			AgentWritesPerMinute: 60, SessionIdleEnd: 7 * 24 * time.Hour,
 			ThreadInactiveClose: 14 * 24 * time.Hour, ThreadArchiveAfter: 48 * time.Hour,
 		},
 	}
@@ -252,6 +257,9 @@ func loadFile(cfg *Config, path string) error {
 	dec.KnownFields(true)
 	if err := dec.Decode(cfg); err != nil {
 		return fmt.Errorf("parse config file %s: %w", path, err)
+	}
+	if cfg.Limits.MaxSubAgents != 0 {
+		cfg.Warnings = append(cfg.Warnings, "limits.max_sub_agents in the config file is ignored: the hub no longer limits sub-agents, each owner sets how many run at once in My agent → Swarm settings (#770)")
 	}
 	return nil
 }
@@ -321,11 +329,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		cfg.Limits.AgentWritesPerMinute = n
 	}
 	if v, ok := lookup("HUB_MAX_SUB_AGENTS"); ok && strings.TrimSpace(v) != "" {
-		n, err := strconv.Atoi(strings.TrimSpace(v))
-		if err != nil || n < 1 {
-			return fmt.Errorf("HUB_MAX_SUB_AGENTS=%q is not a number of sub-agents a swarm may have at work at once (at least 1)", v)
-		}
-		cfg.Limits.MaxSubAgents = n
+		cfg.Warnings = append(cfg.Warnings, "HUB_MAX_SUB_AGENTS is ignored: the hub no longer limits sub-agents, each owner sets how many run at once in My agent → Swarm settings (#770)")
 	}
 	if v, ok := lookup("HUB_SESSION_IDLE_END"); ok && strings.TrimSpace(v) != "" {
 		d, err := time.ParseDuration(strings.TrimSpace(v))

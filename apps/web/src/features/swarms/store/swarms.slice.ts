@@ -2,11 +2,12 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
-import type {
-	SwarmChannel,
-	SwarmList,
-	SwarmSettings,
-	SwarmSettingsDraft,
+import {
+	DEFAULT_MAX_SUB_AGENTS,
+	type SwarmChannel,
+	type SwarmList,
+	type SwarmSettings,
+	type SwarmSettingsDraft,
 } from "../types/swarms.types";
 import { SWARM_SETTINGS_UPDATED, swarmChannelEventTypes } from "./swarms-events";
 
@@ -75,7 +76,7 @@ const swarmsSlice = createSlice({
 							...state.settings,
 							model,
 							subAgentModel: sub_agent_model,
-							maxSubAgents: max_sub_agents,
+							maxSubAgents: max_sub_agents > 0 ? max_sub_agents : DEFAULT_MAX_SUB_AGENTS,
 						};
 					}
 				}

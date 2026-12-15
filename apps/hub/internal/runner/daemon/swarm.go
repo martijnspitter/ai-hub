@@ -48,6 +48,7 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 		// A swarm stopped: its sub-agents' worktrees may be done with, on whatever branch they switched to (#195).
 		d.cleanWorktrees(ctx)
 	}
+	limit := 0 // how many may run here, asked once per pass and only when a sub-agent waits
 	for _, sw := range resp.JSON200.Data {
 		for _, sub := range sw.SubAgents {
 			if sub.State != client.SubAgentStateRequested {
@@ -57,7 +58,10 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 				d.refuseSwarm(ctx, sw, sub)
 				continue
 			}
-			d.takeSubAgent(ctx, sw, sub)
+			if limit == 0 {
+				limit = d.subAgentLimit(ctx)
+			}
+			d.takeSubAgent(ctx, sw, sub, limit)
 		}
 	}
 	d.stopSubAgents(ctx)
@@ -79,16 +83,62 @@ func (d *Daemon) refuseSwarm(ctx context.Context, sw client.Swarm, sub client.Su
 	}
 }
 
-// takeSubAgent starts the sub-agent here when there is room and no other process took it first.
-func (d *Daemon) takeSubAgent(ctx context.Context, sw client.Swarm, sub client.SubAgent) {
-	select {
-	case d.subSlots <- struct{}{}:
-	default:
+// subAgentSlots is how many sub-agents run on this machine, and the last limit the owner's setting gave (#770). The
+// daemon's mu guards it.
+type subAgentSlots struct {
+	running   int // running here, or being taken
+	lastLimit int // for when the hub can't be asked
+}
+
+// defaultSubAgentLimit is how many sub-agents run at once here while the owner has chosen no number and the hub can't be
+// asked: the hub's default for the setting (#770).
+const defaultSubAgentLimit = 4
+
+// subAgentLimit is how many sub-agents may run at once on this machine (#770): --max-sub-agents when it was given, else
+// the owner's swarm setting (get_swarm_settings, read as the models are, so raising it in the web takes effect on the
+// next poll). A hub that can't be asked leaves the last number it gave, else 4.
+func (d *Daemon) subAgentLimit(ctx context.Context) int {
+	if d.cfg.MaxSubAgents > 0 {
+		return d.cfg.MaxSubAgents
+	}
+	resp, err := d.cfg.API.GetSwarmSettingsWithResponse(ctx, &client.GetSwarmSettingsParams{})
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err != nil || resp.JSON200 == nil || resp.JSON200.MaxSubAgents < 1 {
+		if ctx.Err() == nil {
+			d.log.WarnContext(ctx, "couldn't read the agent's swarm settings; keeping the last number of sub-agents", "error", err, "limit", max(d.subs.lastLimit, defaultSubAgentLimit))
+		}
+		return max(d.subs.lastLimit, defaultSubAgentLimit)
+	}
+	d.subs.lastLimit = resp.JSON200.MaxSubAgents
+	return d.subs.lastLimit
+}
+
+// reserveSubAgent takes a place for one more sub-agent here, or reports that limit already run.
+func (d *Daemon) reserveSubAgent(limit int) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.subs.running >= limit {
+		return false
+	}
+	d.subs.running++
+	return true
+}
+
+func (d *Daemon) releaseSubAgent() {
+	d.mu.Lock()
+	d.subs.running--
+	d.mu.Unlock()
+}
+
+// takeSubAgent starts the sub-agent here when there is room (limit run at most) and no other process took it first.
+func (d *Daemon) takeSubAgent(ctx context.Context, sw client.Swarm, sub client.SubAgent, limit int) {
+	if !d.reserveSubAgent(limit) {
 		return // enough sub-agents run here: it stays requested
 	}
 	taken, err := d.cfg.API.StartSubAgentWithResponse(ctx, sw.Id, sub.Number, &client.StartSubAgentParams{IdempotencyKey: uuid.NewString()})
 	if err != nil || taken.JSON200 == nil {
-		<-d.subSlots
+		d.releaseSubAgent()
 		if err != nil && ctx.Err() == nil {
 			d.log.WarnContext(ctx, "couldn't take a sub-agent", "swarm", sw.Id, "number", sub.Number, "error", err)
 		}
@@ -101,7 +151,7 @@ func (d *Daemon) takeSubAgent(ctx context.Context, sw client.Swarm, sub client.S
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
-		defer func() { <-d.subSlots }()
+		defer d.releaseSubAgent()
 		d.guard("sub-agent", func() { d.runSubAgent(ctx, runCtx, sw, sub) })
 	}()
 }

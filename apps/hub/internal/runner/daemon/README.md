@@ -55,7 +55,7 @@ A daemon in a terminal stops with the terminal, a restart or a crash, and nothin
   variable: `hub daemon run --help`); never the `PATH` or anything else of the shell. A setting comes from the flag, else the
   environment, else `daemon.env`, else its default: for `start` (what it saves) and for `run` (what it runs). The first
   `start` (no `daemon.env` yet) also reads `hub.env` in the config dir (what `make dev` loads) for the daemon's own
-  variables and the hub's `HUB_MAX_SUB_AGENTS` (as `HUB_DAEMON_MAX_SUB_AGENTS`), nothing else, and says what it saved and
+  variables, nothing else (the hub's old `HUB_MAX_SUB_AGENTS` is ignored, #770), and says what it saved and
   what came from `hub.env` (#710). Nothing secret: the runner's key stays in `runners.json`, an agent token is never saved.
 - **The service runs in your login shell** (#710): the service file starts `$SHELL -l -i -c 'exec <hub> daemon run'` (`/bin/sh`
   when `$SHELL` is unset), so the daemon, and the harness it starts, see the environment a new terminal has: `PATH`,
@@ -386,9 +386,14 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
 - **Stopping a running turn (#191):** "Stop session" in the web asks the holder to stop (`stop_thread_session`). A running turn
   looks for the request every `StopPoll` (5 s) and in every renewal, stops the harness (SIGTERM, then kill) and releases the
   session `ended`; its inbox items are done, not retried. A sub-agent's session stops the same way (or through its lead).
-- **Limits:** the hub allows `HUB_MAX_SUB_AGENTS` (default 4) sub-agents at work per swarm (the owner's setting in the web is the
-  default for a new swarm, never above it), and the swarm may ask for fewer;
-  `--max-sub-agents` (default 4) is how many run at once on this machine. Sub-agents' posts count in the loop guard
+- **Limits (#770):** the hub sets no cap on sub-agents. **One number decides how many run at once: the owner's setting** in the
+  web (**My agent → Swarm settings**, any number from 1, 4 until they choose one). A swarm follows it live (raise it and the lead
+  can add more at once; a swarm started with `hub swarm start --max-sub-agents n` keeps that cap of its own), and the daemon's
+  `--max-sub-agents` / `HUB_DAEMON_MAX_SUB_AGENTS` **defaults to it**: the daemon reads it as it reads the models
+  (`get_swarm_settings`, on every poll with a sub-agent waiting; the last number it saw, else 4, when the hub can't be asked).
+  Give the flag or the variable and it wins for this machine: that many run here whatever the owner chose, the rest stay
+  requested until there is room (or another of the owner's machines takes them). The hub's old `HUB_MAX_SUB_AGENTS` is
+  ignored. Sub-agents' posts count in the loop guard
   (their trigger is their brief) and in the agent's write rate limit.
 - Sub-agents are work sessions of your agent: they run with your rights, outside `--isolation` like your own work mode.
 

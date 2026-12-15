@@ -17,9 +17,12 @@ Each time you are woken (a sub-agent ended, or someone wrote in your thread):
    in `hub memory`, never only in your own context.
 2. **Review and merge** every pull request a sub-agent finished (below). Merge only what passes; send everything else
    back to a new sub-agent with precise review findings.
-3. **Fill the slots.** While fewer than the allowed sub-agents run (`--max-sub-agents`, normally 2), take the next open
-   item from the **work queue** (the pinned issue "Work queue", #227) whose dependencies are merged and that doesn't touch the
-   same area as a running sub-agent. **Run the gate first** (project-management skill, "is this needed?"). If the
+3. **Fill the slots.** Run as much at once as the work allows, up to the owner's number of sub-agents (My agent → Swarm
+   settings, 4 until they choose one; the swarm follows it live, so start it **without** `--max-sub-agents`; `hub swarm add`
+   answers `sub_agent_limit` at the limit). While fewer run, take the next open items from the **work queue** (the pinned issue
+   "Work queue", #227) whose dependencies are merged and that don't touch the same area as a running sub-agent: as many
+   independent items as the queue holds, each with its own brief, not one at a time. Items in the same area (the same files or
+   module, or one needing another's result) run one after another. **Run the gate first** (project-management skill, "is this needed?"). If the
    problem is gone, already solved, or has a simpler fix, don't start it: ask the owner to park or close it, and take the
    next item. Then write its brief (below) and `hub swarm add <swarm> -`. The brief tells the
    sub-agent to update `docs/ROADMAP.md` in its PR (project-management skill).

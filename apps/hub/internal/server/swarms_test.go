@@ -38,7 +38,7 @@ func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
 	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 
-	// Only a personal agent starts a swarm; the hub's limit is the default.
+	// Only a personal agent starts a swarm.
 	if r, _ := anna.StartSwarmWithResponse(ctx, &client.StartSwarmParams{IdempotencyKey: key()}, client.StartSwarmRequest{Title: "x"}); r.StatusCode() != 403 ||
 		problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "swarms_agents_only" {
 		t.Fatalf("a person starting a swarm: %d %s", r.StatusCode(), r.Body)
@@ -53,8 +53,9 @@ func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
 	if swarm.State != client.SwarmStateWorking || swarm.MaxSubAgents != 2 || len(swarm.SubAgents) != 0 || swarm.Agent.Handle != "anna/agent" {
 		t.Fatalf("start_swarm: %+v", swarm)
 	}
-	if capped := startSwarm(t, annasAgent, "Capped", ptr(99)); capped.MaxSubAgents != 4 {
-		t.Fatalf("the hub's limit caps max_sub_agents: %+v", capped)
+	// The hub caps nothing (#770): a swarm's own cap is what the lead asked for, without one it follows the owner's setting (4 by default).
+	if big := startSwarm(t, annasAgent, "Big", ptr(99)); big.MaxSubAgents != 99 {
+		t.Fatalf("a swarm's own cap isn't capped by the hub: %+v", big)
 	}
 
 	// The owner sees the agent's swarms; nobody else does.

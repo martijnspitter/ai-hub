@@ -54,8 +54,8 @@ type SwarmStarted struct {
 	AgentID      string `json:"agent_id"`
 	Title        string `json:"title"`
 	ChannelID    string `json:"channel_id"`
-	MaxSubAgents int    `json:"max_sub_agents"`
-	KeyHash      string `json:"key_hash"` // SHA-256 (hex) of the swarm key; never the key
+	MaxSubAgents int    `json:"max_sub_agents"` // the swarm's own cap; 0 = none: the owner's setting, read live (#770)
+	KeyHash      string `json:"key_hash"`       // SHA-256 (hex) of the swarm key; never the key
 	// ThreadID is the thread the starting session worked in, when its token carried one (ADR-0034): a `thread` session
 	// reads and replies in the brief threads of the swarms started from its thread.
 	ThreadID string `json:"thread_id,omitempty"`
@@ -138,9 +138,24 @@ type Swarm struct {
 	ID           string
 	AgentID      string
 	State        string
-	MaxSubAgents int
-	KeyHash      string
-	SubAgents    []SubAgent
+	MaxSubAgents int // the swarm's own cap; 0 = none (#770)
+	// OwnerMax is the owner's setting as it is now (Settings.EffectiveMaxSubAgents), read when the decision is made: a
+	// swarm without a cap of its own follows it, so raising it lets a running swarm add more (#770).
+	OwnerMax  int
+	KeyHash   string
+	SubAgents []SubAgent
+}
+
+// Limit is how many sub-agents the swarm may have at work at once: its own cap when it has one, else the owner's
+// setting.
+func (s Swarm) Limit() int {
+	switch {
+	case s.MaxSubAgents > 0:
+		return s.MaxSubAgents
+	case s.OwnerMax > 0:
+		return s.OwnerMax
+	}
+	return DefaultMaxSubAgents
 }
 
 func (s Swarm) activeCount() int {
@@ -172,7 +187,7 @@ var (
 	ErrStopped = kernel.Conflict("swarm_stopped", "this swarm has stopped",
 		"Start a new swarm for new work (hub swarm start).")
 	ErrLimit = kernel.Conflict("sub_agent_limit", "the swarm has as many sub-agents at work as it may",
-		"Wait for one to finish, stop one (hub swarm stop <swarm> --sub-agent <n>), or start the swarm with a higher --max-sub-agents (up to the hub's limit).")
+		"Wait for one to finish, stop one (hub swarm stop <swarm> --sub-agent <n>), or ask your owner to raise the number in My agent → Swarm settings (a swarm without its own cap follows it at once).")
 	ErrTaken = kernel.Conflict("sub_agent_taken", "another process took this sub-agent, or it isn't requested any more",
 		"Leave it to the process that has it.")
 	ErrNeedsOwnerWork = kernel.Forbidden("swarm_needs_owner_work", "only your agent's work-mode session starts or directs a swarm",
@@ -189,10 +204,12 @@ func KeyHash(key string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// StartSwarm starts a swarm for agentID with the swarm channel channelID. max is at most hubMax; 0 means hubMax. key
+// StartSwarm starts a swarm for agentID with the swarm channel channelID. max is the swarm's own cap on sub-agents at
+// work at once, for a swarm that should run fewer than the owner's setting allows (0 or less: none, the swarm follows
+// the setting, #770). key
 // is the swarm key of an owner's work-mode turn: without one nothing starts (ADR-0029: talk mode must not reach the
 // owner's rights through sub-agents).
-func StartSwarm(id, agentID, title, channelID, key string, max, hubMax int) ([]kernel.Event, error) {
+func StartSwarm(id, agentID, title, channelID, key string, max int) ([]kernel.Event, error) {
 	if key == "" {
 		return nil, ErrNeedsOwnerWork
 	}
@@ -200,8 +217,8 @@ func StartSwarm(id, agentID, title, channelID, key string, max, hubMax int) ([]k
 	if n := utf8.RuneCountInString(title); n < 1 || n > MaxTitle {
 		return nil, errTitle
 	}
-	if max <= 0 || max > hubMax {
-		max = hubMax
+	if max < 0 {
+		max = 0
 	}
 	return []kernel.Event{SwarmStarted{SwarmID: id, AgentID: agentID, Title: title, ChannelID: channelID, MaxSubAgents: max, KeyHash: KeyHash(key)}}, nil
 }
@@ -222,7 +239,7 @@ func CanAdd(s Swarm) error {
 		return ErrNotFound
 	case s.State == StateStopped:
 		return ErrStopped
-	case s.activeCount() >= s.MaxSubAgents:
+	case s.activeCount() >= s.Limit():
 		return ErrLimit
 	}
 	return nil

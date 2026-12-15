@@ -35,7 +35,7 @@ func (d *deps) wireServices() {
 	d.wireIdentity()
 	d.wireMessaging()
 	d.wake = eventstore.NewListener(d.pool, d.logger)
-	d.swarms = swarmsapp.New(d.events, d.pool, d.identity, swarmChannels{d.messaging}, d.cfg.Limits.MaxSubAgents)
+	d.swarms = swarmsapp.New(d.events, d.pool, d.identity, swarmChannels{d.messaging})
 	d.wireSessions()
 	d.memory = memoryapp.New(d.events, d.pool, d.identity)
 	// Web Push (#104): off without VAPID keys (ADR-0009). Browsers register through the API; the notifier is a

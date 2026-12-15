@@ -77,7 +77,8 @@ func bindDaemonFlags(fs *pflag.FlagSet) *daemonFlags {
 	fs.StringVar(&f.model, "model", "", "the model your agent's own sessions run on, as the harness names it (env HUB_DAEMON_MODEL; default: the harness's own)")
 	fs.StringVar(&f.subAgentModel, "sub-agent-model", "",
 		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
-	fs.IntVar(&f.maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine (env HUB_DAEMON_MAX_SUB_AGENTS)")
+	fs.IntVar(&f.maxSubAgents, "max-sub-agents", 0,
+		"sub-agents that may run at once on this machine (env HUB_DAEMON_MAX_SUB_AGENTS; default: your owner's setting in My agent → Swarm settings, 4 until they choose one, read live)")
 	fs.IntVar(&f.maxParallel, "max-parallel", 2, "threads that may run a turn at once (env HUB_DAEMON_MAX_PARALLEL)")
 	fs.DurationVar(&f.limitWindow, "limit-window", daemon.DefaultLimitWindow,
 		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
