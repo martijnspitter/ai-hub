@@ -10,13 +10,17 @@ import (
 
 const defaultServer = "http://127.0.0.1:8080"
 
-// serverURL resolves the hub base URL: --server, then $HUB_SERVER, then the local default.
+// serverURL resolves the hub base URL: --server, then $HUB_SERVER, then the hub `hub login --server` saved as this
+// machine's default (defaultserver.go), then the local default. Every command resolves it here, `hub daemon` included.
 func serverURL(getenv func(string) string, flag string) string {
 	if flag != "" {
 		return strings.TrimRight(flag, "/")
 	}
 	if v := getenv("HUB_SERVER"); v != "" {
 		return strings.TrimRight(v, "/")
+	}
+	if v := savedServer(getenv); v != "" {
+		return v
 	}
 	return defaultServer
 }
@@ -92,7 +96,7 @@ func versionOption(opts *options) (client.ClientOption, error) {
 func unreachable(server string, err error) error {
 	return &exitError{
 		code: ExitUnavailable, msg: "cannot reach hub at " + server + ": " + err.Error(),
-		hint: "start one with `make dev`, or pass --server / set HUB_SERVER",
+		hint: "start one with `make dev`, pass --server, set HUB_SERVER, or sign in once with `hub login --server <url>` to make a hub your default",
 	}
 }
 

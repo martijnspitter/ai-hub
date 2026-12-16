@@ -9,7 +9,8 @@
 | `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres + the hub's data volume, published on localhost only. |
 | `hosted/` | **A hosted hub on one machine with Docker** (a Hetzner VM, say): Caddy for HTTPS, the hub, Postgres and nightly backups of both. Steps in [`hosted/README.md`](hosted/README.md). |
 | `backup-cronjob.yaml` | A Kubernetes CronJob that backs up the hub's database nightly (`pg_dump`); the data directory needs its own backup. See "The data directory" and "Backups and restore". |
-| `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin`. See the README, "Join your team's hub". |
+| `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin`; served by every hub at `/install`, see "The setup command". See the README, "Join your team's hub". |
+| `install_test.sh` | Tests of `install.sh` against a fake release and a fake `hub` (`make test-release`). |
 
 ```sh
 make up      # build and start hub + Postgres, wait until healthy → http://127.0.0.1:8080/readyz
@@ -18,6 +19,30 @@ make dev     # from source: Postgres in Docker, the web app, `hub` installed and
 ```
 
 Hosting a shared instance on one machine: [`hosted/README.md`](hosted/README.md) (#29).
+
+## The setup command (`/install`)
+
+Every hub serves `GET /install`, public (no sign-in), so a new person's whole setup is one command with the hub's own
+address in it (#799):
+
+```sh
+curl -fsSL https://hub.acme.test/install | sh
+```
+
+It is `install.sh` with two lines filled in: the hub's public URL (`HUB_PUBLIC_URL`; in dev mode, the address the request came in on)
+and the hub's release version, shell-quoted. The script installs the `hub` of that release (checksum-verified, no sudo,
+`~/.local/bin`) and, when there is a terminal (`/dev/tty`, so the pipe works), runs the setup steps: `hub login`,
+`hub skill install`, `hub daemon login`, `hub daemon start`, `hub doctor`. It says each before running it and skips what is
+done, so running it again is safe; `--cli-only`, or no terminal, installs only `hub`. It never sees a token: the steps are `hub`
+commands that ask the person themselves. The hub serves the script, never the client: `hub` comes from the GitHub
+release (ADR-0031), so the hub you host must be a **release** build (the image of a `v*` tag).
+
+A hub that isn't a release build (`make dev`, a pull request preview, any `git describe` between tags) answers `/install` with a
+script that says there is no release for this build and to run `make install` from the checkout, and exits non-zero. It never
+installs another version. Like `/readyz` and the web app it isn't in the API spec (a script for a shell, not an operation).
+`install.sh` here is the source; the hub embeds a copy that `make assets` writes (gitignored), and the Dockerfile copies the source in
+for it. `sh deploy/install_test.sh` (in `make test-release`) tests the steps and their skipping; the served script, its quoting
+and the untagged answer are tested in `apps/hub/internal/server/installscript`.
 
 ## Smoke test
 
