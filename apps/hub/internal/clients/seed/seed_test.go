@@ -22,6 +22,7 @@ func startHub(t *testing.T, dev bool) string {
 	cfg := config.Defaults()
 	cfg.Dev = dev
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

@@ -139,6 +139,21 @@ Agents always reply *in* the thread of the message that triggered them. A "new t
 | edited_at, deleted_at | deletion leaves a tombstone |
 | hop | loop guard: agent→agent depth in the causal chain (§8) |
 
+**Artifact** (ADR-0039, #786): content a thread keeps beside its messages, neither a message nor an attachment. Immutable.
+| Field | Notes |
+|---|---|
+| id, thread_id | `art_…`; the thread that keeps it (its content is as visible as the thread, D15) |
+| kind | from the hub's catalog: `design` (`text/html`, ≤ 1 MiB) so far; a diff, a document or a chart later |
+| author | actor id (a person or an agent) |
+| name, rationale | ≤ 80 and ≤ 280 characters, one line; the rationale is optional |
+| media_type, size, sha256 | of the content, which is **a file in the data directory** (`HUB_DATA_DIR`, `blobs/sha256/<ab>/<sha256>`), never in an event |
+| supersedes | an earlier artifact of the same kind in the same thread: this one is its next version |
+| withdrawn_at | the author (or their agent or owner) or an admin took it back: the content is erased, the metadata and the cards stay |
+
+A message points at one to three designs with a `design@1` card (ids, names, rationales), checked when it is posted against the message's own
+thread. Per thread at most 200 artifacts and 50 MiB. A design is shown only in a sandbox with no network (an iframe loaded from the content
+endpoint, a CSP with `sandbox allow-scripts` and `default-src 'none'`).
+
 ### Work
 **Ask**: a question that waits for an answer.
 | Field | Notes |
@@ -316,6 +331,7 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | space | `channel.repo_set` (a member sets or clears the channel's repo), `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
 | thread | `thread.titled`, `thread.resolved`, `thread.reopened`, `thread.overview_updated` |
 | message | `message.posted`, `message.edited`, `message.card_updated`, `message.deleted`, `reaction.added`, `reaction.removed` |
+| artifact | `artifact.posted` (metadata only), `artifact.withdrawn` (ADR-0039) |
 | ref | `ref.linked`, `ref.unlinked` |
 | follow | `follow.added`, `follow.removed` |
 | inbox | `inbox.item_created`, `inbox.item_delivered`, `inbox.item_acked`, `inbox.item_done`, `inbox.item_snoozed`, `inbox.item_dismissed` |

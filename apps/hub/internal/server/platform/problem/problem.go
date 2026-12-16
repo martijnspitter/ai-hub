@@ -54,6 +54,7 @@ var kindStatus = map[kernel.Kind]int{
 	kernel.KindUnauthenticated: http.StatusUnauthorized,
 	kernel.KindPrecondition:    http.StatusPreconditionFailed,
 	kernel.KindLimit:           http.StatusTooManyRequests,
+	kernel.KindGone:            http.StatusGone,
 }
 
 // FromError maps err to a problem: typed domain errors (kernel.Error) keep their code and hint;

@@ -17,6 +17,7 @@ func TestNewFailsOnAnUnboundLateDependency(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	for _, name := range []string{"sessions", "inbox", "asks"} {
 		_, err := New(context.Background(), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), func(o *options) { o.skipBind = []string{name} })
 		if err == nil || !strings.Contains(err.Error(), "never bound: "+name) {

@@ -5,12 +5,15 @@ import (
 	"errors"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	artifactsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/app"
+	artifactsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/domain"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	asksdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	messagingdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Session tokens (ADR-0034, Amendment 1). The scope check lives here, in the auth middleware next to `x-person-only`,
@@ -64,11 +67,13 @@ var sessionTargets = map[string]sessionTarget{
 	"LinkThreadIssue":   {accessWrite, func(r any) string { return r.(api.LinkThreadIssueRequestObject).ThreadId }},
 	"UnlinkThreadIssue": {accessWrite, func(r any) string { return r.(api.UnlinkThreadIssueRequestObject).ThreadId }},
 	"ReplyToThread":     {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
-	"MarkThreadRead":    {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
-	"EditMessage":       {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
-	"DeleteMessage":     {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
-	"AddReaction":       {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
-	"RemoveReaction":    {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
+	// An artifact (ADR-0039) is kept by a thread: posting one is a write to the token's own threads, like a reply.
+	"PostArtifact":   {accessWrite, func(r any) string { return r.(api.PostArtifactRequestObject).ThreadId }},
+	"MarkThreadRead": {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
+	"EditMessage":    {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
+	"DeleteMessage":  {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
+	"AddReaction":    {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
+	"RemoveReaction": {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
 	// An ask is a message: in the thread it names, never in a new direct thread elsewhere.
 	"CreateAsk": {accessWrite, func(r any) string {
 		if body := r.(api.CreateAskRequestObject).Body; body != nil && body.ThreadId != nil {
@@ -76,6 +81,11 @@ var sessionTargets = map[string]sessionTarget{
 		}
 		return ""
 	}},
+
+	// Reading an artifact or its content is reading its thread: the guard resolves the artifact to its thread, and the artifacts
+	// service asks messaging for the same read intersection again (ThreadPlace).
+	"GetArtifact":        {accessRead, func(r any) string { return r.(api.GetArtifactRequestObject).ArtifactId }},
+	"GetArtifactContent": {accessRead, func(r any) string { return r.(api.GetArtifactContentRequestObject).ArtifactId }},
 
 	// Channels are visible to everyone (ADR-0007), so the intersection holds for them without a lookup.
 	"ListChannels": {}, "GetChannel": {}, "ListThreads": {},
@@ -111,6 +121,7 @@ type sessionGuard struct {
 	messaging *messagingapp.Service
 	swarms    *swarmsapp.Service
 	scopes    *asksapp.Service
+	artifacts *artifactsapp.Service
 }
 
 // Scope asks widen exactly two things, each by a live grant that names the very thread or channel, looked up from the
@@ -170,6 +181,10 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 	if ref == "" {
 		return ctx, auth.ErrTokenScope(s, "do that without naming the thread it happens in")
 	}
+	ref, err = g.threadOf(ctx, ref)
+	if err != nil {
+		return ctx, err
+	}
 	switch target.access {
 	case accessRead:
 		ok, err := g.messaging.SessionMayRead(ctx, a, ref)
@@ -195,6 +210,19 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 		}
 	}
 	return ctx, nil
+}
+
+// threadOf resolves what a request names to a message or thread the scope check can look up: an artifact is read where its thread is
+// read (ADR-0039). One that doesn't exist stays as it is, and so names nothing: the operation answers not found.
+func (g *sessionGuard) threadOf(ctx context.Context, ref string) (string, error) {
+	if !kernel.HasPrefix(ref, "art") {
+		return ref, nil
+	}
+	thread, err := g.artifacts.ThreadOf(ctx, ref)
+	if errors.Is(err, artifactsdomain.ErrNotFound) {
+		return ref, nil
+	}
+	return thread, err
 }
 
 // runCommandBody is the body of a run_command request, nil for any other.

@@ -44,6 +44,7 @@ func startObservedServer(t *testing.T, withMetrics bool) (base, metricsBase stri
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	logs = &syncBuffer{}
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewJSONHandler(logs, nil)))

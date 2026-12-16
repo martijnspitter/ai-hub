@@ -33,7 +33,7 @@ func newInitCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		Use:   "init",
 		Short: "Set up a hosted hub: public URL, Google sign-in, who may join, database",
 		Long: `Set up a hosted hub, step by step at your terminal: its public URL, the two Google sign-in clients (with
-the exact redirect URI to register), who may join (the allow-list) and the database. It also generates the Web Push
+the exact redirect URI to register), who may join (the allow-list), the database and the data directory (where artifacts' content is kept). It also generates the Web Push
 (VAPID) key pair, so people can opt in to push notifications (delete both HUB_VAPID_* lines to turn push off), and the master key
 (HUB_MASTER_KEY) that encrypts the credentials of connections such as GitHub: back it up, the hub can't read those credentials
 without it. It writes the server's
@@ -262,7 +262,7 @@ func (s *initSession) run(ctx context.Context, outPath, secretName string) error
 // ask walks through the questions and returns the settings in the order they're written.
 func (s *initSession) ask(container bool) ([]hubSetting, error) {
 	p := s.p
-	p.say("\n1/5 Public URL: the address people (and their agents) reach the hub at, e.g. https://hub.acme.test\n")
+	p.say("\n1/6 Public URL: the address people (and their agents) reach the hub at, e.g. https://hub.acme.test\n")
 	public, err := p.askUntil("Public URL", "", validPublicURL)
 	if err != nil {
 		return nil, err
@@ -278,7 +278,7 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		return nil, err
 	}
 
-	p.say("\n2/5 Google sign-in for the web app. In the Google Cloud console (https://console.cloud.google.com/), in your project:\n")
+	p.say("\n2/6 Google sign-in for the web app. In the Google Cloud console (https://console.cloud.google.com/), in your project:\n")
 	p.say("  Google Auth Platform → Branding: the consent screen. Audience: Internal admits only your Workspace.\n")
 	p.say("  Clients → Create client → Web application, with exactly this authorised redirect URI:\n")
 	p.say("    %s/v1/auth/google/callback\n", public)
@@ -291,7 +291,7 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		return nil, err
 	}
 
-	p.say("\n3/5 Google sign-in for hub login (the device flow, no redirect URI):\n")
+	p.say("\n3/6 Google sign-in for hub login (the device flow, no redirect URI):\n")
 	p.say("  Clients → Create client → TVs and Limited Input devices.\n")
 	deviceID, err := p.askUntil("Device client ID", "", required)
 	if err != nil {
@@ -302,7 +302,7 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		return nil, err
 	}
 
-	p.say("\n4/5 Who may join: Google Workspace or email domains, and/or individual emails (comma-separated; at least one).\n")
+	p.say("\n4/6 Who may join: Google Workspace or email domains, and/or individual emails (comma-separated; at least one).\n")
 	var domains, emails string
 	for domains == "" && emails == "" {
 		if domains, err = p.ask("Allowed domains, e.g. acme.test", ""); err != nil {
@@ -316,7 +316,7 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		}
 	}
 
-	p.say("\n5/5 Database: a Postgres URL, e.g. postgres://hub:<password>@db.internal:5432/hub?sslmode=require\n")
+	p.say("\n5/6 Database: a Postgres URL, e.g. postgres://hub:<password>@db.internal:5432/hub?sslmode=require\n")
 	var database string
 	for {
 		if database, err = p.askSecret("Database URL"); err != nil {
@@ -327,6 +327,13 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 			break
 		}
 		p.say("  %s\n", problem)
+	}
+
+	p.say("\n6/6 Data directory: where the hub keeps what doesn't belong in the database: the content of designs and other artifacts, as files.\n")
+	p.say("  A persistent volume in a container (the image's /var/lib/ai-hub); back it up together with the database.\n")
+	dataDir, err := p.askUntil("Data directory", "/var/lib/ai-hub", validDataDir)
+	if err != nil {
+		return nil, err
 	}
 
 	// Web Push (#104) needs no questions: a fresh key pair, so that the opt-in in Settings works on a new hub. Without
@@ -348,6 +355,7 @@ func (s *initSession) ask(container bool) ([]hubSetting, error) {
 		{name: "HUB_PUBLIC_URL", value: public},
 		{name: "HUB_HTTP_ADDR", value: addr},
 		{name: "HUB_DATABASE_URL", value: database, secret: true},
+		{name: "HUB_DATA_DIR", value: dataDir},
 		{name: "HUB_GOOGLE_CLIENT_ID", value: webID},
 		{name: "HUB_GOOGLE_CLIENT_SECRET", value: webSecret, secret: true},
 		{name: "HUB_GOOGLE_DEVICE_CLIENT_ID", value: deviceID},
@@ -384,6 +392,15 @@ func validPublicURL(answer string) string {
 		return "the hub needs https outside dev mode (Google sign-in and secure cookies): e.g. https://hub.acme.test"
 	case u.Path != "" && u.Path != "/", u.RawQuery != "", u.Fragment != "":
 		return "just the scheme and host, without a path: e.g. https://hub.acme.test"
+	}
+	return ""
+}
+
+// validDataDir mirrors the server's rule (internal/server/platform/config): an absolute path. Whether it exists and can be written
+// is checked where the hub runs, which may be another machine: hub-server serve refuses to start otherwise.
+func validDataDir(answer string) string {
+	if !filepath.IsAbs(answer) {
+		return "an absolute path, e.g. /var/lib/ai-hub"
 	}
 	return ""
 }

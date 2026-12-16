@@ -1073,6 +1073,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/artifacts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post an artifact in a thread
+         * @description Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+         *     attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+         *     point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+         *     versions of a design form a chain.
+         *
+         *     **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+         *     is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+         *     carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+         *     The hub never builds, renders or rewrites the HTML (ADR-0006).
+         *
+         *     **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+         *     matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+         *     URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+         *
+         *     `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+         *     `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+         *     a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+         *     Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+         */
+        post: operations["post_artifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{artifact_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an artifact and its versions
+         * @description The artifact's metadata and its **versions**: every artifact in its chain (the ones it `supersedes`, directly or not, and
+         *     the ones that supersede it), oldest first, itself included. A withdrawn artifact is still listed, with
+         *     `withdrawn: true`: its metadata stays, its content is erased (ADR-0039 decision 6). The content is `get_artifact_content`.
+         *     An artifact in a thread you can't see is 404 `artifact_not_found`, as for one that doesn't exist (ADR-0007). A session
+         *     token reads what it may read of the thread.
+         */
+        get: operations["get_artifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{artifact_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an artifact's content
+         * @description The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
+         *     A `design` is `text/html; charset=utf-8` that runs **only in a sandbox with no network**: a `Content-Security-Policy` with
+         *     `sandbox allow-scripts` (an opaque origin, no `allow-same-origin`), `default-src 'none'`, inline styles and scripts, and
+         *     `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
+         *     only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
+         *     the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+         *
+         *     `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
+         *     `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
+         *     rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
+         */
+        get: operations["get_artifact_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/artifacts/{artifact_id}/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Withdraw an artifact
+         * @description Takes an artifact back (ADR-0039 decision 6): the way out when the secret guard missed something, since there is no edit.
+         *     Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
+         *     the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
+         *     owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
+         *     withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+         *     closing a thread. Events: `artifact.withdrawn`.
+         */
+        post: operations["withdraw_artifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/messages/{message_id}": {
         parameters: {
             query?: never;
@@ -4088,7 +4203,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["DesignCardV1"];
         };
         /** @description A card on a message (ADR-0026). Clients that don't know `type@version` show the body only. */
         Card: {
@@ -4096,7 +4211,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"] | components["schemas"]["CommandResultCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["DesignCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"] | components["schemas"]["CommandResultCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
              *     framing). Several lines, no trailing newline.
@@ -4413,6 +4528,37 @@ export interface components {
             answer: string;
             /** @description The answer can't be undone; ask for a confirmation before sending it. */
             confirm?: boolean;
+        };
+        /**
+         * @description The `design@1` card (ADR-0039, #786): one to three designs (artifacts of kind `design`) a person can look at in the thread and
+         *     open full size. The card is **not the content**: it names the artifacts, which `get_artifact_content` serves in a sandbox.
+         *     When the message is posted the hub checks that every artifact exists, is a `design`, is in **this thread** and isn't
+         *     withdrawn (422 `card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`). A message that starts
+         *     a thread can't carry one, since no artifact is in a thread that doesn't exist yet. `name` and `rationale` are copies, so
+         *     the card reads without a lookup; the artifact is the source.
+         * @example {
+         *       "artifacts": [
+         *         {
+         *           "id": "art_01jd7k6n9fexbr5q2w8y3zt4ha",
+         *           "name": "A · Roomy",
+         *           "rationale": "Large rows, one filter bar."
+         *         },
+         *         {
+         *           "id": "art_01jd7k6n9fexbr5q2w8y3zt4hb",
+         *           "name": "B · Compact",
+         *           "rationale": "Denser rows, the filters move into one menu."
+         *         }
+         *       ]
+         *     }
+         */
+        DesignCardV1: {
+            artifacts: components["schemas"]["DesignCardV1Artifact"][];
+        };
+        DesignCardV1Artifact: {
+            /** @description The artifact (`art_…`). */
+            id: string;
+            name: string;
+            rationale?: string;
         };
         /**
          * @description The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
@@ -5327,6 +5473,58 @@ export interface components {
         MemoryEntryRequest: {
             /** @description Plain text of at most 1000 characters (counted by the hub). */
             text: string;
+        };
+        /**
+         * @description What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+         *     clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+         *     must tolerate kinds they don't know.
+         * @enum {string}
+         */
+        ArtifactKind: "design";
+        /**
+         * @description Content a thread keeps beside its messages (ADR-0039): immutable, with its metadata only here. The content is
+         *     `get_artifact_content`.
+         */
+        Artifact: {
+            /** @description `art_…` */
+            id: string;
+            kind: components["schemas"]["ArtifactKind"];
+            /** @description The thread (the id of its root message) that keeps it. */
+            thread_id: string;
+            author: components["schemas"]["Actor"];
+            name: string;
+            /** @description One line on why this variant, when the author said. */
+            rationale?: string;
+            /** @description The content's media type, e.g. `text/html`. */
+            media_type: string;
+            /** @description The content's size in bytes. */
+            size: number;
+            /** @description The content's SHA-256, hex. */
+            sha256: string;
+            /** @description The earlier artifact this one is a new version of (same kind, same thread). */
+            supersedes?: string;
+            /** @description Its author or an admin took it back; its content is erased, its metadata stays. */
+            withdrawn: boolean;
+            /** Format: date-time */
+            withdrawn_at?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ArtifactDetail: {
+            artifact: components["schemas"]["Artifact"];
+            /** @description Every artifact in the chain of `artifact`, oldest first, `artifact` itself included. */
+            versions: components["schemas"]["Artifact"][];
+        };
+        PostArtifactRequest: {
+            kind: components["schemas"]["ArtifactKind"];
+            /** @description A short title, one line, e.g. `B · Compact` (counted in characters by the hub). */
+            name: string;
+            /** @description Optional, one line, on why this variant. */
+            rationale?: string;
+            /** @description The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub). */
+            content: string;
+            /** @description `art_…`: the earlier artifact this one is a new version of. Same kind, same thread, not withdrawn. */
+            supersedes?: string;
         };
         /**
          * @description `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
@@ -7060,6 +7258,24 @@ export interface components {
             /** @description `manual` (someone archived it, `archive_thread`) or `timer` (the hub archived it after it stayed closed). Absent on events from before #545: the timer's. */
             reason?: string;
         };
+        /** @description The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor. */
+        ArtifactPostedPayload: {
+            artifact_id: string;
+            kind: string;
+            thread_id: string;
+            name: string;
+            rationale?: string;
+            media_type: string;
+            size: number;
+            sha256: string;
+            supersedes?: string;
+        };
+        /** @description The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it. */
+        ArtifactWithdrawnPayload: {
+            artifact_id: string;
+            thread_id: string;
+            sha256: string;
+        };
         /** @description The payload of `thread.closed` (messaging module): records that a thread was closed. */
         ThreadClosedPayload: {
             thread_id: string;
@@ -7292,6 +7508,8 @@ export interface components {
             "agent.policy_changed"?: components["schemas"]["AgentPolicyChangedPayload"];
             "agent.profile_updated"?: components["schemas"]["AgentProfileUpdatedPayload"];
             "agent.registered"?: components["schemas"]["AgentRegisteredPayload"];
+            "artifact.posted"?: components["schemas"]["ArtifactPostedPayload"];
+            "artifact.withdrawn"?: components["schemas"]["ArtifactWithdrawnPayload"];
             "ask.answered"?: components["schemas"]["AskAnsweredPayload"];
             "ask.cancelled"?: components["schemas"]["AskCancelledPayload"];
             "ask.created"?: components["schemas"]["AskCreatedPayload"];
@@ -8421,6 +8639,8 @@ export interface components {
         ConversationId: string;
         /** @description Id of any message in the thread (usually the root). */
         ThreadId: string;
+        /** @description The artifact (`art_…`). */
+        ArtifactId: string;
         /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
         Harness: string;
         /**
@@ -10711,6 +10931,161 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadRead"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    post_artifact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PostArtifactRequest"];
+            };
+        };
+        responses: {
+            /** @description The artifact. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_artifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The artifact (`art_…`). */
+                artifact_id: components["parameters"]["ArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifact and its versions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDetail"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_artifact_content: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The `ETag` you have; the hub answers 304 when it is still the content. */
+                "If-None-Match"?: string;
+            };
+            path: {
+                /** @description The artifact (`art_…`). */
+                artifact_id: components["parameters"]["ArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The content. */
+            200: {
+                headers: {
+                    /** @description `sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'` */
+                    "Content-Security-Policy"?: string;
+                    /** @description `inline; filename="art_….html"` */
+                    "Content-Disposition"?: string;
+                    /** @description `nosniff` */
+                    "X-Content-Type-Options"?: string;
+                    /** @description `no-referrer` */
+                    "Referrer-Policy"?: string;
+                    /** @description `same-origin` */
+                    "Cross-Origin-Resource-Policy"?: string;
+                    /** @description `camera=(), microphone=(), geolocation=(), usb=(), payment=(), clipboard-read=()` */
+                    "Permissions-Policy"?: string;
+                    /** @description `private, no-cache` */
+                    "Cache-Control"?: string;
+                    /** @description The content's sha256, in quotes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example <!doctype html><html><head><style>body{font:14px system-ui}</style></head><body><h1>Inbox</h1></body></html> */
+                    "text/html; charset=utf-8": string;
+                };
+            };
+            /** @description The content is still the one `If-None-Match` names. */
+            304: {
+                headers: {
+                    /** @description The content's sha256, in quotes. */
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    withdraw_artifact: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description The artifact (`art_…`). */
+                artifact_id: components["parameters"]["ArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The artifact, withdrawn. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
                 };
             };
             default: components["responses"]["Problem"];

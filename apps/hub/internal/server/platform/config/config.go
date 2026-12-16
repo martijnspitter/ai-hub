@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -31,11 +32,16 @@ type Config struct {
 	DevAllowNonLocal bool     `yaml:"dev_allow_non_local"`
 	HTTP             HTTP     `yaml:"http"`
 	Database         Database `yaml:"database"`
-	Log              Log      `yaml:"log"`
-	Auth             Auth     `yaml:"auth"`
-	Limits           Limits   `yaml:"limits"`
-	Push             Push     `yaml:"push"`
-	Secrets          Secrets  `yaml:"secrets"`
+	// DataDir is the directory the hub owns for what doesn't belong in Postgres: the content of artifacts, as files
+	// under blobs/sha256/ (HUB_DATA_DIR, ADR-0039). A volume in Docker and Kubernetes (/var/lib/ai-hub in the image), a folder
+	// under the user's data directory for `make dev`. It must exist and be writable, or the hub refuses to start and /readyz
+	// fails. Back it up with the database: a dump without it restores artifacts whose content answers 410.
+	DataDir string  `yaml:"data_dir"`
+	Log     Log     `yaml:"log"`
+	Auth    Auth    `yaml:"auth"`
+	Limits  Limits  `yaml:"limits"`
+	Push    Push    `yaml:"push"`
+	Secrets Secrets `yaml:"secrets"`
 	// Warnings are what Load found worth saying about the configuration without refusing it (a setting that is ignored
 	// now, #770); the server logs them at start.
 	Warnings []string `yaml:"-"`
@@ -270,6 +276,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_PUBLIC_URL":   &cfg.HTTP.PublicURL,
 		"HUB_METRICS_ADDR": &cfg.HTTP.MetricsAddr,
 		"HUB_DATABASE_URL": &cfg.Database.URL,
+		"HUB_DATA_DIR":     &cfg.DataDir,
 		"HUB_LOG_LEVEL":    &cfg.Log.Level,
 		"HUB_LOG_FORMAT":   &cfg.Log.Format,
 
@@ -408,6 +415,14 @@ func (c Config) Validate() error {
 
 	if c.Database.URL == "" {
 		p = append(p, "database.url is required (set HUB_DATABASE_URL, e.g. postgres://user:pass@host:5432/hub)")
+	}
+
+	switch {
+	case c.DataDir == "":
+		p = append(p, "data_dir (HUB_DATA_DIR) is required: the directory the hub keeps artifact content in, e.g. /var/lib/ai-hub "+
+			"(a volume in Docker and Kubernetes; the container image sets it), or a folder you own with --dev")
+	case !filepath.IsAbs(c.DataDir):
+		p = append(p, fmt.Sprintf("data_dir (HUB_DATA_DIR) %q must be an absolute path: a relative one would follow the directory the hub is started from", c.DataDir))
 	}
 
 	host, _, err := net.SplitHostPort(c.HTTP.Addr)

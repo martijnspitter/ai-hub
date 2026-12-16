@@ -130,7 +130,9 @@ hub_vars=$(env | cut -d= -f1 | grep ^HUB_ || true)
 
 port=$(free_port)
 addr="127.0.0.1:$port"
-HUB_DEV_LOGIN=true HUB_DATABASE_URL="postgres://hub:hub@127.0.0.1:$db_port/hub?sslmode=disable" "$wt/bin/hub-server" serve --dev --addr "$addr" &
+# Its own data directory (artifact content), in the temporary folder that is removed with the preview.
+mkdir -p "$tmp/data"
+HUB_DEV_LOGIN=true HUB_DATABASE_URL="postgres://hub:hub@127.0.0.1:$db_port/hub?sslmode=disable" HUB_DATA_DIR="$tmp/data" "$wt/bin/hub-server" serve --dev --addr "$addr" &
 serve=$!
 tries=0
 until curl -fsS --max-time 2 "http://$addr/readyz" >/dev/null 2>&1; do

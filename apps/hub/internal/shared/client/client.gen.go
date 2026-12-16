@@ -191,6 +191,21 @@ func (e ApprovalCardV1State) Valid() bool {
 	}
 }
 
+// Defines values for ArtifactKind.
+const (
+	ArtifactKindDesign ArtifactKind = "design"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactKind enum.
+func (e ArtifactKind) Valid() bool {
+	switch e {
+	case ArtifactKindDesign:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AskKind.
 const (
 	AskKindApprove AskKind = "approve"
@@ -2703,6 +2718,80 @@ type ApprovalCardV1Option struct {
 	Confirm *bool `json:"confirm,omitempty"`
 }
 
+// Artifact Content a thread keeps beside its messages (ADR-0039): immutable, with its metadata only here. The content is
+// `get_artifact_content`.
+type Artifact struct {
+	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Author    Actor     `json:"author"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `art_…`
+	Id string `json:"id"`
+
+	// Kind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+	// must tolerate kinds they don't know.
+	Kind ArtifactKind `json:"kind"`
+
+	// MediaType The content's media type, e.g. `text/html`.
+	MediaType string `json:"media_type"`
+	Name      string `json:"name"`
+
+	// Rationale One line on why this variant, when the author said.
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Sha256 The content's SHA-256, hex.
+	Sha256 string `json:"sha256"`
+
+	// Size The content's size in bytes.
+	Size int `json:"size"`
+
+	// Supersedes The earlier artifact this one is a new version of (same kind, same thread).
+	Supersedes *string `json:"supersedes,omitempty"`
+
+	// ThreadId The thread (the id of its root message) that keeps it.
+	ThreadId string `json:"thread_id"`
+
+	// Withdrawn Its author or an admin took it back; its content is erased, its metadata stays.
+	Withdrawn   bool       `json:"withdrawn"`
+	WithdrawnAt *time.Time `json:"withdrawn_at,omitempty"`
+}
+
+// ArtifactDetail defines model for ArtifactDetail.
+type ArtifactDetail struct {
+	// Artifact Content a thread keeps beside its messages (ADR-0039): immutable, with its metadata only here. The content is
+	// `get_artifact_content`.
+	Artifact Artifact `json:"artifact"`
+
+	// Versions Every artifact in the chain of `artifact`, oldest first, `artifact` itself included.
+	Versions []Artifact `json:"versions"`
+}
+
+// ArtifactKind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+// must tolerate kinds they don't know.
+type ArtifactKind string
+
+// ArtifactPostedPayload The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
+type ArtifactPostedPayload struct {
+	ArtifactId string  `json:"artifact_id"`
+	Kind       string  `json:"kind"`
+	MediaType  string  `json:"media_type"`
+	Name       string  `json:"name"`
+	Rationale  *string `json:"rationale,omitempty"`
+	Sha256     string  `json:"sha256"`
+	Size       int     `json:"size"`
+	Supersedes *string `json:"supersedes,omitempty"`
+	ThreadId   string  `json:"thread_id"`
+}
+
+// ArtifactWithdrawnPayload The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it.
+type ArtifactWithdrawnPayload struct {
+	ArtifactId string `json:"artifact_id"`
+	Sha256     string `json:"sha256"`
+	ThreadId   string `json:"thread_id"`
+}
+
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
 	// Analyses Per option what choosing it means (#609); empty without any, and once its question message is deleted.
@@ -3785,6 +3874,26 @@ type CreateSessionTokenRequest struct {
 	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
+// DesignCardV1 The `design@1` card (ADR-0039, #786): one to three designs (artifacts of kind `design`) a person can look at in the thread and
+// open full size. The card is **not the content**: it names the artifacts, which `get_artifact_content` serves in a sandbox.
+// When the message is posted the hub checks that every artifact exists, is a `design`, is in **this thread** and isn't
+// withdrawn (422 `card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`). A message that starts
+// a thread can't carry one, since no artifact is in a thread that doesn't exist yet. `name` and `rationale` are copies, so
+// the card reads without a lookup; the artifact is the source.
+//
+// Examples: {"artifacts":[{"id":"art_01jd7k6n9fexbr5q2w8y3zt4ha","name":"A · Roomy","rationale":"Large rows, one filter bar."},{"id":"art_01jd7k6n9fexbr5q2w8y3zt4hb","name":"B · Compact","rationale":"Denser rows, the filters move into one menu."}]}
+type DesignCardV1 struct {
+	Artifacts []DesignCardV1Artifact `json:"artifacts"`
+}
+
+// DesignCardV1Artifact defines model for DesignCardV1Artifact.
+type DesignCardV1Artifact struct {
+	// Id The artifact (`art_…`).
+	Id        string  `json:"id"`
+	Name      string  `json:"name"`
+	Rationale *string `json:"rationale,omitempty"`
+}
+
 // DevSessionRequest defines model for DevSessionRequest.
 type DevSessionRequest struct {
 	// DisplayName Used when the person is new; defaults to the part of the email before the @.
@@ -3942,6 +4051,12 @@ type EventPayloads struct {
 
 	// AgentRegistered The payload of `agent.registered` (identity module): records a new agent identity.
 	AgentRegistered *AgentRegisteredPayload `json:"agent.registered,omitempty"`
+
+	// ArtifactPosted The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
+	ArtifactPosted *ArtifactPostedPayload `json:"artifact.posted,omitempty"`
+
+	// ArtifactWithdrawn The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it.
+	ArtifactWithdrawn *ArtifactWithdrawnPayload `json:"artifact.withdrawn,omitempty"`
 
 	// AskAnswered The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 	AskAnswered *AskAnsweredPayload `json:"ask.answered,omitempty"`
@@ -5392,6 +5507,26 @@ type OverviewStep struct {
 
 // OverviewStepState defines model for OverviewStepState.
 type OverviewStepState string
+
+// PostArtifactRequest defines model for PostArtifactRequest.
+type PostArtifactRequest struct {
+	// Content The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub).
+	Content string `json:"content"`
+
+	// Kind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+	// must tolerate kinds they don't know.
+	Kind ArtifactKind `json:"kind"`
+
+	// Name A short title, one line, e.g. `B · Compact` (counted in characters by the hub).
+	Name string `json:"name"`
+
+	// Rationale Optional, one line, on why this variant.
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Supersedes `art_…`: the earlier artifact this one is a new version of. Same kind, same thread, not withdrawn.
+	Supersedes *string `json:"supersedes,omitempty"`
+}
 
 // PostCommandResultRequest A command's answer, as the agent fills it (ADR-0038 amendment 2, point 4): the hub adds the frame. `sections` name the
 // command's declared sections by `id` (any order, each at most once; an optional one may be left out), with elements of
@@ -7810,6 +7945,9 @@ type WorkStatus struct {
 // After defines model for After.
 type After = string
 
+// ArtifactId defines model for ArtifactId.
+type ArtifactId = string
+
 // AskId defines model for AskId.
 type AskId = string
 
@@ -8128,6 +8266,29 @@ type ListAgentsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetArtifactContentParams defines parameters for GetArtifactContent.
+type GetArtifactContentParams struct {
+	// IfNoneMatch The `ETag` you have; the hub answers 304 when it is still the content.
+	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
+// WithdrawArtifactParams defines parameters for WithdrawArtifact.
+type WithdrawArtifactParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListAsksParams defines parameters for ListAsks.
@@ -9523,6 +9684,23 @@ type ArchiveThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// PostArtifactParams defines parameters for PostArtifact.
+type PostArtifactParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // CloseThreadParams defines parameters for CloseThread.
 type CloseThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -9925,6 +10103,9 @@ type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
 // ArchiveThreadJSONRequestBody defines body for ArchiveThread for application/json ContentType.
 type ArchiveThreadJSONRequestBody = CloseThreadRequest
 
+// PostArtifactJSONRequestBody defines body for PostArtifact for application/json ContentType.
+type PostArtifactJSONRequestBody = PostArtifactRequest
+
 // CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
 type CloseThreadJSONRequestBody = CloseThreadRequest
 
@@ -10066,6 +10247,32 @@ func (t *Card_Data) FromChartCardV1(v ChartCardV1) error {
 
 // MergeChartCardV1 performs a merge with any union data inside the Card_Data, using the provided ChartCardV1
 func (t *Card_Data) MergeChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDesignCardV1 returns the union data inside the Card_Data as a DesignCardV1
+func (t Card_Data) AsDesignCardV1() (DesignCardV1, error) {
+	var body DesignCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDesignCardV1 overwrites any union data inside the Card_Data as the provided DesignCardV1
+func (t *Card_Data) FromDesignCardV1(v DesignCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDesignCardV1 performs a merge with any union data inside the Card_Data, using the provided DesignCardV1
+func (t *Card_Data) MergeDesignCardV1(v DesignCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -10310,6 +10517,32 @@ func (t *CardInput_Data) FromChartCardV1(v ChartCardV1) error {
 
 // MergeChartCardV1 performs a merge with any union data inside the CardInput_Data, using the provided ChartCardV1
 func (t *CardInput_Data) MergeChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDesignCardV1 returns the union data inside the CardInput_Data as a DesignCardV1
+func (t CardInput_Data) AsDesignCardV1() (DesignCardV1, error) {
+	var body DesignCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDesignCardV1 overwrites any union data inside the CardInput_Data as the provided DesignCardV1
+func (t *CardInput_Data) FromDesignCardV1(v DesignCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDesignCardV1 performs a merge with any union data inside the CardInput_Data, using the provided DesignCardV1
+func (t *CardInput_Data) MergeDesignCardV1(v DesignCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -10995,6 +11228,45 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
 	GetAgentProfile(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetArtifact Get an artifact and its versions
+	//
+	// The artifact's metadata and its **versions**: every artifact in its chain (the ones it `supersedes`, directly or not, and
+	// the ones that supersede it), oldest first, itself included. A withdrawn artifact is still listed, with
+	// `withdrawn: true`: its metadata stays, its content is erased (ADR-0039 decision 6). The content is `get_artifact_content`.
+	// An artifact in a thread you can't see is 404 `artifact_not_found`, as for one that doesn't exist (ADR-0007). A session
+	// token reads what it may read of the thread.
+	//
+	// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
+	GetArtifact(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetArtifactContent Get an artifact's content
+	//
+	// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
+	// A `design` is `text/html; charset=utf-8` that runs **only in a sandbox with no network**: a `Content-Security-Policy` with
+	// `sandbox allow-scripts` (an opaque origin, no `allow-same-origin`), `default-src 'none'`, inline styles and scripts, and
+	// `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
+	// only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
+	// the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+	//
+	// `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
+	// `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
+	// rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
+	//
+	// Corresponds with GET /artifacts/{artifact_id}/content (the `GetArtifactContent` operationId).
+	GetArtifactContent(ctx context.Context, artifactId ArtifactId, params *GetArtifactContentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// WithdrawArtifact Withdraw an artifact
+	//
+	// Takes an artifact back (ADR-0039 decision 6): the way out when the secret guard missed something, since there is no edit.
+	// Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
+	// the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
+	// owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
+	// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+	// closing a thread. Events: `artifact.withdrawn`.
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
+	WithdrawArtifact(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAsks List my asks
 	//
@@ -13345,6 +13617,58 @@ type ClientInterface interface {
 	// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
 	ArchiveThread(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// PostArtifactWithBody Post an artifact in a thread
+	//
+	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+	// versions of a design form a chain.
+	//
+	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	//
+	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	//
+	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+	// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+	// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+	PostArtifactWithBody(ctx context.Context, threadId ThreadId, params *PostArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostArtifact Post an artifact in a thread
+	//
+	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+	// versions of a design form a chain.
+	//
+	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	//
+	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	//
+	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+	// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+	// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+	PostArtifact(ctx context.Context, threadId ThreadId, params *PostArtifactParams, body PostArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CloseThreadWithBody Close a thread
 	//
 	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -14461,6 +14785,75 @@ func (c *Client) GetAgentPresence(ctx context.Context, agentId string, reqEditor
 // Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
 func (c *Client) GetAgentProfile(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentProfileRequest(c.Server, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetArtifact Get an artifact and its versions
+//
+// The artifact's metadata and its **versions**: every artifact in its chain (the ones it `supersedes`, directly or not, and
+// the ones that supersede it), oldest first, itself included. A withdrawn artifact is still listed, with
+// `withdrawn: true`: its metadata stays, its content is erased (ADR-0039 decision 6). The content is `get_artifact_content`.
+// An artifact in a thread you can't see is 404 `artifact_not_found`, as for one that doesn't exist (ADR-0007). A session
+// token reads what it may read of the thread.
+//
+// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
+func (c *Client) GetArtifact(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactRequest(c.Server, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetArtifactContent Get an artifact's content
+//
+// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
+// A `design` is `text/html; charset=utf-8` that runs **only in a sandbox with no network**: a `Content-Security-Policy` with
+// `sandbox allow-scripts` (an opaque origin, no `allow-same-origin`), `default-src 'none'`, inline styles and scripts, and
+// `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
+// only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
+// the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+//
+// `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
+// `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
+// rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
+//
+// Corresponds with GET /artifacts/{artifact_id}/content (the `GetArtifactContent` operationId).
+func (c *Client) GetArtifactContent(ctx context.Context, artifactId ArtifactId, params *GetArtifactContentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetArtifactContentRequest(c.Server, artifactId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// WithdrawArtifact Withdraw an artifact
+//
+// Takes an artifact back (ADR-0039 decision 6): the way out when the secret guard missed something, since there is no edit.
+// Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
+// the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
+// owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
+// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+// closing a thread. Events: `artifact.withdrawn`.
+//
+// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
+func (c *Client) WithdrawArtifact(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewWithdrawArtifactRequest(c.Server, artifactId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -18540,6 +18933,78 @@ func (c *Client) ArchiveThread(ctx context.Context, threadId ThreadId, params *A
 	return c.Client.Do(req)
 }
 
+// PostArtifactWithBody Post an artifact in a thread
+//
+// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+// versions of a design form a chain.
+//
+// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+// The hub never builds, renders or rewrites the HTML (ADR-0006).
+//
+// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+//
+// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+func (c *Client) PostArtifactWithBody(ctx context.Context, threadId ThreadId, params *PostArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArtifactRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostArtifact Post an artifact in a thread
+//
+// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+// versions of a design form a chain.
+//
+// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+// The hub never builds, renders or rewrites the HTML (ADR-0006).
+//
+// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+//
+// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+func (c *Client) PostArtifact(ctx context.Context, threadId ThreadId, params *PostArtifactParams, body PostArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostArtifactRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CloseThreadWithBody Close a thread
 //
 // Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -20706,6 +21171,169 @@ func NewGetAgentProfileRequest(server string, agentId string) (*http.Request, er
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetArtifactRequest constructs an http.Request for the GetArtifact method
+func NewGetArtifactRequest(server string, artifactId ArtifactId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/artifacts/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetArtifactContentRequest constructs an http.Request for the GetArtifactContent method
+func NewGetArtifactContentRequest(server string, artifactId ArtifactId, params *GetArtifactContentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/artifacts/" + pathParam0 + "/content"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfNoneMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-None-Match", *params.IfNoneMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-None-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewWithdrawArtifactRequest constructs an http.Request for the WithdrawArtifact method
+func NewWithdrawArtifactRequest(server string, artifactId ArtifactId, params *WithdrawArtifactParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/artifacts/" + pathParam0 + "/withdraw"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -29297,6 +29925,99 @@ func NewArchiveThreadRequestWithBody(server string, threadId ThreadId, params *A
 	return req, nil
 }
 
+// NewPostArtifactRequest calls the generic PostArtifact builder with application/json body
+func NewPostArtifactRequest(server string, threadId ThreadId, params *PostArtifactParams, body PostArtifactJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostArtifactRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewPostArtifactRequestWithBody constructs an http.Request for the PostArtifact method, with any body, and a specified content type
+func NewPostArtifactRequestWithBody(server string, threadId ThreadId, params *PostArtifactParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/artifacts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewCloseThreadRequest calls the generic CloseThread builder with application/json body
 func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -31019,6 +31740,51 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
 	GetAgentProfileWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentProfileResponse, error)
+
+	// GetArtifactWithResponse Get an artifact and its versions
+	//
+	// The artifact's metadata and its **versions**: every artifact in its chain (the ones it `supersedes`, directly or not, and
+	// the ones that supersede it), oldest first, itself included. A withdrawn artifact is still listed, with
+	// `withdrawn: true`: its metadata stays, its content is erased (ADR-0039 decision 6). The content is `get_artifact_content`.
+	// An artifact in a thread you can't see is 404 `artifact_not_found`, as for one that doesn't exist (ADR-0007). A session
+	// token reads what it may read of the thread.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
+	GetArtifactWithResponse(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
+
+	// GetArtifactContentWithResponse Get an artifact's content
+	//
+	// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
+	// A `design` is `text/html; charset=utf-8` that runs **only in a sandbox with no network**: a `Content-Security-Policy` with
+	// `sandbox allow-scripts` (an opaque origin, no `allow-same-origin`), `default-src 'none'`, inline styles and scripts, and
+	// `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
+	// only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
+	// the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+	//
+	// `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
+	// `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
+	// rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /artifacts/{artifact_id}/content (the `GetArtifactContent` operationId).
+	GetArtifactContentWithResponse(ctx context.Context, artifactId ArtifactId, params *GetArtifactContentParams, reqEditors ...RequestEditorFn) (*GetArtifactContentResponse, error)
+
+	// WithdrawArtifactWithResponse Withdraw an artifact
+	//
+	// Takes an artifact back (ADR-0039 decision 6): the way out when the secret guard missed something, since there is no edit.
+	// Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
+	// the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
+	// owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
+	// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+	// closing a thread. Events: `artifact.withdrawn`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
+	WithdrawArtifactWithResponse(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*WithdrawArtifactResponse, error)
 
 	// ListAsksWithResponse List my asks
 	//
@@ -33509,6 +34275,58 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /threads/{thread_id}/archive (the `ArchiveThread` operationId).
 	ArchiveThreadWithResponse(ctx context.Context, threadId ThreadId, params *ArchiveThreadParams, body ArchiveThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ArchiveThreadResponse, error)
 
+	// PostArtifactWithBodyWithResponse Post an artifact in a thread
+	//
+	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+	// versions of a design form a chain.
+	//
+	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	//
+	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	//
+	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+	// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+	// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+	PostArtifactWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *PostArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArtifactResponse, error)
+
+	// PostArtifactWithResponse Post an artifact in a thread
+	//
+	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+	// versions of a design form a chain.
+	//
+	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	//
+	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	//
+	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+	// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+	// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+	PostArtifactWithResponse(ctx context.Context, threadId ThreadId, params *PostArtifactParams, body PostArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArtifactResponse, error)
+
 	// CloseThreadWithBodyWithResponse Close a thread
 	//
 	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -35074,6 +35892,164 @@ func (r GetAgentProfileResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAgentProfileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArtifactDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetArtifactResponse) GetJSON200() *ArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetArtifactResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetArtifactContentResponse200Headers the declared response headers of an HTTP 200 response for GetArtifactContent
+type GetArtifactContentResponse200Headers struct {
+	CacheControl              *string
+	ContentDisposition        *string
+	ContentSecurityPolicy     *string
+	CrossOriginResourcePolicy *string
+	ETag                      *string
+	PermissionsPolicy         *string
+	ReferrerPolicy            *string
+	XContentTypeOptions       *string
+}
+
+// GetArtifactContentResponse304Headers the declared response headers of an HTTP 304 response for GetArtifactContent
+type GetArtifactContentResponse304Headers struct {
+	ETag *string
+}
+
+type GetArtifactContentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetArtifactContentResponse200Headers
+	// Headers304 the parsed response headers for an HTTP 304 response
+	Headers304 *GetArtifactContentResponse304Headers
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetArtifactContentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetArtifactContentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetArtifactContentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetArtifactContentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetArtifactContentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type WithdrawArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Artifact
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r WithdrawArtifactResponse) GetJSON200() *Artifact {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r WithdrawArtifactResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r WithdrawArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r WithdrawArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r WithdrawArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r WithdrawArtifactResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -41112,6 +42088,54 @@ func (r ArchiveThreadResponse) ContentType() string {
 	return ""
 }
 
+type PostArtifactResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Artifact
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostArtifactResponse) GetJSON201() *Artifact {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PostArtifactResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PostArtifactResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostArtifactResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostArtifactResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CloseThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -42445,6 +43469,69 @@ func (c *ClientWithResponses) GetAgentProfileWithResponse(ctx context.Context, a
 		return nil, err
 	}
 	return ParseGetAgentProfileResponse(rsp)
+}
+
+// GetArtifactWithResponse Get an artifact and its versions
+//
+// The artifact's metadata and its **versions**: every artifact in its chain (the ones it `supersedes`, directly or not, and
+// the ones that supersede it), oldest first, itself included. A withdrawn artifact is still listed, with
+// `withdrawn: true`: its metadata stays, its content is erased (ADR-0039 decision 6). The content is `get_artifact_content`.
+// An artifact in a thread you can't see is 404 `artifact_not_found`, as for one that doesn't exist (ADR-0007). A session
+// token reads what it may read of the thread.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
+func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error) {
+	rsp, err := c.GetArtifact(ctx, artifactId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetArtifactResponse(rsp)
+}
+
+// GetArtifactContentWithResponse Get an artifact's content
+//
+// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
+// A `design` is `text/html; charset=utf-8` that runs **only in a sandbox with no network**: a `Content-Security-Policy` with
+// `sandbox allow-scripts` (an opaque origin, no `allow-same-origin`), `default-src 'none'`, inline styles and scripts, and
+// `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
+// only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
+// the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+//
+// `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
+// `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
+// rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /artifacts/{artifact_id}/content (the `GetArtifactContent` operationId).
+func (c *ClientWithResponses) GetArtifactContentWithResponse(ctx context.Context, artifactId ArtifactId, params *GetArtifactContentParams, reqEditors ...RequestEditorFn) (*GetArtifactContentResponse, error) {
+	rsp, err := c.GetArtifactContent(ctx, artifactId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetArtifactContentResponse(rsp)
+}
+
+// WithdrawArtifactWithResponse Withdraw an artifact
+//
+// Takes an artifact back (ADR-0039 decision 6): the way out when the secret guard missed something, since there is no edit.
+// Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
+// the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
+// owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
+// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+// closing a thread. Events: `artifact.withdrawn`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
+func (c *ClientWithResponses) WithdrawArtifactWithResponse(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*WithdrawArtifactResponse, error) {
+	rsp, err := c.WithdrawArtifact(ctx, artifactId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseWithdrawArtifactResponse(rsp)
 }
 
 // ListAsksWithResponse List my asks
@@ -45968,6 +47055,70 @@ func (c *ClientWithResponses) ArchiveThreadWithResponse(ctx context.Context, thr
 	return ParseArchiveThreadResponse(rsp)
 }
 
+// PostArtifactWithBodyWithResponse Post an artifact in a thread
+//
+// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+// versions of a design form a chain.
+//
+// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+// The hub never builds, renders or rewrites the HTML (ADR-0006).
+//
+// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+//
+// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+func (c *ClientWithResponses) PostArtifactWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *PostArtifactParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostArtifactResponse, error) {
+	rsp, err := c.PostArtifactWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostArtifactResponse(rsp)
+}
+
+// PostArtifactWithResponse Post an artifact in a thread
+//
+// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
+// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
+// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
+// versions of a design form a chain.
+//
+// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
+// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
+// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
+// The hub never builds, renders or rewrites the HTML (ADR-0006).
+//
+// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
+// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
+// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+//
+// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
+// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
+// a thread you can't see is 404 `thread_not_found` (ADR-0007). A session token may post in its own thread (`brief`).
+// Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/artifacts (the `PostArtifact` operationId).
+func (c *ClientWithResponses) PostArtifactWithResponse(ctx context.Context, threadId ThreadId, params *PostArtifactParams, body PostArtifactJSONRequestBody, reqEditors ...RequestEditorFn) (*PostArtifactResponse, error) {
+	rsp, err := c.PostArtifact(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostArtifactResponse(rsp)
+}
+
 // CloseThreadWithBodyWithResponse Close a thread
 //
 // Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
@@ -47294,6 +48445,173 @@ func ParseGetAgentProfileResponse(rsp *http.Response) (*GetAgentProfileResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentProfile
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetArtifactResponse parses an HTTP response from a GetArtifactWithResponse call
+func ParseGetArtifactResponse(rsp *http.Response) (*GetArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArtifactDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetArtifactContentResponse parses an HTTP response from a GetArtifactContentWithResponse call
+func ParseGetArtifactContentResponse(rsp *http.Response) (*GetArtifactContentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetArtifactContentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 304:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetArtifactContentResponse200Headers
+		if values := rsp.Header.Values("Cache-Control"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cache-Control", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CacheControl = &value
+		}
+		if values := rsp.Header.Values("Content-Disposition"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Disposition", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentDisposition = &value
+		}
+		if values := rsp.Header.Values("Content-Security-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Content-Security-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ContentSecurityPolicy = &value
+		}
+		if values := rsp.Header.Values("Cross-Origin-Resource-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Cross-Origin-Resource-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.CrossOriginResourcePolicy = &value
+		}
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		if values := rsp.Header.Values("Permissions-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Permissions-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.PermissionsPolicy = &value
+		}
+		if values := rsp.Header.Values("Referrer-Policy"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Referrer-Policy", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ReferrerPolicy = &value
+		}
+		if values := rsp.Header.Values("X-Content-Type-Options"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "X-Content-Type-Options", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.XContentTypeOptions = &value
+		}
+		response.Headers200 = &headers
+	case rsp.StatusCode == 304:
+		var headers GetArtifactContentResponse304Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = &value
+		}
+		response.Headers304 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseWithdrawArtifactResponse parses an HTTP response from a WithdrawArtifactWithResponse call
+func ParseWithdrawArtifactResponse(rsp *http.Response) (*WithdrawArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &WithdrawArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Artifact
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -51464,6 +52782,39 @@ func ParseArchiveThreadResponse(rsp *http.Response) (*ArchiveThreadResponse, err
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostArtifactResponse parses an HTTP response from a PostArtifactWithResponse call
+func ParsePostArtifactResponse(rsp *http.Response) (*PostArtifactResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Artifact
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

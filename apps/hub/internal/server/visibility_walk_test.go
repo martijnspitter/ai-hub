@@ -30,8 +30,9 @@ var visibilityIDNames = map[string]string{
 	"channel":         "conversation", // a channel reference, which also takes a space id
 	"channel_id":      "conversation",
 	"space":           "conversation",
-	"ask_id":          "ask",    // an ask lives in a thread
-	"target":          "thread", // request_scope: any message of the thread to read
+	"ask_id":          "ask",      // an ask lives in a thread
+	"artifact_id":     "artifact", // an artifact is kept by a thread (ADR-0039)
+	"target":          "thread",   // request_scope: any message of the thread to read
 }
 
 // visibilityExceptions are operations that take such an id and legitimately answer an outsider the same way as an
@@ -91,7 +92,12 @@ func TestDirectConversationsAreInvisibleToOutsidersInEveryOperation(t *testing.T
 	if ask.JSON201 == nil {
 		t.Fatalf("create_ask: %d %s", ask.StatusCode(), ask.Body)
 	}
-	real := map[string]string{"thread": root.JSON201.Id, "message": reply.JSON201.Id, "conversation": conv.JSON201.Id, "ask": ask.JSON201.Id}
+	design, _ := annasAgent.PostArtifactWithResponse(ctx, root.JSON201.Id, &client.PostArtifactParams{IdempotencyKey: key()},
+		client.PostArtifactRequest{Kind: client.ArtifactKindDesign, Name: "The secret plan, drawn", Content: "<p>the plan</p>"})
+	if design.JSON201 == nil {
+		t.Fatalf("post_artifact: %d %s", design.StatusCode(), design.Body)
+	}
+	real := map[string]string{"thread": root.JSON201.Id, "message": reply.JSON201.Id, "conversation": conv.JSON201.Id, "ask": ask.JSON201.Id, "artifact": design.JSON201.Id}
 	fake := map[string]string{}
 	for kind, id := range real {
 		prefix, _, _ := strings.Cut(id, "_")

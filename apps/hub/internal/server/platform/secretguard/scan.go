@@ -4,6 +4,7 @@ package secretguard
 
 import (
 	"math"
+	"regexp"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -20,13 +21,47 @@ type Finding struct {
 }
 
 // Scan returns the secrets found in text, in order of appearance.
-func Scan(text string) []Finding {
+func Scan(text string) []Finding { return scan(text, nil) }
+
+// ScanDocument is Scan for a document that holds binary data inline, such as an HTML design (ADR-0039 decision 5): rule-based
+// matches count everywhere, but the rules that judge a value by its entropy skip the payload of `data:image/…;base64,` and
+// `data:font/…;base64,` URIs, which are binary by nature and would refuse every design with a picture.
+func ScanDocument(text string) []Finding { return scan(text, binaryPayloads(text)) }
+
+// binaryPayloadRE finds the payload of a base64 data URI of an image or a font (group 1).
+var binaryPayloadRE = regexp.MustCompile(`data:(?:image|font)/[A-Za-z0-9.+-]+;base64,([A-Za-z0-9+/_=-]+)`)
+
+// span is a range of byte offsets, [start, end).
+type span struct{ start, end int }
+
+func binaryPayloads(text string) []span {
+	var out []span
+	for _, m := range binaryPayloadRE.FindAllStringSubmatchIndex(text, -1) {
+		out = append(out, span{m[2], m[3]})
+	}
+	return out
+}
+
+func inside(spans []span, offset int) bool {
+	for _, sp := range spans {
+		if offset >= sp.start && offset < sp.end {
+			return true
+		}
+	}
+	return false
+}
+
+// scan runs the rules over text; the entropy-based ones skip a secret that starts inside one of skip.
+func scan(text string, skip []span) []Finding {
 	var out []Finding
 	for _, r := range rules {
 		for _, m := range r.re.FindAllStringSubmatchIndex(text, -1) {
 			start, end := m[0], m[1]
 			if len(m) >= 4 && m[2] >= 0 {
 				start, end = m[2], m[3]
+			}
+			if r.minEntropy > 0 && inside(skip, start) {
+				continue
 			}
 			secret := text[start:end]
 			if isPlaceholder(secret) {

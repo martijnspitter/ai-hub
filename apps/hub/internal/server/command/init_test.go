@@ -39,6 +39,7 @@ var validInitAnswers = []string{
 	"acme.test",       // allowed domains
 	"anna@other.test", // allowed emails
 	initDatabaseURL,   // database URL
+	"",                // data directory: the default
 	"n",               // don't check a running hub now
 }
 
@@ -113,7 +114,7 @@ func TestHubInitWritesTheServerConfigurationReadableOnlyByItsOwner(t *testing.T)
 		"HUB_PUBLIC_URL": "https://hub.acme.test", "HUB_HTTP_ADDR": "127.0.0.1:8080", "HUB_DATABASE_URL": initDatabaseURL,
 		"HUB_GOOGLE_CLIENT_ID": "web-client-id.apps.example.test", "HUB_GOOGLE_CLIENT_SECRET": initWebSecret,
 		"HUB_GOOGLE_DEVICE_CLIENT_ID": "device-client-id.apps.example.test", "HUB_GOOGLE_DEVICE_CLIENT_SECRET": initDeviceSecret,
-		"HUB_ALLOWED_DOMAINS": "acme.test", "HUB_ALLOWED_EMAILS": "anna@other.test",
+		"HUB_ALLOWED_DOMAINS": "acme.test", "HUB_ALLOWED_EMAILS": "anna@other.test", "HUB_DATA_DIR": "/var/lib/ai-hub",
 	}
 	for k, v := range want {
 		if env[k] != v {
@@ -163,13 +164,15 @@ func TestHubInitAsksAgainUntilTheAnswersWork(t *testing.T) {
 		"", "", // no allow-list
 		"acme.test", "", // a domain
 		"mysql://db.internal/hub", // not Postgres
-		initDatabaseURL, "n",
+		initDatabaseURL,
+		"data/relative", "", // not absolute, then the default
+		"n",
 	)
 	code, _, errOut := runInit(t, testSystem(true), initAnswers(answers...), "--out", filepath.Join(dir, "team.env"))
 	if code != exitcode.OK {
 		t.Fatalf("hub-server init: %d %q", code, errOut)
 	}
-	for _, want := range []string{"not an absolute URL", "needs https", "without a path", "an allow-list is required", "not a Postgres URL"} {
+	for _, want := range []string{"not an absolute URL", "needs https", "without a path", "an allow-list is required", "not a Postgres URL", "an absolute path"} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr misses %q", want)
 		}
@@ -196,7 +199,7 @@ func TestHubInitReadsSecretsWithoutEcho(t *testing.T) {
 	}
 	// The terminal answers everything else; the secrets come from the no-echo reader.
 	answers := initAnswers("https://hub.acme.test", "", "web-client-id.apps.example.test",
-		"device-client-id.apps.example.test", "acme.test", "", "n")
+		"device-client-id.apps.example.test", "acme.test", "", "", "n")
 	path := filepath.Join(t.TempDir(), "hub.env")
 	code, out, errOut := runInit(t, sys, answers, "--out", path)
 	if code != exitcode.OK || len(hidden) != 3 {
