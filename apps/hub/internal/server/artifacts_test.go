@@ -549,12 +549,10 @@ func TestSessionTokensPostInTheirOwnThreadAndReadWhatTheyMayRead(t *testing.T) {
 	r := postArtifact(t, brief, w.elsewhere.ThreadId, "x", "<p>x</p>")
 	wantScopeProblem(t, "post in another thread", r.StatusCode(), r.ApplicationproblemJSONDefault)
 	foreign := mustPostArtifact(t, w.annasAgent, w.elsewhere.ThreadId, "Elsewhere", "<p>e</p>")
-	if d, _ := brief.GetArtifactWithResponse(ctx, foreign.Id); d.StatusCode() != http.StatusNotFound {
-		t.Fatalf("a brief session reads another thread's artifact: %d %s", d.StatusCode(), d.Body)
-	}
-	if c := artifactContent(t, brief, foreign.Id, ""); c.StatusCode() != http.StatusNotFound {
-		t.Fatalf("its content: %d", c.StatusCode())
-	}
+	d, _ := brief.GetArtifactWithResponse(ctx, foreign.Id)
+	wantScopeProblem(t, "get_artifact of another thread", d.StatusCode(), d.ApplicationproblemJSONDefault)
+	c := artifactContent(t, brief, foreign.Id, "")
+	wantScopeProblem(t, "its content", c.StatusCode(), c.ApplicationproblemJSONDefault)
 	// Withdrawing is the owner's turn: a brief session can't.
 	wd := withdrawArtifact(t, brief, own.Id)
 	wantScopeProblem(t, "withdraw from a brief session", wd.StatusCode(), wd.ApplicationproblemJSONDefault)

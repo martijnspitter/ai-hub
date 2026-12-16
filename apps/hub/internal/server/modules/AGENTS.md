@@ -237,7 +237,8 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
   same sha256. Metadata and the cards stay ("withdrawn"). `hub admin rebuild` never touches the directory (`TestRebuildKeepsArtifactsAndTheDataDirectory`).
 - **Visibility is the thread's** (ADR-0007): every operation resolves the thread through messaging (`ThreadPlace`, which also applies a session token's read
   intersection) and answers an unreadable artifact exactly like an unknown id (404 `artifact_not_found`; the visibility walk covers `artifact_id`).
-  `post_artifact` is a session `brief` write to the token's own thread; reads need `brief` and filter in the service; `withdraw_artifact` needs `agent`.
+  `post_artifact` is a session `brief` write to the token's own thread; the two reads are `brief` reads of the artifact's thread (the session guard resolves the
+  artifact to its thread, `session_scope.go`, and the service asks messaging again); `withdraw_artifact` needs `agent`.
 - **The content endpoint** sets exactly the headers of ADR-0039 decision 4 (`httpapi/handlers.go`, pinned by
   `TestTheContentEndpointServesTheDesignInASandboxWithExactlyTheseHeaders`): change one only with an amendment to the ADR, and the web's frame with it.
 - **Limits** (`domain`): 1 MiB per design, 80/280 characters for name and rationale, 200 artifacts and 50 MiB of live content per thread (counted under an

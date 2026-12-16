@@ -5,12 +5,15 @@ import (
 	"errors"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	artifactsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/app"
+	artifactsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/domain"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	asksdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	messagingdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Session tokens (ADR-0034, Amendment 1). The scope check lives here, in the auth middleware next to `x-person-only`,
@@ -79,9 +82,10 @@ var sessionTargets = map[string]sessionTarget{
 		return ""
 	}},
 
-	// Reading an artifact or its content: the artifacts service resolves its thread and asks messaging for the same read
-	// intersection (ThreadPlace), as the id names no thread the guard could look up.
-	"GetArtifact": {}, "GetArtifactContent": {},
+	// Reading an artifact or its content is reading its thread: the guard resolves the artifact to its thread, and the artifacts
+	// service asks messaging for the same read intersection again (ThreadPlace).
+	"GetArtifact":        {accessRead, func(r any) string { return r.(api.GetArtifactRequestObject).ArtifactId }},
+	"GetArtifactContent": {accessRead, func(r any) string { return r.(api.GetArtifactContentRequestObject).ArtifactId }},
 
 	// Channels are visible to everyone (ADR-0007), so the intersection holds for them without a lookup.
 	"ListChannels": {}, "GetChannel": {}, "ListThreads": {},
@@ -117,6 +121,7 @@ type sessionGuard struct {
 	messaging *messagingapp.Service
 	swarms    *swarmsapp.Service
 	scopes    *asksapp.Service
+	artifacts *artifactsapp.Service
 }
 
 // Scope asks widen exactly two things, each by a live grant that names the very thread or channel, looked up from the
@@ -175,6 +180,16 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 	ref := target.ref(req)
 	if ref == "" {
 		return ctx, auth.ErrTokenScope(s, "do that without naming the thread it happens in")
+	}
+	if kernel.HasPrefix(ref, "art") { // an artifact is read where its thread is read (ADR-0039)
+		thread, err := g.artifacts.ThreadOf(ctx, ref)
+		if errors.Is(err, artifactsdomain.ErrNotFound) {
+			return ctx, nil // nothing to read: the operation answers not found
+		}
+		if err != nil {
+			return ctx, err
+		}
+		ref = thread
 	}
 	switch target.access {
 	case accessRead:

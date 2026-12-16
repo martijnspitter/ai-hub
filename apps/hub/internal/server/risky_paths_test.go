@@ -155,8 +155,10 @@ func TestASessionTokenOutsideItsThreadIsRefusedByEveryOperationThatTakesAnId(t *
 	// Writes are limited to the session's thread (Amendment 1), so they get a thread of #ops, its message and an ask there.
 	// Reads are what the agent and its trigger both see: every channel, but never the owner's other direct conversation,
 	// so reads get Anna's conversation with Bob, its root and a thread of it.
-	writes := map[string]string{"thread": w.elsewhere.ThreadId, "message": w.elsewhere.Id, "conversation": w.annaBobDM, "ask": ask.JSON201.Id}
-	reads := map[string]string{"thread": w.annaBobRoot.ThreadId, "message": w.annaBobRoot.Id, "conversation": w.annaBobDM, "ask": ask.JSON201.Id}
+	// An artifact is as reachable as its thread (ADR-0039): one in the owner's other direct conversation is out of reach.
+	hiddenDesign := mustPostArtifact(t, w.anna, w.annaBobRoot.ThreadId, "Out of reach", "<p>out of reach</p>")
+	writes := map[string]string{"thread": w.elsewhere.ThreadId, "message": w.elsewhere.Id, "conversation": w.annaBobDM, "ask": ask.JSON201.Id, "artifact": hiddenDesign.Id}
+	reads := map[string]string{"thread": w.annaBobRoot.ThreadId, "message": w.annaBobRoot.Id, "conversation": w.annaBobDM, "ask": ask.JSON201.Id, "artifact": hiddenDesign.Id}
 
 	doc, err := apispec.Document()
 	if err != nil {
@@ -202,7 +204,7 @@ func TestASessionTokenOutsideItsThreadIsRefusedByEveryOperationThatTakesAnId(t *
 			t.Errorf("%s: the refusal leaks the thread's content: %s", op.id, got.body)
 		}
 	}
-	for _, id := range []string{"GetThread", "ReplyToThread", "GetMessage", "AddReaction", "EditMessage", "DeleteMessage", "CreateAsk", "GetDirectConversation", "GetThreadOverview"} {
+	for _, id := range []string{"GetThread", "ReplyToThread", "GetMessage", "AddReaction", "EditMessage", "DeleteMessage", "CreateAsk", "GetDirectConversation", "GetThreadOverview", "GetArtifact", "GetArtifactContent", "PostArtifact"} {
 		if !slices.Contains(walked, id) {
 			t.Errorf("the walk doesn't cover %s (walked: %v)", id, walked)
 		}

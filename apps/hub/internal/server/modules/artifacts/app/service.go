@@ -277,6 +277,16 @@ func (s *Service) Withdraw(ctx context.Context, a auth.Actor, idemKey, id string
 	return s.view(ctx, id)
 }
 
+// ThreadOf is the thread that keeps an artifact, as the hub records it: the scope check of a session token resolves the artifact a
+// request names to its thread with it, never trusting anything the client says. ErrNotFound for an unknown artifact.
+func (s *Service) ThreadOf(ctx context.Context, id string) (string, error) {
+	row, err := s.q.ArtifactByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", domain.ErrNotFound
+	}
+	return row.ThreadID, err
+}
+
 // readable loads an artifact a may read: one in a thread they can't see doesn't exist for them (ADR-0007).
 func (s *Service) readable(ctx context.Context, a auth.Actor, id string) (store.Artifact, error) {
 	row, err := s.q.ArtifactByID(ctx, id)

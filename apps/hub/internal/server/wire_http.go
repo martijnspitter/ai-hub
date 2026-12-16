@@ -47,7 +47,7 @@ func (d *deps) wireHTTP() error {
 	d.http = h
 
 	mountAPI(h, d.logger, d.handlers(system), d.identity, operationRulesOf(doc), system.info, newAgentRateLimiter(d.cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(),
-		&sessionGuard{messaging: d.messaging, swarms: d.swarms, scopes: d.asks})
+		&sessionGuard{messaging: d.messaging, swarms: d.swarms, scopes: d.asks, artifacts: d.artifacts})
 	h.Handle("/", webApp(webembed.Assets()))
 
 	d.runner = eventstore.NewRunner(d.events, d.reactors(), eventstore.RunnerOptions{Wake: d.wake, Logger: d.logger})
