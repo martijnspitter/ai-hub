@@ -5,6 +5,8 @@ export const en = {
 	"scheduled.count": "Scheduled ({count})",
 	"actions.nav.scheduled": "Go to your scheduled messages",
 	"actions.composer.sendLater": "Send later…",
+	"scheduled.sendOptions": "More send options",
+	"scheduled.sendOptions.close": "Close",
 	"actions.scheduled.edit": "Edit the scheduled message",
 	"actions.scheduled.reschedule": "Reschedule the message",
 	"actions.scheduled.update": "Save the scheduled message",
@@ -12,9 +14,6 @@ export const en = {
 	"actions.scheduled.askCancel": "Cancel the scheduled message…",
 	"actions.scheduled.dropCancel": "Keep the scheduled message",
 	"actions.scheduled.cancel": "Cancel the scheduled message and erase its text",
-
-	"scheduled.sendLater": "Send later",
-	"scheduled.sendLater.hint": "Send later · {keys}",
 
 	"scheduled.line.next": "Next: {when}",
 	"scheduled.line.open": "View",

@@ -44,6 +44,7 @@ import { serverInfoFeature } from "@/features/server-info";
 import { sessionFeature } from "@/features/session";
 import { settingsFeature } from "@/features/settings";
 import { shellFeature } from "@/features/shell";
+import { splitButtonSpecimensFeature } from "@/features/split-button-specimens";
 import { starsFeature } from "@/features/stars";
 import { swarmsFeature } from "@/features/swarms";
 import { themeFeature } from "@/features/theme";
@@ -65,6 +66,7 @@ export const features = [
 	scheduledMessagesFeature,
 	scheduledListFeature,
 	scheduledMessagesSpecimensFeature,
+	splitButtonSpecimensFeature,
 	asksFeature,
 	cardsFeature,
 	designsFeature,

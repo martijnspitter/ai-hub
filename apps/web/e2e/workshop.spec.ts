@@ -63,8 +63,10 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 		writeFileSync(info.snapshotPath(name), body);
 	}
 	// Under CI a missing baseline fails (#477): the comparison is the point, and skipping it would pass unchecked.
+	// Soft, so one run still goes on and records every missing baseline above (a test with several shots needs one
+	// CI run to name them all, not one per shot); the test fails at its end all the same.
 	if (process.env.CI || existsSync(info.snapshotPath(name))) {
-		await expect(target).toHaveScreenshot(name, {
+		await expect.soft(target).toHaveScreenshot(name, {
 			animations: "disabled",
 			maxDiffPixelRatio: 0.01,
 		});
@@ -359,6 +361,59 @@ for (const theme of themes) {
 				await shoot(target, `workshop-new-thread-${part}-${theme}.png`, info);
 			});
 		}
+
+		// The split button (#787): each state, its menu open (a popup), and its menu as a sheet on a phone. The parts
+		// disable separately; the chevron has its own name and opens from the keyboard.
+		test("split button: its states, its menu, and the menu as a sheet on a phone", async ({
+			page,
+		}, info) => {
+			await open(page, theme);
+			const specimens = page.locator("#workshop-split-button");
+			const states = specimens.locator('[data-specimen-part="states"]');
+			const state = (name: string) => states.locator(`[data-state="${name}"]`);
+			const chevron = (name: string) => state(name).getByRole("button", { name: /^More publish/ });
+			const primary = (name: string) =>
+				state(name).getByRole("button", { name: "Publish", exact: true });
+
+			await expect(primary("primary")).toBeEnabled();
+			await expect(chevron("primary")).toBeEnabled();
+			await expect(primary("chevron-disabled")).toBeEnabled();
+			await expect(chevron("chevron-disabled")).toBeDisabled();
+			await expect(primary("primary-disabled")).toBeDisabled();
+			await expect(chevron("primary-disabled")).toBeEnabled();
+			await expect(primary("disabled")).toBeDisabled();
+			await expect(chevron("disabled")).toBeDisabled();
+			await shoot(states, `workshop-split-button-states-${theme}.png`, info);
+
+			// Tab from the primary part lands on the chevron; ↓ opens the menu with the variants and their keys.
+			await primary("primary").focus();
+			await page.keyboard.press("Tab");
+			await expect(chevron("primary")).toBeFocused();
+			await page.keyboard.press("ArrowDown");
+			const menu = page.getByRole("menu", { name: "More publish options" });
+			await expect(menu.getByRole("menuitem", { name: /Publish later…/ })).toBeVisible();
+			await expect(menu.getByRole("menuitem", { name: /Save as draft/ })).toBeVisible();
+			await page.mouse.move(0, 0);
+			await shoot(menu, `workshop-split-button-menu-${theme}.png`, info);
+			await page.keyboard.press("Escape");
+			await expect(menu).toBeHidden();
+
+			// On a phone the menu rises as a sheet of 44px items, and the chevron is 44px square.
+			await page.setViewportSize({ width: 390, height: 844 });
+			const sheetChevron = state("sheet").getByRole("button", { name: "More publish options" });
+			expect((await sheetChevron.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+			expect((await sheetChevron.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+			await sheetChevron.click();
+			const sheet = page.getByRole("dialog", { name: "More publish options" });
+			const later = sheet.getByRole("button", { name: "Publish later…" });
+			await expect(later).toBeVisible();
+			expect((await later.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+			await page.mouse.move(0, 0);
+			await animationsDone(page);
+			await shoot(sheet, `workshop-split-button-sheet-${theme}.png`, info);
+			await later.click();
+			await expect(sheet).toBeHidden();
+		});
 
 		// Send later (#309): the time picker and the Scheduled list in each of their states. The zone and the moment the
 		// specimens are drawn at are fixed, so the words are the same on every machine.
