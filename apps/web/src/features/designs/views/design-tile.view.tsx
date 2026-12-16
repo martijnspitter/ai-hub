@@ -23,7 +23,7 @@ function Placeholder({ tile }: { tile: DesignTileViewModel }) {
 					<span>{translate("designs.tile.withdrawnHint")}</span>
 				</>
 			) : tile.state === "failed" ? (
-				<span role="alert">{translate("designs.tile.failed")}</span>
+				<span role="alert">{tile.failure}</span>
 			) : (
 				<span>{translate("designs.tile.loading")}</span>
 			)}

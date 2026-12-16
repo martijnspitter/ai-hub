@@ -15,9 +15,14 @@ export const en = {
 	"designs.tile.open": "Open {name} full size",
 	"designs.tile.preview": "Preview of {name}",
 	"designs.tile.loading": "Loading the design…",
-	"designs.tile.failed": "Couldn't load this design.",
 	"designs.tile.withdrawn": "Withdrawn",
 	"designs.tile.withdrawnHint": "Its author took this design back.",
+
+	"designs.failed.notFound":
+		"This design isn't there, or it belongs to a thread you can't see. Open it from the message that carries it.",
+	"designs.failed.contentMissing":
+		"This design's content is gone from the hub. Ask its author to send it again.",
+	"designs.failed.other": "Couldn't load this design.",
 
 	"designs.viewer.label": "Design",
 	"designs.viewer.back": "Back to the thread",
@@ -26,7 +31,6 @@ export const en = {
 		"Made by an agent, and for looking: don't type real data, passwords or keys into it.",
 	"designs.viewer.meta": "Posted by {author} · {time}",
 	"designs.viewer.loading": "Loading the design…",
-	"designs.viewer.failed": "Couldn't load this design.",
 	"designs.viewer.withdrawn": "This design was withdrawn by its author.",
 	"designs.viewer.widths": "Preview width",
 	"designs.viewer.variants": "Variants",

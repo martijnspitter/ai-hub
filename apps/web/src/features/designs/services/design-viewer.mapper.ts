@@ -11,6 +11,7 @@ import type {
 	DesignWidth,
 	DesignWidthViewModel,
 } from "../types/design.types";
+import { isWithdrawnCode, toDesignFailure } from "./design-card.mapper";
 
 /** The width presets, in the order they are offered: label key, hint key, pixels (null: the whole page) and key. */
 const presets: readonly {
@@ -31,6 +32,8 @@ interface ViewerInput {
 	readonly variantIds: readonly string[];
 	readonly artifacts: Readonly<Record<string, Artifact>>;
 	readonly failed: boolean;
+	/** The problem code the hub refused the artifact's read with, when it did. */
+	readonly failureCode?: string | undefined;
 	readonly viewer: DesignViewerState;
 	readonly mac: boolean;
 }
@@ -87,7 +90,15 @@ export function toDesignViewerViewModel(input: ViewerInput): DesignViewerViewMod
 		meta: "",
 	};
 	if (!artifact) {
-		return { ...base, state: input.failed ? "failed" : "loading", title: "" };
+		if (input.failed && isWithdrawnCode(input.failureCode)) {
+			return { ...base, state: "withdrawn", failure: "", title: "" };
+		}
+		return {
+			...base,
+			state: input.failed ? "failed" : "loading",
+			failure: input.failed ? toDesignFailure(input.failureCode) : "",
+			title: "",
+		};
 	}
 
 	const index = Math.max(0, artifact.versions.indexOf(id));
@@ -149,6 +160,7 @@ export function toDesignViewerViewModel(input: ViewerInput): DesignViewerViewMod
 	return {
 		...base,
 		state: artifact.withdrawnAt === null ? "ready" : "withdrawn",
+		failure: "",
 		title: artifact.name,
 		rationale: artifact.rationale,
 		meta: translate("designs.viewer.meta", {

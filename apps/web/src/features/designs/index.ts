@@ -2,8 +2,7 @@
 // `DesignCardView`, parsing its data with `toDesignEntries`), the full-size view the router mounts, and the specimens'
 // pure views for the workshop.
 
-export { designSamples } from "./adapters/design-samples";
-export { designSampleUrl } from "./adapters/in-memory-designs.adapter";
+export { designSamples, designSampleUrl } from "./adapters/design-samples";
 export { designsFeature } from "./designs.feature";
 export { toDesignEntries } from "./services/design-card.mapper";
 export { toDesignViewerViewModel } from "./services/design-viewer.mapper";

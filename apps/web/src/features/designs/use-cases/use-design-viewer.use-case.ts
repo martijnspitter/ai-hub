@@ -3,7 +3,10 @@ import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { isMacPlatform } from "@/shared/lib/platform";
-import { useArtifactsRepository } from "../repositories/use-artifacts.repository";
+import {
+	useArtifactFailuresRepository,
+	useArtifactsRepository,
+} from "../repositories/use-artifacts.repository";
 import { useDesignViewerRepository } from "../repositories/use-design-viewer.repository";
 import { toDesignViewerViewModel } from "../services/design-viewer.mapper";
 import { DesignsServiceToken } from "../services/designs.service";
@@ -20,6 +23,7 @@ export function useDesignViewer(id: string, variantIds: readonly string[]) {
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const artifacts = useArtifactsRepository();
+	const failures = useArtifactFailuresRepository();
 	const viewer = useDesignViewerRepository(scope);
 	const load = useLoadStatusRepository(scope, `artifact:${id}`);
 
@@ -47,6 +51,7 @@ export function useDesignViewer(id: string, variantIds: readonly string[]) {
 		variantIds,
 		artifacts,
 		failed: load === "failed",
+		failureCode: failures[id],
 		viewer,
 		mac: isMacPlatform(),
 	});

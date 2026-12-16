@@ -3,7 +3,10 @@ import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useArtifactsRepository } from "../repositories/use-artifacts.repository";
+import {
+	useArtifactFailuresRepository,
+	useArtifactsRepository,
+} from "../repositories/use-artifacts.repository";
 import { toDesignTile } from "../services/design-card.mapper";
 import { DesignsServiceToken } from "../services/designs.service";
 import type { DesignCardEntry } from "../types/design.types";
@@ -14,6 +17,7 @@ export function useDesignTile(entry: DesignCardEntry, siblings: readonly string[
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const artifacts = useArtifactsRepository();
+	const failures = useArtifactFailuresRepository();
 	const load = useLoadStatusRepository(scope, "artifact");
 
 	useEffect(() => {
@@ -27,6 +31,7 @@ export function useDesignTile(entry: DesignCardEntry, siblings: readonly string[
 			siblings,
 			artifact: artifacts[entry.id],
 			failed: load === "failed",
+			failureCode: failures[entry.id],
 			openLabel: translate("designs.tile.open", { name: entry.name }),
 		}),
 		handlers: {},

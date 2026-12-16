@@ -1,19 +1,22 @@
 // Designs (#786, ADR-0039): agent-written HTML in a thread. The `design@1` card draws one live preview per variant, scaled
 // into the card, inert and mounted only while on screen; a click opens the design full size in the app (`/designs/:id`):
 // width presets, the card's variants, the versions of a design and two versions side by side, with its keys. Every design
-// is in a sandboxed frame loaded from the content URL. The hub's API is not wired yet: the artifacts' metadata comes from
-// the app's in-memory stand-in (the e2e build sets VITE_DESIGNS=1), the content from `mockDesignContent` with the
-// ADR's headers. The last tests run a hostile design and check that the app is untouched and the escape is caught.
+// is in a sandboxed frame loaded from the content URL. The hub is mocked: the artifacts' metadata and version chains from
+// `mockArtifacts` (get_artifact), the content from `mockDesignContent` with the ADR's headers, and a design withdrawn or a
+// version posted while the page is open arrives as an event. The last tests run a hostile design and check that the app
+// is untouched and the escape is caught.
 import type { components } from "../src/shared/api/schema.gen";
-import { mockDesignContent, mockEvilSite } from "./designs-mocks";
+import { mockArtifacts, mockDesignContent, mockEvilSite } from "./designs-mocks";
 import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,
+	hubEvent,
 	message,
 	mockChannels,
 	mockChannelThreads,
 	mockInbox,
+	mockLiveEventStream,
 	mockMarkThreadRead,
 	mockServerInfo,
 	mockSession,
@@ -24,18 +27,20 @@ import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
 
 type Card = components["schemas"]["Card"];
+type DesignCardV1 = components["schemas"]["DesignCardV1"];
 
 const dev = channel("dev");
 const themes = ["light", "dark", "high-contrast"] as const;
 
-/** A `design@1` card (ADR-0039). The generated `Card` type learns its data when the spec does. */
-function designCard(...artifacts: { id: string; name: string; rationale?: string }[]): Card {
+/** A `design@1` card (ADR-0039). */
+function designCard(...artifacts: DesignCardV1["artifacts"]): Card {
+	const data: DesignCardV1 = { artifacts };
 	return {
 		type: "design",
 		version: 1,
-		data: { artifacts },
+		data,
 		text: artifacts.map((a) => `Design ${a.name} (${a.id})`).join("\n"),
-	} as unknown as Card;
+	};
 }
 
 const roomy = { id: "art_sample_roomy", name: "A · Roomy", rationale: "Big rows, easy to hit." };
@@ -68,7 +73,10 @@ async function openThread(page: Page, cards: Card[], fillers = 0) {
 // Tall, so a card of three previews is on screen at once (a preview runs only while it is).
 test.use({ viewport: { width: 1280, height: 1500 } });
 
+let hub: Awaited<ReturnType<typeof mockArtifacts>>;
+
 test.beforeEach(async ({ page }) => {
+	hub = await mockArtifacts(page);
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockChannels(page, [dev]);
@@ -266,7 +274,79 @@ test("a design that is withdrawn says so in the full-size view, with no frame", 
 test("a design the hub doesn't know says it couldn't load it", async ({ page }) => {
 	await mockDesignContent(page);
 	await page.goto("/designs/art_nope");
-	await expect(viewer(page).getByRole("alert")).toHaveText("Couldn't load this design.");
+	await expect(viewer(page).getByRole("alert")).toContainText("This design isn't there");
+});
+
+test("a design that is withdrawn while its card is open shows 'Withdrawn' at once", async ({
+	page,
+}) => {
+	await mockDesignContent(page);
+	const stream = await mockLiveEventStream(page);
+	await openThread(page, [designCard(roomy, compact)]);
+	await expect(tile(page, roomy.id).locator("iframe")).toHaveCount(1);
+	await expect(tile(page, compact.id).locator("iframe")).toHaveCount(1);
+
+	stream.publish(
+		hubEvent(1, "artifact.withdrawn", "thread:msg_root", {
+			artifact_id: roomy.id,
+			thread_id: "msg_root",
+			sha256: `sha-${roomy.id}`,
+		}),
+	);
+	await expect(tile(page, roomy.id)).toHaveAttribute("data-state", "withdrawn");
+	await expect(tile(page, roomy.id)).toContainText("Withdrawn");
+	await expect(tile(page, roomy.id).locator("iframe")).toHaveCount(0);
+	await expect(tile(page, roomy.id).getByRole("link")).toHaveCount(0);
+	// Its sibling is untouched.
+	await expect(tile(page, compact.id).locator("iframe")).toHaveCount(1);
+});
+
+test("the full-size view shows a withdrawal and a new version as they arrive", async ({ page }) => {
+	await mockDesignContent(page);
+	await mockInbox(page, []);
+	const stream = await mockLiveEventStream(page);
+	await page.goto("/designs/art_sample_compact_2");
+	await expect(viewer(page)).toContainText("Version 2 of 2");
+
+	// A third version is posted while the view is open: the chain grows, and `.` steps to it.
+	hub.addCompactVersion();
+	stream.publish(
+		hubEvent(1, "artifact.posted", "thread:msg_root", {
+			artifact_id: "art_sample_compact_3",
+			kind: "design",
+			thread_id: "msg_root",
+			name: "B · Compact",
+			rationale: "A third try: the filter is a toggle.",
+			media_type: "text/html",
+			size: 1024,
+			sha256: "sha-art_sample_compact_3",
+			supersedes: "art_sample_compact_2",
+		}),
+	);
+	await expect(viewer(page)).toContainText("Version 2 of 3");
+	await page.keyboard.press(".");
+	await expect(page).toHaveURL(/\/designs\/art_sample_compact_3/);
+	await expect(viewer(page)).toContainText("Version 3 of 3");
+	await expect(viewer(page).locator("iframe")).toHaveCount(1);
+
+	// The design is taken back: no frame any more, and the viewer says so.
+	stream.publish(
+		hubEvent(2, "artifact.withdrawn", "thread:msg_root", {
+			artifact_id: "art_sample_compact_3",
+			thread_id: "msg_root",
+			sha256: "sha-art_sample_compact_3",
+		}),
+	);
+	await expect(viewer(page)).toContainText("This design was withdrawn by its author.");
+	await expect(viewer(page).locator("iframe")).toHaveCount(0);
+});
+
+test("the link the CLI prints, /designs/<art_id>, opens the viewer", async ({ page }) => {
+	await mockDesignContent(page);
+	await page.goto("/designs/art_sample_tabs");
+	await expect(viewer(page).getByRole("heading", { level: 1, name: "C · Tabs" })).toBeVisible();
+	await expect(frameIn(page, "C · Tabs").getByRole("button", { name: "Finished" })).toBeVisible();
+	expect(hub.asked).toContain("art_sample_tabs");
 });
 
 test.describe("the hostile design (ADR-0039, decision 4)", () => {

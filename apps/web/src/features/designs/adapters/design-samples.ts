@@ -1,4 +1,4 @@
-// The stand-in's designs (#786): small self-contained pages, as an agent would post them (inline CSS and script, no
+// Sample designs (#786), for the workshop's specimens and the e2e specs: small self-contained pages, as an agent would post them (inline CSS and script, no
 // network), in `samples/*.html` (the e2e specs read the same files to serve them from their mock of the content
 // endpoint). `hostile` and `runaway` are what ADR-0039 decision 4 is tested with: everything a malicious design would try.
 
@@ -70,7 +70,12 @@ const html: Readonly<Record<string, string>> = {
 	art_sample_runaway: runaway,
 };
 
-/** A sample design's HTML; null for an id the stand-in doesn't know. */
-export function designHtml(id: string): string | null {
+/** A sample design's HTML; null for an id the samples don't have. */
+function designHtml(id: string): string | null {
 	return html[id] ?? null;
+}
+
+/** A sample design's HTML as a `data:` URL: what the workshop's specimens load (still sandboxed in their frame), with no request. */
+export function designSampleUrl(id: string): string {
+	return `data:text/html;charset=utf-8,${encodeURIComponent(designHtml(id) ?? "")}`;
 }
