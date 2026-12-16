@@ -20,6 +20,7 @@ func TestSetupOfKeepsOnlyWhatTheHubTakes(t *testing.T) {
 	results := []setupcheck.Result{
 		setupcheck.Failure("skill", "/Users/anna/.claude", "hub skill install\nand then \x1b[31mmore"),
 		{ID: "harness", Status: setupcheck.Skipped, Detail: "/opt/pi", Fix: "ignored: a skipped check has no fix"},
+		setupcheck.Failure("harness2", "x", "run `/Users/anna/tools/pi --version` yourself, then ~/bin/hub doctor"),
 		setupcheck.Failure("Not An Id", "x", "x"),
 		setupcheck.Failure("daemon", "x", long),
 		setupcheck.Pass("ok", "/somewhere"),
@@ -31,6 +32,7 @@ func TestSetupOfKeepsOnlyWhatTheHubTakes(t *testing.T) {
 	want := []client.RunnerSetupCheck{
 		{Id: "skill", Status: client.RunnerSetupFail, Fix: "hub skill install and then [31mmore"},
 		{Id: "harness", Status: client.RunnerSetupSkipped},
+		{Id: "harness2", Status: client.RunnerSetupFail, Fix: "run `pi --version` yourself, then hub doctor"},
 		{Id: "daemon", Status: client.RunnerSetupFail, Fix: strings.Repeat("x", 199) + "…"},
 		{Id: "ok", Status: client.RunnerSetupOk},
 	}

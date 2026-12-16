@@ -135,16 +135,34 @@ func cleanVersion(v string) string {
 	return v
 }
 
-// cleanFix is a fix on one line without control characters, cut to the hub's limit.
+// cleanFix is a fix on one line without control characters and without a path of the machine (a word holding a path,
+// such as a harness binary set by HUB_DAEMON_HARNESS_BIN, keeps only its last element: ADR-0013), cut to the hub's limit.
 func cleanFix(fix string) string {
-	fix = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+	words := strings.Fields(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) && !unicode.IsSpace(r) {
 			return -1
 		}
 		return r
-	}, fix)), " ")
+	}, fix))
+	for i, w := range words {
+		words[i] = withoutPath(w)
+	}
+	fix = strings.Join(words, " ")
 	if r := []rune(fix); len(r) > maxSetupFix {
 		fix = string(r[:maxSetupFix-1]) + "…"
 	}
 	return fix
+}
+
+// withoutPath is a word with any path in it cut to its last element: `/opt/tools/pi` → `pi`, "`~/bin/pi" → "`pi".
+func withoutPath(w string) string {
+	i := strings.IndexAny(w, "/~")
+	if i < 0 {
+		return w
+	}
+	end := strings.LastIndex(w, "/")
+	if end < i {
+		return w[:i] + w[i+1:]
+	}
+	return w[:i] + w[end+1:]
 }
