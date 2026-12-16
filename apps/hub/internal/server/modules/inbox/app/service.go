@@ -117,7 +117,7 @@ var (
 	errInvalidCursor = kernel.Invalid("invalid_cursor", "the cursor is not valid", "Pass next_cursor from the previous page unchanged.")
 	errInvalidState  = kernel.Invalid("invalid_inbox_state", "unknown inbox item state",
 		"Use pending, delivered, acked, done or dismissed.")
-	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply, ask, follow or confused.")
+	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply, ask, follow, confused or scheduled_message_failed.")
 )
 
 // CanSeeScope reports whether a may see events with an "actor:<id>" scope: those of a's own unit, so a person
@@ -274,7 +274,7 @@ func (s *Service) otherRunnersThreads(ctx context.Context, a auth.Actor) ([]stri
 func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, skip []string) (string, error) {
 	now := s.clock.Now()
 	params := store.LockNextDeliverableParams{
-		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), SkipThreadIds: skip, OnlyThreadIds: a.Session.OnlyThreads(),
+		RecipientID: a.ID, Now: now, Kind: f.kind(), ExceptKind: exceptKind(a, f), ThreadID: f.threadID(), SkipThreadIds: skip, OnlyThreadIds: a.Session.OnlyThreads(),
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("next_inbox_item", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -289,6 +289,17 @@ func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, skip 
 			return decision(row, events, err)
 		})
 	return out.Result, err
+}
+
+// exceptKind is the kind next_inbox_item doesn't hand an agent unless it asks for it by kind: the notice that a scheduled
+// message wasn't posted (#309) has no message to wake the agent for, so a poller that takes what comes (the daemon) never gets it.
+// The agent reads it in its inbox list, or with kind=scheduled_message_failed.
+func exceptKind(a auth.Actor, f Filter) *string {
+	if f.Kind != "" || !kernel.HasPrefix(a.ID, "agt") {
+		return nil
+	}
+	k := domain.KindScheduledMessageFailed
+	return &k
 }
 
 // Ack marks one of the actor's items as taken.

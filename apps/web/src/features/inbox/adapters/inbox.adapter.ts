@@ -3,7 +3,7 @@ import { createToken } from "@/core/di/container";
 import { toAskDetail } from "@/features/asks";
 import { toMessage } from "@/features/channels";
 import type { components } from "@/shared/api/schema.gen";
-import type { InboxAsk, InboxItem } from "../types/inbox.types";
+import type { InboxAsk, InboxItem, InboxScheduled } from "../types/inbox.types";
 
 export interface IInboxAdapter {
 	/** Your open inbox items, newest first (`list_inbox`, all pages). */
@@ -40,6 +40,8 @@ export function createInboxAdapter(client: HubApiClient): IInboxAdapter {
 						createdAt: item.created_at,
 						message: toMessage(item.message),
 						ask: item.ask ? toAsk(item.ask) : null,
+						scheduledId: item.scheduled_message?.id ?? "",
+						scheduled: item.scheduled_message ? toScheduled(item.scheduled_message) : null,
 					})),
 				);
 				after = page.next_cursor ?? undefined;
@@ -69,6 +71,16 @@ export function createInboxAdapter(client: HubApiClient): IInboxAdapter {
 				}),
 			);
 		},
+	};
+}
+
+function toScheduled(scheduled: components["schemas"]["ScheduledMessage"]): InboxScheduled {
+	return {
+		id: scheduled.id,
+		kind: scheduled.kind,
+		body: scheduled.body,
+		failureCode: scheduled.failure?.code ?? "",
+		failureMessage: scheduled.failure?.message ?? "",
 	};
 }
 

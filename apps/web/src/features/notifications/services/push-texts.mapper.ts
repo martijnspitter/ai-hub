@@ -14,6 +14,7 @@ export function toPushTexts(): PushTexts {
 		ask: translate("push.kind.ask"),
 		follow: translate("push.kind.follow"),
 		confused: translate("push.kind.confused"),
+		scheduled_message_failed: translate("push.kind.scheduled_message_failed"),
 	};
 	return { title: translate("app.name"), kinds, fallback: translate("push.kind.other") };
 }

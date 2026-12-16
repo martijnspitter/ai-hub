@@ -1448,7 +1448,8 @@ export interface paths {
          * List my inbox
          * @description Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
          *     direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
-         *     (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+         *     (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message; one that tells you a scheduled
+         *     message was not posted (`scheduled_message_failed`, #309) embeds that scheduled message too.
          *     Without `state`, only open items (pending, delivered, acked) are listed.
          */
         get: operations["list_inbox"];
@@ -6239,6 +6240,8 @@ export interface components {
             message_id: string;
             thread_id: string;
             space_id: string;
+            /** @description `sch_…`. `scheduled_message_failed` items only (#309): the scheduled message that was not posted; `message_id` is its would-be message. */
+            scheduled_id?: string;
         };
         /** @description The payload of `inbox.item_delivered` (inbox module): records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt. */
         InboxItemDeliveredPayload: {
@@ -7426,10 +7429,11 @@ export interface components {
          *     `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
          *     reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
          *     the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
-         *     dm over reply.
+         *     dm over reply. `scheduled_message_failed` (#309) tells the author that a message they scheduled was not posted: see the
+         *     item's `scheduled_message` (its `failure` says why). Clients must tolerate kinds they don't know.
          * @enum {string}
          */
-        InboxItemKind: "mention" | "dm" | "reply" | "ask" | "follow" | "confused";
+        InboxItemKind: "mention" | "dm" | "reply" | "ask" | "follow" | "confused" | "scheduled_message_failed";
         /**
          * @description `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
          *     acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
@@ -7442,13 +7446,23 @@ export interface components {
             kind: components["schemas"]["InboxItemKind"];
             state: components["schemas"]["InboxItemState"];
             recipient: components["schemas"]["Actor"];
-            /** @description The message that needs your attention. */
+            /**
+             * @description The message that needs your attention. For `scheduled_message_failed`, the id the scheduled message would have had
+             *     (`ScheduledMessage.message_id`): no such message exists.
+             */
             message_id: string;
             /** @description The thread it is in (its root message's id). */
             thread_id: string;
             /** @description The space (`spc_…`) it is in, a channel or a direct conversation. */
             channel_id: string;
+            /**
+             * @description The message that needs your attention. For `scheduled_message_failed` it is a stand-in so that clients that don't know the
+             *     kind still show a row: a message by you with the scheduled text (empty once cancelled). It was never posted; use
+             *     `scheduled_message`.
+             */
             message: components["schemas"]["Message"];
+            /** @description Items of kind `scheduled_message_failed` only. The scheduled message that was not posted, as it is now (its `failure` says why). */
+            scheduled_message?: components["schemas"]["ScheduledMessage"];
             /** @description Items of kind `ask` only. The ask the message is the question of, as it is now. */
             ask?: components["schemas"]["Ask"];
             /** @description Items in an agent's inbox only. Whether the agent may wake up for it in talk mode (#155). */
@@ -11690,6 +11704,52 @@ export interface operations {
                      *           },
                      *           "created_at": "2026-12-01T10:10:00Z",
                      *           "updated_at": "2026-12-01T10:10:00Z"
+                     *         },
+                     *         {
+                     *           "id": "inb_01jd7k6n9fexbr5q2w8y3zt4hy",
+                     *           "kind": "scheduled_message_failed",
+                     *           "state": "pending",
+                     *           "recipient": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *             "handle": "bob",
+                     *             "display_name": "Bob"
+                     *           },
+                     *           "message_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hz",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *           "message": {
+                     *             "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hz",
+                     *             "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *             "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *             "author": {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *               "handle": "bob",
+                     *               "display_name": "Bob"
+                     *             },
+                     *             "body": "Checking on the PR, is CI green yet?",
+                     *             "version": 1,
+                     *             "created_at": "2026-12-01T10:05:00Z"
+                     *           },
+                     *           "scheduled_message": {
+                     *             "id": "sch_01jd7k6n9fexbr5q2w8y3zt4hx",
+                     *             "message_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hz",
+                     *             "kind": "reply",
+                     *             "state": "failed",
+                     *             "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *             "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *             "body": "Checking on the PR, is CI green yet?",
+                     *             "send_at": "2026-12-02T09:00:00Z",
+                     *             "version": 1,
+                     *             "created_at": "2026-12-01T10:05:00Z",
+                     *             "failure": {
+                     *               "code": "thread_not_found",
+                     *               "message": "no thread with this id is visible to you"
+                     *             }
+                     *           },
+                     *           "created_at": "2026-12-02T09:00:15Z",
+                     *           "updated_at": "2026-12-02T09:00:15Z"
                      *         }
                      *       ],
                      *       "next_cursor": null

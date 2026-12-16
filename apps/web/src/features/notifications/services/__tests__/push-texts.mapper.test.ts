@@ -13,6 +13,7 @@ describe("toPushTexts", () => {
 			"follow",
 			"mention",
 			"reply",
+			"scheduled_message_failed",
 		]);
 		expect(texts.kinds.ask).toBe("Someone asks you something");
 		expect(texts.kinds.reply).toBe("Someone replied in your thread");

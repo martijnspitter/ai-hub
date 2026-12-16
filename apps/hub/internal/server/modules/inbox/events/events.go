@@ -21,6 +21,11 @@ const (
 	TypeThreadNotifySet = domain.TypeThreadNotifySet // thread.notify_set
 )
 
+// Kinds of item (inbox.item_created's kind) other modules tell apart.
+const (
+	KindScheduledMessageFailed = domain.KindScheduledMessageFailed // a scheduled message was not posted (#309): there is no message to act on
+)
+
 // Payloads.
 type (
 	// ItemAcked is inbox.item_acked: records that the recipient has taken an item.

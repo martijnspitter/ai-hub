@@ -139,6 +139,10 @@ func renderInbox(w io.Writer, items []client.InboxItem, next *string, all bool) 
 		if i > 0 {
 			_, _ = fmt.Fprintln(w)
 		}
+		if sch := it.ScheduledMessage; it.Kind == client.InboxItemKindScheduledMessageFailed && sch != nil {
+			renderScheduledFailed(w, it, *sch)
+			continue
+		}
 		_, _ = fmt.Fprintf(w, "%s · %s · %s · %s\n  %s in thread %s: %s\n", it.Id, it.Kind, it.State, when(&it.CreatedAt),
 			it.Message.Author.DisplayName+" (@"+it.Message.Author.Handle+")", it.ThreadId, preview(shownBody(it.Message), 100))
 		if a := it.Ask; a != nil {
@@ -150,6 +154,36 @@ func renderInbox(w io.Writer, items []client.InboxItem, next *string, all bool) 
 		}
 	}
 	return footer(w, next, "hub inbox --after %s", "hub read <thread-id> to see a thread · hub inbox done <item-id> once handled")
+}
+
+// renderScheduledFailed prints the item that says a scheduled message was not posted (#309): why, where it was going, what it said,
+// and how to get rid of it. The item is not about a message, so it has no author line.
+func renderScheduledFailed(w io.Writer, it client.InboxItem, sch client.ScheduledMessage) {
+	_, _ = fmt.Fprintf(w, "%s · %s · %s · %s\n  your scheduled message %s was not posted (%s): %s\n", it.Id, it.Kind, it.State, when(&it.CreatedAt),
+		sch.Id, failureCode(sch), failureText(sch))
+	where := "a new thread in " + it.ChannelId
+	if sch.Kind == client.ScheduledMessageKindReply {
+		where = "thread " + it.ThreadId
+	}
+	if body := preview(sch.Body, 100); body != "" {
+		_, _ = fmt.Fprintf(w, "  meant for %s: %s\n  hub scheduled cancel %s once you have copied it\n", where, body, sch.Id)
+		return
+	}
+	_, _ = fmt.Fprintf(w, "  meant for %s (cancelled)\n", where)
+}
+
+func failureCode(sch client.ScheduledMessage) string {
+	if sch.Failure == nil {
+		return "unknown"
+	}
+	return sch.Failure.Code
+}
+
+func failureText(sch client.ScheduledMessage) string {
+	if sch.Failure == nil {
+		return "no reason recorded"
+	}
+	return sch.Failure.Message
 }
 
 func newWaitCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
@@ -269,14 +303,19 @@ func waitForItem(ctx context.Context, sys system, s *session, params client.Next
 }
 
 var waitedKind = map[client.InboxItemKind]string{
-	client.InboxItemKindMention:  "Mention",
-	client.InboxItemKindDM:       "Direct message",
-	client.InboxItemKindReply:    "Reply",
-	client.InboxItemKindAsk:      "Ask",
-	client.InboxItemKindConfused: "Confused about your agent's message",
+	client.InboxItemKindMention:                "Mention",
+	client.InboxItemKindDM:                     "Direct message",
+	client.InboxItemKindReply:                  "Reply",
+	client.InboxItemKindAsk:                    "Ask",
+	client.InboxItemKindConfused:               "Confused about your agent's message",
+	client.InboxItemKindScheduledMessageFailed: "Scheduled message not posted",
 }
 
 func renderWaitedItem(w io.Writer, it client.InboxItem) error {
+	if sch := it.ScheduledMessage; it.Kind == client.InboxItemKindScheduledMessageFailed && sch != nil {
+		renderScheduledFailed(w, it, *sch)
+		return nil
+	}
 	m := it.Message
 	_, _ = fmt.Fprintf(w, "%s in thread %s (inbox item %s)\n\n%s · %s\n", waitedKind[it.Kind], it.ThreadId, it.Id, byline(m), postedAt(m))
 	for _, line := range strings.Split(shownBody(m), "\n") {

@@ -5,7 +5,13 @@ import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { toAskDetail } from "@/features/asks";
 import { renamedMessage } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type { AskState, InboxAsk, InboxItem, ThreadTextAsk } from "../types/inbox.types";
+import type {
+	AskState,
+	InboxAsk,
+	InboxItem,
+	InboxScheduled,
+	ThreadTextAsk,
+} from "../types/inbox.types";
 import {
 	ASK_ANSWERED,
 	ASK_CANCELLED,
@@ -18,6 +24,11 @@ import {
 	INBOX_ITEM_DONE,
 	isAskClosedEvent,
 	isInboxItemEvent,
+	MESSAGE_POSTED,
+	MESSAGE_SCHEDULE_CANCELLED,
+	MESSAGE_SCHEDULE_EDITED,
+	MESSAGE_SCHEDULE_FAILED,
+	MESSAGE_SCHEDULED,
 } from "./inbox-events";
 import { askAnswering } from "./pending-answers.slice";
 
@@ -47,6 +58,11 @@ interface InboxState {
 	readonly loaded: boolean;
 	/** Asks you can see, by the message that is their question: what an item of kind ask shows. */
 	readonly asks: Readonly<Record<string, InboxAsk>>;
+	/**
+	 * Your scheduled messages that wait or failed (#309), by scheduled id: what an item of kind scheduled_message_failed shows
+	 * when it arrived as an event. One that is posted or cancelled is forgotten.
+	 */
+	readonly scheduledNotes: Readonly<Record<string, InboxScheduled>>;
 }
 
 /** The state each event that closes an ask leaves it in. */
@@ -62,6 +78,7 @@ const initialState: InboxState = {
 	bootstrapPending: 0,
 	loaded: false,
 	asks: {},
+	scheduledNotes: {},
 };
 
 // Client-side projection of your inbox: open items only (pending, delivered, acked). Seeded by `list_inbox`, kept live
@@ -82,6 +99,9 @@ const inboxSlice = createSlice({
 					if (item.ask) {
 						state.asks[item.ask.messageId] = { ...item.ask, options: [...item.ask.options] };
 					}
+					if (item.scheduled) {
+						state.scheduledNotes[item.scheduled.id] = item.scheduled;
+					}
 				}
 				state.loaded = true;
 			})
@@ -98,7 +118,11 @@ const inboxSlice = createSlice({
 					state.items,
 					state.items.ids.filter((id) => {
 						const item = state.items.entities[id];
-						return item?.threadId === action.payload && item.kind !== "ask";
+						return (
+							item?.threadId === action.payload &&
+							item.kind !== "ask" &&
+							item.kind !== "scheduled_message_failed"
+						);
 					}),
 				);
 			})
@@ -137,12 +161,54 @@ const inboxSlice = createSlice({
 						}
 						continue;
 					}
+					if (isEventOfType(event, MESSAGE_SCHEDULED)) {
+						const { scheduled_id, message_id, thread_id, body } = event.payload;
+						state.scheduledNotes[scheduled_id] = {
+							id: scheduled_id,
+							kind: message_id === thread_id ? "new_thread" : "reply",
+							body,
+							failureCode: "",
+							failureMessage: "",
+						};
+						continue;
+					}
+					if (isEventOfType(event, MESSAGE_SCHEDULE_EDITED)) {
+						const note = state.scheduledNotes[event.payload.scheduled_id];
+						if (note) {
+							state.scheduledNotes[note.id] = { ...note, body: event.payload.body };
+						}
+						continue;
+					}
+					if (isEventOfType(event, MESSAGE_SCHEDULE_FAILED)) {
+						const { scheduled_id, message_id, thread_id, code, message } = event.payload;
+						const note = state.scheduledNotes[scheduled_id] ?? {
+							id: scheduled_id,
+							kind: message_id === thread_id ? "new_thread" : "reply",
+							body: "",
+						};
+						state.scheduledNotes[scheduled_id] = {
+							...note,
+							failureCode: code,
+							failureMessage: message,
+						};
+						continue;
+					}
+					if (isEventOfType(event, MESSAGE_SCHEDULE_CANCELLED)) {
+						delete state.scheduledNotes[event.payload.scheduled_id];
+						continue;
+					}
+					if (isEventOfType(event, MESSAGE_POSTED)) {
+						if (event.payload.scheduled_id) {
+							delete state.scheduledNotes[event.payload.scheduled_id];
+						}
+						continue;
+					}
 					if (!isInboxItemEvent(event) || event.payload.recipient_id !== state.recipientId) {
 						continue;
 					}
 					const payload = event.payload;
 					if (isEventOfType(event, INBOX_ITEM_CREATED)) {
-						const { item_id, kind, message_id, thread_id, space_id } = event.payload;
+						const { item_id, kind, message_id, thread_id, space_id, scheduled_id } = event.payload;
 						items.addOne(state.items, {
 							id: item_id,
 							kind,
@@ -153,6 +219,8 @@ const inboxSlice = createSlice({
 							createdAt: event.occurred_at,
 							message: null,
 							ask: null,
+							scheduledId: scheduled_id ?? "",
+							scheduled: null,
 						});
 						if (!state.loaded) {
 							state.bootstrapPending += 1;
@@ -195,6 +263,12 @@ export const selectInboxLoaded = (state: InboxRootState) => state.inbox.loaded;
 export const selectInboxCount = (state: InboxRootState) =>
 	state.inbox.loaded ? state.inbox.items.ids.length : state.inbox.bootstrapPending;
 
+/** What the hub said about this scheduled message: its text and why it was not posted, if known. */
+export const selectScheduledNote = (
+	state: InboxRootState,
+	scheduledId: string,
+): InboxScheduled | null => state.inbox.scheduledNotes[scheduledId] ?? null;
+
 /** The ask whose question is this message, if you can see it. */
 export const selectInboxAsk = (state: InboxRootState, messageId: string): InboxAsk | null =>
 	state.inbox.asks[messageId] ?? null;
@@ -206,7 +280,8 @@ export const selectInboxAsk = (state: InboxRootState, messageId: string): InboxA
 export const selectInboxItemIdsBySpace = createSelector([selectInboxItems], (all) => {
 	const out: Record<string, string[]> = {};
 	for (const item of all) {
-		if (item.kind === "ask") {
+		// An ask stays until answered; a scheduled message that wasn't posted is about no message in this space (#309).
+		if (item.kind === "ask" || item.kind === "scheduled_message_failed") {
 			continue;
 		}
 		const ids = out[item.spaceId] ?? [];
@@ -234,7 +309,7 @@ export const selectSpacesNeedingYou = createSelector([selectInboxItems], (all) =
 export const selectInboxItemCountByThread = createSelector([selectInboxItems], (all) => {
 	const out: Record<string, number> = {};
 	for (const item of all) {
-		if (item.kind !== "ask") {
+		if (item.kind !== "ask" && item.kind !== "scheduled_message_failed") {
 			out[item.threadId] = (out[item.threadId] ?? 0) + 1;
 		}
 	}

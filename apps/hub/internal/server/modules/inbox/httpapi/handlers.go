@@ -25,17 +25,22 @@ type AsksByMessage func(ctx context.Context, messageIDs []string) (map[string]ap
 // module implements it. Items in an agent's inbox show theirs (#155).
 type WakesByItem func(ctx context.Context, itemIDs []string) (map[string]api.InboxItemWake, error)
 
+// ScheduledByID returns scheduled messages by id as the API shows them (#309); the messaging module implements it. Items of kind
+// scheduled_message_failed embed theirs.
+type ScheduledByID func(ctx context.Context, ids []string) (map[string]api.ScheduledMessage, error)
+
 // Inbox serves the inbox operations.
 type Inbox struct {
-	svc      *app.Service
-	messages MessagesByID
-	asks     AsksByMessage
-	wakes    WakesByItem
+	svc       *app.Service
+	messages  MessagesByID
+	asks      AsksByMessage
+	wakes     WakesByItem
+	scheduled ScheduledByID
 }
 
 // New creates the handlers.
-func New(svc *app.Service, messages MessagesByID, asks AsksByMessage, wakes WakesByItem) *Inbox {
-	return &Inbox{svc: svc, messages: messages, asks: asks, wakes: wakes}
+func New(svc *app.Service, messages MessagesByID, asks AsksByMessage, wakes WakesByItem, scheduled ScheduledByID) *Inbox {
+	return &Inbox{svc: svc, messages: messages, asks: asks, wakes: wakes, scheduled: scheduled}
 }
 
 // ListInbox implements list_inbox.
@@ -165,18 +170,26 @@ func (h *Inbox) toItem(ctx context.Context, v app.ItemView) (api.InboxItem, erro
 }
 
 func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxItem, error) {
-	ids := make([]string, len(views))
-	var askIDs, agentItems []string
-	for i, v := range views {
-		ids[i] = v.Item.MessageID
-		if v.Item.Kind == domain.KindAsk {
+	var ids, askIDs, agentItems, scheduledIDs []string
+	for _, v := range views {
+		switch v.Item.Kind {
+		case domain.KindScheduledMessageFailed:
+			scheduledIDs = append(scheduledIDs, v.Item.ScheduledID) // no message to embed: the scheduled one stands in for it
+		case domain.KindAsk:
 			askIDs = append(askIDs, v.Item.MessageID)
+			ids = append(ids, v.Item.MessageID)
+		default:
+			ids = append(ids, v.Item.MessageID)
 		}
 		if v.Recipient.Kind == string(auth.KindAgent) {
 			agentItems = append(agentItems, v.Item.ID)
 		}
 	}
 	messages, err := h.messages(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	scheduled, err := h.scheduled(ctx, scheduledIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -190,7 +203,15 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 	}
 	out := make([]api.InboxItem, len(views))
 	for i, v := range views {
+		var sch *api.ScheduledMessage
 		m, ok := messages[v.Item.MessageID]
+		if v.Item.Kind == domain.KindScheduledMessageFailed {
+			found, there := scheduled[v.Item.ScheduledID]
+			if !there {
+				return nil, fmt.Errorf("inbox item %s: scheduled message %s not found", v.Item.ID, v.Item.ScheduledID)
+			}
+			sch, m, ok = &found, standIn(found, v.Recipient), true
+		}
 		if !ok {
 			return nil, fmt.Errorf("inbox item %s: message %s not found", v.Item.ID, v.Item.MessageID)
 		}
@@ -200,6 +221,7 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 			MessageId: v.Item.MessageID, ThreadId: v.Item.ThreadID, ChannelId: v.Item.SpaceID, Message: m,
 			CreatedAt: v.Item.CreatedAt, UpdatedAt: v.Item.UpdatedAt, LeaseExpiresAt: v.Item.LeaseExpiresAt,
 		}
+		out[i].ScheduledMessage = sch
 		if ask, ok := asks[v.Item.MessageID]; ok && v.Item.Kind == domain.KindAsk {
 			out[i].Ask = &ask
 		}
@@ -208,6 +230,18 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 		}
 	}
 	return out, nil
+}
+
+// standIn is the message an item of kind scheduled_message_failed shows in `message`, which every item has: the text the scheduled
+// message would have posted, by its author (the recipient). It was never posted; clients that know the kind read `scheduled_message`.
+func standIn(s api.ScheduledMessage, author auth.Profile) api.Message {
+	m := api.Message{
+		Id: s.MessageId, ThreadId: s.ThreadId, ChannelId: s.ChannelId, Author: toActor(author), Body: s.Body, Version: 1, CreatedAt: s.CreatedAt,
+	}
+	if s.Cards != nil {
+		m.Cards = s.Cards
+	}
+	return m
 }
 
 func toActor(p auth.Profile) api.Actor {

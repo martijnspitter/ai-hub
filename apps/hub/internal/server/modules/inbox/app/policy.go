@@ -22,6 +22,8 @@ type Threads interface {
 	DirectParticipants(ctx context.Context, tx pgx.Tx, spaceID string) ([]string, error)
 	// ThreadAuthors returns everyone who has posted in the thread.
 	ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error)
+	// ScheduledMessage returns who wrote a scheduled message and the space it goes to (#309), or "" when it is unknown.
+	ScheduledMessage(ctx context.Context, tx pgx.Tx, scheduledID string) (authorID, spaceID string, err error)
 }
 
 // Actors is what the policy reads about recipients, through the command's transaction. The identity module
@@ -74,6 +76,10 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 		return deleted(ctx, tx, e)
 	case messagingevents.TypeReactionAdded:
 		return p.confused(ctx, tx, e)
+	case messagingevents.TypeMessageScheduleFailed:
+		return p.scheduleFailed(ctx, tx, e)
+	case messagingevents.TypeMessageScheduleCancelled:
+		return scheduleCancelled(ctx, tx, e)
 	}
 	return nil, nil
 }
@@ -142,6 +148,59 @@ func (p Policy) confused(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		MessageID: r.MessageID, ThreadID: r.ThreadID, SpaceID: r.SpaceID,
 	}
 	return []eventstore.NewEvent{itemEvent(item.ItemID, to, item)}, nil
+}
+
+// scheduleFailed tells the author of a scheduled message that it was not posted (#309): an item of kind scheduled_message_failed
+// for them only (never their owner, never their agent), unless they are deactivated. The item points at the scheduled message;
+// the message it would have been, its thread and its space are where it was going. One item per scheduled message.
+func (p Policy) scheduleFailed(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var f messagingevents.MessageScheduleFailed
+	if err := e.Decode(&f); err != nil {
+		return nil, err
+	}
+	authorID, spaceID, err := p.threads.ScheduledMessage(ctx, tx, f.ScheduledID)
+	if err != nil || authorID == "" {
+		return nil, err
+	}
+	deactivated, err := p.actors.Deactivated(ctx, tx, []string{authorID})
+	if err != nil {
+		return nil, err
+	}
+	told, err := store.New(tx).ItemsOfScheduled(ctx, f.ScheduledID)
+	if err != nil {
+		return nil, err
+	}
+	to := domain.ScheduleFailedRecipient(authorID, deactivated[authorID], len(told) > 0)
+	if to == "" {
+		return nil, nil
+	}
+	item := domain.ItemCreated{
+		ItemID: kernel.NewID("inb"), RecipientID: to, Kind: domain.KindScheduledMessageFailed,
+		MessageID: f.MessageID, ThreadID: f.ThreadID, SpaceID: spaceID, ScheduledID: f.ScheduledID,
+	}
+	return []eventstore.NewEvent{itemEvent(item.ItemID, to, item)}, nil
+}
+
+// scheduleCancelled resolves the author's item for a scheduled message they cancelled (#309): they have dealt with it.
+func scheduleCancelled(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var c messagingevents.MessageScheduleCancelled
+	if err := e.Decode(&c); err != nil {
+		return nil, err
+	}
+	rows, err := store.New(tx).OpenItemsOfScheduled(ctx, c.ScheduledID)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]domain.Item, len(rows))
+	for i, r := range rows {
+		items[i] = toItem(r)
+	}
+	var out []eventstore.NewEvent
+	for _, ev := range domain.SettleScheduled(items) {
+		d := ev.(domain.ItemDone)
+		out = append(out, itemEvent(d.ItemID, d.RecipientID, ev))
+	}
+	return out, nil
 }
 
 // deleted dismisses the open items of a deleted message (#99).

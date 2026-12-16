@@ -2,6 +2,7 @@ import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { toAskContextViewModel } from "@/features/asks";
+import { failureWords } from "@/features/scheduled-messages";
 import { paths } from "@/shared/lib/paths";
 import {
 	type AskConfirmation,
@@ -20,7 +21,11 @@ const kinds: Record<InboxItemKind, TranslationKey> = {
 	ask: "inbox.kind.ask",
 	follow: "inbox.kind.follow",
 	confused: "inbox.kind.confused",
+	scheduled_message_failed: "inbox.kind.scheduledFailed",
 };
+
+/** How much of the scheduled text the row shows. */
+const snippetLength = 200;
 
 /** How the fixed answers of approve and wake asks read; a choice's options are shown as they are. */
 const answerLabels: Record<string, TranslationKey> = {
@@ -42,6 +47,9 @@ export function toInboxItemViewModel(
 		narrow: false,
 	},
 ): InboxItemViewModel {
+	if (item.kind === "scheduled_message_failed") {
+		return toScheduledFailedViewModel({ item, channelName });
+	}
 	return {
 		id: item.id,
 		why:
@@ -55,6 +63,9 @@ export function toInboxItemViewModel(
 				: translate("channels.name", { name: channelName }),
 		time: formatDateTime(item.createdAt),
 		body: item.message?.body ?? "",
+		reason: null,
+		icon: null,
+		openLabel: translate("inbox.open"),
 		target:
 			channelName === null
 				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
@@ -73,6 +84,42 @@ export function toInboxItemViewModel(
 						contexts,
 					)
 				: null,
+	};
+}
+
+/**
+ * An item that says a scheduled message was not posted (#309): why, where it was going and the start of what it said. It
+ * is about no message, so it has no author, and "open" goes to the Scheduled list, where the text can be copied or cancelled.
+ */
+function toScheduledFailedViewModel({ item, channelName }: InboxRecord): InboxItemViewModel {
+	const scheduled = item.scheduled;
+	const place =
+		channelName === null
+			? translate("inbox.where.direct")
+			: translate("channels.name", { name: channelName });
+	const text = (scheduled?.body ?? "").trim();
+	return {
+		id: item.id,
+		why: translate(kinds[item.kind]),
+		author: "",
+		where: translate(
+			scheduled?.kind === "reply" ? "inbox.scheduled.whereReply" : "inbox.scheduled.whereNew",
+			{ place },
+		),
+		time: formatDateTime(item.createdAt),
+		body: text.length > snippetLength ? `${text.slice(0, snippetLength - 1)}…` : text,
+		reason: failureWords(
+			{ code: scheduled?.failureCode ?? "", message: scheduled?.failureMessage ?? "" },
+			place,
+		),
+		icon: "blocked",
+		openLabel: translate("inbox.scheduled.open"),
+		target:
+			channelName === null
+				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
+				: { kind: "channel", channel: channelName, threadId: item.threadId },
+		path: paths.scheduled,
+		ask: null,
 	};
 }
 

@@ -20,4 +20,5 @@ type InboxItem struct {
 	UpdatedAt      time.Time
 	Seq            int64
 	LeaseExpiresAt *time.Time
+	ScheduledID    string
 }

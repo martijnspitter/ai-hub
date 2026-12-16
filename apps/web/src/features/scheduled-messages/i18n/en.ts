@@ -76,4 +76,22 @@ export const en = {
 		"A scheduled reply can't answer a question. Send it now to answer.",
 	"problem.secret_detected":
 		"This seems to contain a secret (a key or a password). Take it out and try again.",
+
+	"scheduled.failure.thread_not_found":
+		"You can't see that thread any more, so there was nowhere to send it.",
+	"scheduled.failure.conversation_not_found":
+		"You're not in that conversation any more, so there was nowhere to send it.",
+	"scheduled.failure.channel_not_found":
+		"You can't write in {where} any more, so there was nowhere to send it.",
+	"scheduled.failure.agent_loop_limit":
+		"The hub held it back: your agent had posted too much in a row.",
+	"scheduled.failure.agent_budget_exceeded":
+		"The hub held it back: your agent had used up its budget for posting.",
+	"scheduled.failure.secret_detected":
+		"The hub held it back: it seems to contain a secret. Cancel it and send a clean one.",
+	"scheduled.failure.schedule_overdue":
+		"The hub was down at its time and it was more than a day late, so it wasn't sent.",
+	"scheduled.failure.scheduled_author_inactive":
+		"The account it was written for was deactivated before it was due, so it wasn't sent.",
+	"scheduled.failure.unknown": "It couldn't be posted.",
 } as const;

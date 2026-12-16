@@ -71,8 +71,8 @@ func (q *Queries) DeliverableThreads(ctx context.Context, arg DeliverableThreads
 }
 
 const insertItem = `-- name: InsertItem :exec
-INSERT INTO inbox_items (id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq)
-VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $7, $8)
+INSERT INTO inbox_items (id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, scheduled_id)
+VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $7, $8, $9)
 `
 
 type InsertItemParams struct {
@@ -84,6 +84,7 @@ type InsertItemParams struct {
 	SpaceID     string
 	CreatedAt   time.Time
 	Seq         int64
+	ScheduledID string
 }
 
 func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) error {
@@ -96,12 +97,13 @@ func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) error {
 		arg.SpaceID,
 		arg.CreatedAt,
 		arg.Seq,
+		arg.ScheduledID,
 	)
 	return err
 }
 
 const itemByID = `-- name: ItemByID :one
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE id = $1
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items WHERE id = $1
 `
 
 func (q *Queries) ItemByID(ctx context.Context, id string) (InboxItem, error) {
@@ -119,12 +121,51 @@ func (q *Queries) ItemByID(ctx context.Context, id string) (InboxItem, error) {
 		&i.UpdatedAt,
 		&i.Seq,
 		&i.LeaseExpiresAt,
+		&i.ScheduledID,
 	)
 	return i, err
 }
 
+const itemsOfScheduled = `-- name: ItemsOfScheduled :many
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items WHERE scheduled_id = $1::text ORDER BY seq
+`
+
+// Every item for a scheduled message, open or not: one failure gives one item, however often its event is seen.
+func (q *Queries) ItemsOfScheduled(ctx context.Context, scheduledID string) ([]InboxItem, error) {
+	rows, err := q.db.Query(ctx, itemsOfScheduled, scheduledID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxItem
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientID,
+			&i.Kind,
+			&i.State,
+			&i.MessageID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Seq,
+			&i.LeaseExpiresAt,
+			&i.ScheduledID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listItems = `-- name: ListItems :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items
 WHERE recipient_id = $1::text AND state = ANY($2::text[])
   AND seq < $3::bigint
   AND ($4::text[] IS NULL OR thread_id = ANY($4::text[]))
@@ -168,6 +209,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]InboxIt
 			&i.UpdatedAt,
 			&i.Seq,
 			&i.LeaseExpiresAt,
+			&i.ScheduledID,
 		); err != nil {
 			return nil, err
 		}
@@ -180,7 +222,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]InboxIt
 }
 
 const lockItem = `-- name: LockItem :one
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE id = $1 FOR UPDATE
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items WHERE id = $1 FOR UPDATE
 `
 
 // Locks the item for a state change, before the append lock, so two changes to one item queue up instead of deadlocking.
@@ -199,18 +241,20 @@ func (q *Queries) LockItem(ctx context.Context, id string) (InboxItem, error) {
 		&i.UpdatedAt,
 		&i.Seq,
 		&i.LeaseExpiresAt,
+		&i.ScheduledID,
 	)
 	return i, err
 }
 
 const lockNextDeliverable = `-- name: LockNextDeliverable :one
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items
 WHERE recipient_id = $1::text
   AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= $2::timestamptz)))
   AND ($3::text IS NULL OR kind = $3::text)
-  AND ($4::text IS NULL OR thread_id = $4::text)
-  AND NOT (thread_id = ANY(COALESCE($5::text[], '{}')))
-  AND ($6::text[] IS NULL OR thread_id = ANY($6::text[]))
+  AND ($4::text IS NULL OR kind <> $4::text)
+  AND ($5::text IS NULL OR thread_id = $5::text)
+  AND NOT (thread_id = ANY(COALESCE($6::text[], '{}')))
+  AND ($7::text[] IS NULL OR thread_id = ANY($7::text[]))
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED
@@ -220,6 +264,7 @@ type LockNextDeliverableParams struct {
 	RecipientID   string
 	Now           time.Time
 	Kind          *string
+	ExceptKind    *string
 	ThreadID      *string
 	SkipThreadIds []string
 	OnlyThreadIds []string
@@ -233,6 +278,7 @@ func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverab
 		arg.RecipientID,
 		arg.Now,
 		arg.Kind,
+		arg.ExceptKind,
 		arg.ThreadID,
 		arg.SkipThreadIds,
 		arg.OnlyThreadIds,
@@ -250,12 +296,13 @@ func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverab
 		&i.UpdatedAt,
 		&i.Seq,
 		&i.LeaseExpiresAt,
+		&i.ScheduledID,
 	)
 	return i, err
 }
 
 const lockOpenItemsInThread = `-- name: LockOpenItemsInThread :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items
 WHERE recipient_id = $1::text AND thread_id = $2::text
   AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq
@@ -289,6 +336,7 @@ func (q *Queries) LockOpenItemsInThread(ctx context.Context, arg LockOpenItemsIn
 			&i.UpdatedAt,
 			&i.Seq,
 			&i.LeaseExpiresAt,
+			&i.ScheduledID,
 		); err != nil {
 			return nil, err
 		}
@@ -389,7 +437,7 @@ func (q *Queries) NotifyModesOf(ctx context.Context, arg NotifyModesOfParams) ([
 }
 
 const openItemsInThreadOfKinds = `-- name: OpenItemsInThreadOfKinds :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items
 WHERE thread_id = $1::text AND recipient_id = ANY($2::text[])
   AND kind = ANY($3::text[]) AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq
@@ -423,6 +471,7 @@ func (q *Queries) OpenItemsInThreadOfKinds(ctx context.Context, arg OpenItemsInT
 			&i.UpdatedAt,
 			&i.Seq,
 			&i.LeaseExpiresAt,
+			&i.ScheduledID,
 		); err != nil {
 			return nil, err
 		}
@@ -435,7 +484,7 @@ func (q *Queries) OpenItemsInThreadOfKinds(ctx context.Context, arg OpenItemsInT
 }
 
 const openItemsOfMessage = `-- name: OpenItemsOfMessage :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
 `
 
 // The items of a message that still need attention, to dismiss them when it is deleted.
@@ -460,6 +509,7 @@ func (q *Queries) OpenItemsOfMessage(ctx context.Context, messageID string) ([]I
 			&i.UpdatedAt,
 			&i.Seq,
 			&i.LeaseExpiresAt,
+			&i.ScheduledID,
 		); err != nil {
 			return nil, err
 		}
@@ -472,7 +522,7 @@ func (q *Queries) OpenItemsOfMessage(ctx context.Context, messageID string) ([]I
 }
 
 const openItemsOfMessageOfKind = `-- name: OpenItemsOfMessageOfKind :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items
 WHERE message_id = $1::text AND kind = $2::text AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq
 `
@@ -504,6 +554,47 @@ func (q *Queries) OpenItemsOfMessageOfKind(ctx context.Context, arg OpenItemsOfM
 			&i.UpdatedAt,
 			&i.Seq,
 			&i.LeaseExpiresAt,
+			&i.ScheduledID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const openItemsOfScheduled = `-- name: OpenItemsOfScheduled :many
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at, scheduled_id FROM inbox_items
+WHERE scheduled_id = $1::text AND state IN ('pending', 'delivered', 'acked')
+ORDER BY seq
+`
+
+// The open items for a scheduled message (#309), to resolve them when its author cancels it.
+func (q *Queries) OpenItemsOfScheduled(ctx context.Context, scheduledID string) ([]InboxItem, error) {
+	rows, err := q.db.Query(ctx, openItemsOfScheduled, scheduledID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxItem
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientID,
+			&i.Kind,
+			&i.State,
+			&i.MessageID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Seq,
+			&i.LeaseExpiresAt,
+			&i.ScheduledID,
 		); err != nil {
 			return nil, err
 		}

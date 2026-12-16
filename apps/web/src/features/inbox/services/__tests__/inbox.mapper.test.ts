@@ -15,6 +15,9 @@ const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItem
 	where: "",
 	time: "",
 	body: "",
+	reason: null,
+	icon: null,
+	openLabel: "",
 	target: { kind: "channel", channel: "dev", threadId: "msg_1" },
 	path: "/channels/dev/threads/msg_1",
 	ask: answers && {
@@ -111,6 +114,8 @@ describe("a confused item (#359)", () => {
 			spaceId: "spc_dev",
 			createdAt: "2026-12-01T10:00:00Z",
 			ask: null,
+			scheduledId: "",
+			scheduled: null,
 			message: {
 				id: "msg_1",
 				threadId: "msg_1",
@@ -155,6 +160,8 @@ describe("the note of an ask (#406)", () => {
 			spaceId: "spc_dev",
 			createdAt: "2026-12-01T10:00:00Z",
 			message: null,
+			scheduledId: "",
+			scheduled: null,
 			ask: {
 				id: "ask_1",
 				kind,
@@ -227,5 +234,79 @@ describe("the toast of an answer that can still be undone", () => {
 	it("says a note goes with it, so a lost or wrong note can still be undone (#734)", () => {
 		expect(toPendingAnswerViewModel("approve", true)).toBe("Answered: Approve, with a note");
 		expect(toPendingAnswerViewModel("SQLite", true)).toBe("Answered: SQLite, with a note");
+	});
+});
+
+describe("an item that says a scheduled message wasn't posted (#309)", () => {
+	const record = (
+		failureCode: string,
+		kind: "new_thread" | "reply",
+		channelName: string | null,
+		body = "Checking on the PR, is CI green yet?",
+		failureMessage = "",
+	): InboxRecord => ({
+		channelName,
+		item: {
+			id: "inb_1",
+			kind: "scheduled_message_failed",
+			state: "pending",
+			messageId: "msg_new",
+			threadId: "msg_root",
+			spaceId: "spc_dev",
+			createdAt: "2026-12-02T09:00:15Z",
+			message: null,
+			ask: null,
+			scheduledId: "sch_1",
+			scheduled: { id: "sch_1", kind, body, failureCode, failureMessage },
+		},
+	});
+
+	it("says why, in plain words, where it was going and what it said, and opens the Scheduled list", () => {
+		const vm = toInboxItemViewModel(record("thread_not_found", "reply", "dev"), null);
+		expect(vm).toMatchObject({
+			why: "Couldn't send your scheduled message",
+			author: "",
+			where: "Reply in #dev",
+			body: "Checking on the PR, is CI green yet?",
+			reason: "You can't see that thread any more, so there was nowhere to send it.",
+			icon: "blocked",
+			path: "/scheduled",
+			openLabel: "Open scheduled messages",
+			ask: null,
+		});
+		expect(toItemSelection(vm)).toEqual({ itemId: "inb_1", path: "/scheduled" });
+	});
+
+	it("has a reason for every failure code the hub records, and the hub's words for one it doesn't know", () => {
+		const reason = (code: string, message = "") =>
+			toInboxItemViewModel(record(code, "new_thread", null, "x", message), null).reason;
+		for (const code of [
+			"thread_not_found",
+			"conversation_not_found",
+			"channel_not_found",
+			"scheduled_author_inactive",
+			"agent_loop_limit",
+			"agent_budget_exceeded",
+			"secret_detected",
+			"schedule_overdue",
+		]) {
+			expect(reason(code), code).not.toMatch(/couldn't be posted/);
+		}
+		expect(reason("schedule_overdue")).toContain("more than a day late");
+		expect(reason("something_new", "the hub said so")).toBe("the hub said so");
+		expect(reason("")).toBe("It couldn't be posted.");
+	});
+
+	it("names a new thread, a direct conversation, and shortens a long text", () => {
+		const vm = toInboxItemViewModel(
+			record("schedule_overdue", "new_thread", null, `${"a".repeat(300)}`),
+			null,
+		);
+		expect(vm.where).toBe("New thread in Direct conversation");
+		expect(vm.body).toHaveLength(200);
+		expect(vm.body.endsWith("…")).toBe(true);
+		expect(
+			toInboxItemViewModel(record("schedule_overdue", "new_thread", null, ""), null).body,
+		).toBe("");
 	});
 });

@@ -70,7 +70,8 @@ func (p Policy) decideWake(ctx context.Context, tx pgx.Tx, e eventstore.Recorded
 	if err := e.Decode(&it); err != nil {
 		return nil, err
 	}
-	if !kernel.HasPrefix(it.RecipientID, "agt") {
+	// A scheduled message that wasn't posted (#309) has no message to wake the agent for: it only tells it.
+	if !kernel.HasPrefix(it.RecipientID, "agt") || it.Kind == inboxevents.KindScheduledMessageFailed {
 		return nil, nil
 	}
 	events, _, err := p.waker.decide(ctx, tx, it.RecipientID, it.ItemID, domain.ModeTalk, e.OccurredAt, true)

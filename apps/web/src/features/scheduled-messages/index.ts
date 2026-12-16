@@ -9,6 +9,7 @@ export { useScheduledMessagesRepository } from "./repositories/use-scheduled-mes
 export { scheduledMessagesFeature } from "./scheduled-messages.feature";
 export { toSchedulePickerViewModel } from "./services/schedule-picker.mapper";
 export { relativeOf, toDateInput, toTimeInput, whenOf } from "./services/schedule-time.mapper";
+export { failureWords } from "./services/scheduled-failure.mapper";
 export { ScheduledMessagesServiceToken } from "./services/scheduled-messages.service";
 export {
 	inSendOrder,
@@ -17,7 +18,6 @@ export {
 export type {
 	ScheduleDraft,
 	ScheduledCancellation,
-	ScheduledFailure,
 	ScheduledMessage,
 	SchedulePickerHandlers,
 	SchedulePickerViewModel,

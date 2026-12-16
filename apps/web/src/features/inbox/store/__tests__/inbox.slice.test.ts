@@ -13,6 +13,7 @@ import {
 	selectInboxItemIdsBySpace,
 	selectInboxItems,
 	selectOpenTextAsksByThread,
+	selectScheduledNote,
 } from "../inbox.slice";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
@@ -67,6 +68,8 @@ const item = (id: string): InboxItem => ({
 	createdAt: "2026-12-01T09:00:00Z",
 	message: null,
 	ask: null,
+	scheduledId: "",
+	scheduled: null,
 });
 const root = (state: ReturnType<typeof inboxReducer>) => ({ inbox: state });
 
@@ -121,6 +124,8 @@ describe("inbox slice", () => {
 			createdAt: "2026-12-01T10:00:00Z",
 			message: null,
 			ask: null,
+			scheduledId: "",
+			scheduled: null,
 		});
 		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
 		state = inboxReducer(
@@ -281,5 +286,108 @@ describe("inbox slice", () => {
 			]),
 		);
 		expect(selectInboxAsk(root(state), "msg_q")?.state).toBe("cancelled");
+	});
+});
+
+describe("a scheduled message that wasn't posted (#309)", () => {
+	const scheduled = event("message.scheduled", {
+		scheduled_id: "sch_1",
+		message_id: "msg_new",
+		thread_id: "msg_new",
+		space_id: "spc_dev",
+		author_id: "usr_anna",
+		body: "Restart the swarm.",
+		send_at: "2026-12-02T15:00:00Z",
+	});
+	const failed = event("message.schedule_failed", {
+		scheduled_id: "sch_1",
+		message_id: "msg_new",
+		thread_id: "msg_new",
+		code: "schedule_overdue",
+		message: "It is more than 24 hours late.",
+	});
+	const itemEvent = event("inbox.item_created", {
+		item_id: "inb_sch",
+		recipient_id: "usr_anna",
+		kind: "scheduled_message_failed",
+		message_id: "msg_new",
+		thread_id: "msg_new",
+		space_id: "spc_dev",
+		scheduled_id: "sch_1",
+	});
+	const open = () => {
+		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
+		state = inboxReducer(state, inboxLoaded([]));
+		return inboxReducer(state, eventsReceived([scheduled, failed, itemEvent]));
+	};
+
+	it("shows what it said and why it failed from the author's own events", () => {
+		const state = open();
+		expect(selectInboxItems(root(state)).map((it) => [it.id, it.kind, it.scheduledId])).toEqual([
+			["inb_sch", "scheduled_message_failed", "sch_1"],
+		]);
+		expect(selectScheduledNote(root(state), "sch_1")).toEqual({
+			id: "sch_1",
+			kind: "new_thread",
+			body: "Restart the swarm.",
+			failureCode: "schedule_overdue",
+			failureMessage: "It is more than 24 hours late.",
+		});
+	});
+
+	it("is read from list_inbox's embedded scheduled message too", () => {
+		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
+		const listed: InboxItem = {
+			...item("inb_sch"),
+			kind: "scheduled_message_failed",
+			scheduledId: "sch_2",
+			scheduled: {
+				id: "sch_2",
+				kind: "reply",
+				body: "Is CI green?",
+				failureCode: "thread_not_found",
+				failureMessage: "no thread",
+			},
+		};
+		state = inboxReducer(state, inboxLoaded([listed]));
+		expect(selectScheduledNote(root(state), "sch_2")?.failureCode).toBe("thread_not_found");
+	});
+
+	it("marks no space or thread unread, and reading a thread doesn't remove it", () => {
+		let state = open();
+		expect(selectInboxItemIdsBySpace(root(state))).toEqual({});
+		expect(selectInboxItemCountByThread(root(state))).toEqual({});
+		state = inboxReducer(state, inboxThreadReading("msg_new"));
+		expect(selectInboxItems(root(state)).map((it) => it.id)).toEqual(["inb_sch"]);
+	});
+
+	it("is forgotten when it is edited into its place, cancelled or posted", () => {
+		let state = inboxReducer(
+			open(),
+			eventsReceived([
+				event("message.schedule_edited", {
+					scheduled_id: "sch_1",
+					message_id: "msg_new",
+					thread_id: "msg_new",
+					body: "Restart the swarm on #309.",
+					send_at: "2026-12-02T16:00:00Z",
+					version: 2,
+				}),
+			]),
+		);
+		expect(selectScheduledNote(root(state), "sch_1")?.body).toBe("Restart the swarm on #309.");
+		state = inboxReducer(
+			state,
+			eventsReceived([
+				event("message.schedule_cancelled", {
+					scheduled_id: "sch_1",
+					message_id: "msg_new",
+					thread_id: "msg_new",
+				}),
+				event("inbox.item_done", { item_id: "inb_sch", recipient_id: "usr_anna" }),
+			]),
+		);
+		expect(selectScheduledNote(root(state), "sch_1")).toBeNull();
+		expect(selectInboxItems(root(state))).toEqual([]);
 	});
 });

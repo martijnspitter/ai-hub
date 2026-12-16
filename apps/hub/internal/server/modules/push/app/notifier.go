@@ -105,6 +105,9 @@ func (n *Notifier) Handle(ctx context.Context, e eventstore.Recorded) error {
 	if err := e.Decode(&item); err != nil {
 		return err
 	}
+	if item.Kind == inboxevents.KindScheduledMessageFailed {
+		return nil // its thread may not exist (a scheduled new thread): a notification would open nothing
+	}
 	subs, err := n.q.SubscriptionsOfUser(ctx, item.RecipientID) // only people have any
 	if err != nil || len(subs) == 0 {
 		return err
