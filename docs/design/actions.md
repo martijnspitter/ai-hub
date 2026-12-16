@@ -240,6 +240,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.back` | Go back one view in the command centre | In a command's form |  | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | Everywhere | `?` | `change_command_centre` |
 | `notice.dismiss` | Dismiss a notice | Everywhere |  | `dismiss_notice` |
+| `onboarding.sendTest` | Send the first message to your agent | Everywhere |  | `test_onboarding` |
 | `onboarding.dismiss` | Hide the Get started checklist | Everywhere |  | `dismiss_onboarding` |
 | `session.devSignIn` | Sign in with the dev login | Everywhere |  | `create_dev_session` |
 | `session.signOut` | Sign out | Everywhere |  | `delete_session` |

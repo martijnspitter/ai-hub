@@ -582,6 +582,108 @@ for (const theme of themes) {
 			}
 		});
 
+		// Get started, the proof steps (#800): each step ✓ and ✗, the test message's stages and a stall for each reason,
+		// All set, and a phone's width. The moment they are drawn at is fixed, so "last seen" reads the same everywhere.
+		test.describe("onboarding proof", () => {
+			test("every step in each state, the stages, one stall per reason, All set and the phone's width", async ({
+				page,
+			}) => {
+				await open(page, theme);
+				const specimens = page.locator("#workshop-onboarding");
+				const frame = (part: string, name: string) =>
+					specimens.locator(`[data-specimen-part="${part}"] [data-frame="${name}"]`);
+
+				// Set up your machine: the one command and both facts ✗, then ✓ with no command.
+				const machineTodo = frame("machine", "fresh");
+				await expect(machineTodo.locator('[data-step="machine"]')).toHaveAttribute(
+					"data-state",
+					"todo",
+				);
+				await expect(machineTodo).toContainText("curl -fsSL https://hub.acme.test/install | sh");
+				await expect(machineTodo.locator('[data-ok="false"]')).toHaveCount(2);
+				const machineDone = frame("machine", "ready");
+				await expect(machineDone.locator('[data-step="machine"]')).toHaveAttribute(
+					"data-state",
+					"done",
+				);
+				await expect(machineDone).not.toContainText("curl -fsSL");
+				await expect(machineDone.locator('[data-ok="true"]')).toHaveCount(2);
+
+				// Your agent is running: to do, ✗ with two fixes, ✗ offline, ✓.
+				await expect(frame("agent", "fresh")).toContainText("Not seen yet");
+				const checks = frame("agent", "broken");
+				await expect(checks.locator('[data-step="agent"]')).toHaveAttribute(
+					"data-state",
+					"problem",
+				);
+				await expect(checks.locator('[data-ok="false"]')).toHaveCount(2);
+				await expect(checks).toContainText("hub update");
+				await expect(checks).toContainText("hub skill install");
+				const offline = frame("agent", "offline");
+				await expect(offline).toContainText("Offline");
+				await expect(offline).toContainText("Last seen 14 min ago");
+				await expect(offline).toContainText("hub daemon start");
+				const running = frame("agent", "ready");
+				await expect(running.locator('[data-step="agent"]')).toHaveAttribute("data-state", "done");
+				await expect(running).toContainText("Online");
+				await expect(running).toContainText("adam-laptop · pi");
+
+				// Test it: the field, the four stages, and a stall for each reason.
+				await expect(frame("test", "compose").getByRole("textbox")).toHaveValue(
+					/^Hi! This is my first/,
+				);
+				await expect(
+					frame("test", "compose").getByRole("button", { name: "Send to your agent" }),
+				).toBeVisible();
+				const stage = (name: string, key: string) =>
+					frame("test", name).locator(`[data-stage="${key}"]`);
+				await expect(stage("waiting", "waiting_for_machine")).toHaveAttribute(
+					"data-state",
+					"current",
+				);
+				await expect(stage("picked-up", "picked_up")).toContainText("Picked up by adam-laptop");
+				await expect(stage("picked-up", "picked_up")).toHaveAttribute("data-state", "current");
+				await expect(stage("working", "working")).toHaveAttribute("data-state", "current");
+				await expect(stage("answered", "answered")).toContainText("Answered in 4 s");
+				await expect(stage("answered", "answered")).toHaveAttribute("data-state", "done");
+				const stall = (name: string) => frame("test", name).getByRole("alert");
+				await expect(stall("stall-offline")).toContainText("Your machine is offline");
+				await expect(stall("stall-offline")).toContainText("hub daemon status");
+				await expect(stage("stall-offline", "waiting_for_machine")).toHaveAttribute(
+					"data-state",
+					"stalled",
+				);
+				await expect(stall("stall-failed")).toContainText("Your agent's session failed");
+				await expect(stall("stall-failed")).toContainText("no API key for the model");
+				await expect(stage("stall-failed", "working")).toHaveAttribute("data-state", "stalled");
+				await expect(stall("stall-limit")).toContainText("Your agent hit a usage limit");
+				await expect(
+					stall("stall-limit").getByRole("link", { name: "Open your inbox" }),
+				).toBeVisible();
+
+				// All set, and the phone's width.
+				const allSet = frame("all-set", "all-set");
+				await expect(allSet).toContainText("You're all set");
+				await expect(allSet).toContainText("Your agent answers you from your own machine.");
+				await expect(allSet).toContainText("0.4.0");
+				const phone = frame("all-set", "phone");
+				expect((await phone.boundingBox())?.width).toBeLessThanOrEqual(352);
+				await expect(phone.getByRole("alert")).toContainText("Your agent's session failed");
+			});
+
+			// One shot per part (the section is taller than the viewport).
+			for (const part of ["machine", "agent", "test", "all-set"]) {
+				test(`onboarding proof: the ${part} specimens as they look`, async ({ page }, info) => {
+					await open(page, theme);
+					const target = page.locator(`#workshop-onboarding [data-specimen-part="${part}"]`);
+					await target.scrollIntoViewIfNeeded();
+					await expect(target).toBeVisible();
+					await animationsDone(page);
+					await shoot(target, `workshop-onboarding-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,
