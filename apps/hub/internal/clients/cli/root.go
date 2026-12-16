@@ -138,7 +138,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "machine-readable JSON output")
-	root.PersistentFlags().StringVar(&opts.server, "server", "", "hub base URL (default $HUB_SERVER or "+defaultServer+")")
+	root.PersistentFlags().StringVar(&opts.server, "server", "", "hub base URL (default: $HUB_SERVER, else the hub you last signed in to with --server, else "+defaultServer+")")
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
 		newInfoCmd(opts, stdout),

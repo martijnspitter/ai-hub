@@ -24,6 +24,14 @@
   call `os.Getenv` in non-test code. Tests set it per test with `setenv(t, "HUB_SERVER", …)` (`testenv_test.go`), never
   `t.Setenv`, which forbids `t.Parallel()`; each test also gets its own `HUB_CONFIG_DIR`. Add `t.Parallel()` to a test
   unless it touches process-global state (`t.Setenv("PATH"|"HOME", …)`, the working directory, a fixed port).
+- **The default hub** (`defaultserver.go`, #799): `hub login --server <url>` saves the hub as this machine's default in `config.json` in the
+  config dir (a setting, not a secret). `serverURL` is the one place that resolves a hub, for every command and `hub daemon` alike: `--server`,
+  then `HUB_SERVER` (the daemon's `daemon.env` fills it in beneath the environment), then the saved hub, then `http://127.0.0.1:8080`. Only an
+  explicit `--server` saves (a `HUB_SERVER` set for one shell never overwrites the default); `hub logout` forgets the token, not the hub.
+  **`deploy/install.sh`** (served by every hub at `/install`, `internal/server/installscript`) runs these commands as its setup steps and skips
+  a step by reading their answers: the exit code of `hub whoami` and the lines `hub skill status` and `hub daemon status` print
+  (`Runner <id> on <hub>: <presence>`, `Background daemon: running`). `install_contract_test.go` pins those, and the script's greps with them:
+  change a line and the script together.
 - **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
   incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on
   stderr. `hub info` and `hub login` check `get_server_info` themselves; `hub logout` sends no version, so signing out

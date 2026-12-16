@@ -36,6 +36,9 @@ Signing in with Google (whenever the hub doesn't offer dev login, or with --goog
 the URL in your browser unless --no-browser). Approve the sign-in there, signed in to Google, and this machine gets
 a token. Google's client secrets stay on the hub.
 
+With --server <url>, the hub becomes this machine's default (config.json in the config dir): later commands, hub daemon
+included, need no --server. The order is --server, then HUB_SERVER, then that saved hub, then http://127.0.0.1:8080.
+
 Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGIN=true): the email (default: git config user.email) is all it takes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -88,8 +91,7 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 			if err != nil {
 				return err
 			}
-			entry := credential{Handle: tok.Me.User.Handle, Email: string(tok.Me.User.Email), SavedAt: time.Now().UTC()}
-			if err := saveLogin(cmd.Context(), opts.sys, server, tok.Token, entry, stderr); err != nil {
+			if err := keepLogin(cmd.Context(), opts, server, tok, stderr); err != nil {
 				return err
 			}
 			if opts.json {
@@ -104,6 +106,30 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 	cmd.Flags().StringVar(&name, "name", "", "dev login: display name for a new account (default: git config user.name)")
 	cmd.Flags().StringVar(&tokenName, "token-name", "", "label for this token (default: hub CLI on <hostname>)")
 	return cmd
+}
+
+// keepLogin stores the token of a sign-in to server and remembers the hub (rememberHub).
+func keepLogin(ctx context.Context, opts *options, server string, tok *client.TokenResponse, stderr io.Writer) error {
+	entry := credential{Handle: tok.Me.User.Handle, Email: string(tok.Me.User.Email), SavedAt: time.Now().UTC()}
+	if err := saveLogin(ctx, opts.sys, server, tok.Token, entry, stderr); err != nil {
+		return err
+	}
+	return rememberHub(opts, server, stderr)
+}
+
+// rememberHub makes the hub the person named with --server their default (#799), so no later command needs the flag.
+// Only an explicit --server does it: a HUB_SERVER set for one shell, or the local default, never overwrites it.
+func rememberHub(opts *options, server string, stderr io.Writer) error {
+	if opts.server == "" || savedServer(opts.sys.env) == server {
+		return nil
+	}
+	if err := saveServer(opts.sys.env, server); err != nil {
+		return &exitError{code: ExitConfig, msg: "signed in, but couldn't save " + server + " as your default hub: " + err.Error(), hint: "set HUB_SERVER=" + server + " instead"}
+	}
+	if !opts.json {
+		_, _ = fmt.Fprintf(stderr, "%s is your default hub now: no --server or HUB_SERVER needed.\n", server)
+	}
+	return nil
 }
 
 // printSignedIn says who is signed in, then offers the hub skill stub (#607) on a terminal.
