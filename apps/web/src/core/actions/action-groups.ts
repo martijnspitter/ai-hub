@@ -10,6 +10,7 @@ export type ActionGroup =
 	| "channel"
 	| "inbox"
 	| "scheduled"
+	| "designs"
 	| "agent"
 	| "extensions"
 	| "composer"
@@ -23,6 +24,7 @@ export const actionGroups: readonly ActionGroup[] = [
 	"channel",
 	"inbox",
 	"scheduled",
+	"designs",
 	"agent",
 	"extensions",
 	"composer",
@@ -36,6 +38,7 @@ const labels: Readonly<Record<ActionGroup, TranslationKey>> = {
 	channel: "actionGroup.channel",
 	inbox: "actionGroup.inbox",
 	scheduled: "actionGroup.scheduled",
+	designs: "actionGroup.designs",
 	agent: "actionGroup.agent",
 	extensions: "actionGroup.extensions",
 	composer: "actionGroup.composer",
@@ -57,6 +60,7 @@ export type ActionPlace =
 	| "direct"
 	| "inbox"
 	| "scheduled"
+	| "design"
 	| "agent"
 	| "settings"
 	| "swarms"
@@ -72,6 +76,7 @@ export const placeGroups: Readonly<Record<ActionPlace, readonly ActionGroup[]>> 
 	direct: ["channel"],
 	inbox: ["inbox"],
 	scheduled: ["scheduled"],
+	design: ["designs"],
 	agent: ["agent"],
 	settings: ["preferences"],
 	swarms: ["agent"],
@@ -84,6 +89,7 @@ const placeLabels: Readonly<Record<ActionPlace, TranslationKey>> = {
 	direct: "actionPlace.direct",
 	inbox: "actionPlace.inbox",
 	scheduled: "actionPlace.scheduled",
+	design: "actionPlace.design",
 	agent: "actionPlace.agent",
 	settings: "actionPlace.settings",
 	swarms: "actionPlace.swarms",

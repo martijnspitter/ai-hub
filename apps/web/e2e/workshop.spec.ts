@@ -458,6 +458,75 @@ for (const theme of themes) {
 			}
 		});
 
+		// Designs (#786, ADR-0039): the design@1 card with its live previews, a tile in each state and the full-size view. The
+		// sample designs are `data:` pages in sandboxed frames: no request leaves the workshop.
+		test.describe("designs", () => {
+			test("the card's previews run, every state is drawn, and the full-size view shows its frames", async ({
+				page,
+			}) => {
+				await open(page, theme);
+				const specimens = page.locator("#workshop-designs");
+				const card = specimens.locator('[data-specimen-part="card"]');
+				// The previews run only while on screen: the card is far down the page.
+				await card.scrollIntoViewIfNeeded();
+				await expect(card.locator("[data-design-tile]")).toHaveCount(3);
+				for (const name of ["A · Roomy", "B · Compact", "C · Tabs"]) {
+					await expect(
+						card
+							.frameLocator(`iframe[title="Preview of ${name}"]`)
+							.getByRole("heading", { name: "Uploads" }),
+					).toBeAttached();
+				}
+				await expect(card.locator("iframe")).toHaveCount(3);
+				for (const frame of await card.locator("iframe").all()) {
+					await expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+				}
+
+				const states = specimens.locator('[data-specimen-part="states"]');
+				await expect(states.locator('[data-state="loading"]')).toContainText("Loading the design…");
+				await expect(states.locator('[data-state="failed"]')).toContainText(
+					"Couldn't load this design.",
+				);
+				const withdrawn = states.locator('[data-state="withdrawn"]');
+				await expect(withdrawn).toContainText("Withdrawn");
+				await expect(states.locator("iframe")).toHaveCount(0);
+
+				const viewers = specimens.locator('[data-specimen-part="viewer"]');
+				await expect(viewers.locator('[data-frame="desktop"]')).toContainText("A · Roomy");
+				await expect(
+					viewers.locator('[data-frame="phone"]').locator("[data-design-frame]"),
+				).toHaveCount(1);
+				const compare = viewers.locator('[data-frame="compare"]');
+				await expect(compare.locator("[data-design-frame]")).toHaveCount(2);
+				await expect(compare.getByRole("button", { name: "Compare", pressed: true })).toBeVisible();
+				await expect(viewers.locator('[data-frame="withdrawn"]')).toContainText(
+					"This design was withdrawn by its author.",
+				);
+				await expect(
+					viewers
+						.frameLocator('iframe[title="B · Compact · Version 2"]')
+						.getByRole("button", { name: "Show failed only" }),
+				).toBeVisible();
+			});
+
+			// One shot per part (the section is taller than the viewport).
+			for (const part of ["card", "states", "viewer"]) {
+				test(`designs: the ${part} as they look`, async ({ page }, info) => {
+					await open(page, theme);
+					const target = page.locator(`#workshop-designs [data-specimen-part="${part}"]`);
+					await target.scrollIntoViewIfNeeded();
+					await expect(target).toBeVisible();
+					if (part !== "states") {
+						await expect(
+							target.frameLocator("iframe").first().getByRole("heading", { name: "Uploads" }),
+						).toBeVisible();
+					}
+					await animationsDone(page);
+					await shoot(target, `workshop-designs-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,

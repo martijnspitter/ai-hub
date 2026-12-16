@@ -20,6 +20,8 @@ import { commandCentreFeature } from "@/features/command-centre";
 import { commandResultsFeature } from "@/features/command-results";
 import { commandRunsFeature } from "@/features/command-runs";
 import { connectionsFeature } from "@/features/connections";
+import { designsFeature } from "@/features/designs";
+import { designsSpecimensFeature } from "@/features/designs-specimens";
 import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
 import { hubCommandsFeature } from "@/features/hub-commands";
@@ -65,6 +67,8 @@ export const features = [
 	scheduledMessagesSpecimensFeature,
 	asksFeature,
 	cardsFeature,
+	designsFeature,
+	designsSpecimensFeature,
 	chatFeature,
 	commandResultsFeature,
 	newThreadFeature,

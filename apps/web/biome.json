@@ -8,7 +8,14 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!dist", "!playwright-report", "!test-results", "!**/*.gen.ts"]
+		"includes": [
+			"**",
+			"!dist",
+			"!playwright-report",
+			"!test-results",
+			"!**/*.gen.ts",
+			"!src/features/designs/adapters/samples"
+		]
 	},
 	"formatter": {
 		"enabled": true,

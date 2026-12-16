@@ -23,6 +23,10 @@ export const excludedContexts: readonly (readonly [string, string])[] = [
 	["inbox-item", "scheduled-message"],
 	// The Scheduled list is a page of its own: no thread is open beside it.
 	["scheduled-message", "thread"],
+	// A design full size (#786) is a page of its own: no thread, no swarm tabs and no list rows beside it.
+	["design-viewer", "thread"],
+	["design-viewer", "swarms"],
+	["design-viewer", "list"],
 	// The selected row of a list is one kind of item: a granted access, a sub-agent or a session.
 	// A channel's page has no list of your agent's sessions (`C` starts a thread there, `c` copies a session's command).
 	["channel", "own-session"],

@@ -692,4 +692,26 @@ describe("toCardViewModels", () => {
 		]);
 		expect(toCardViewModels(cards)).toEqual([]);
 	});
+
+	it("draws design@1 as its entries, and leaves out one whose data is not a list of artifacts", () => {
+		const data = {
+			artifacts: [
+				{ id: "art_a", name: "A · Roomy", rationale: "Big rows" },
+				{ id: "art_b", name: "B · Compact" },
+			],
+		};
+		expect(toCardViewModels([{ type: "design", version: 1, data }])).toEqual([
+			{
+				kind: "design@1",
+				key: "0",
+				entries: [
+					{ id: "art_a", name: "A · Roomy", rationale: "Big rows" },
+					{ id: "art_b", name: "B · Compact", rationale: null },
+				],
+			},
+		]);
+		for (const bad of [{}, { artifacts: [] }, { artifacts: [{ id: 1, name: "x" }] }]) {
+			expect(toCardViewModels([{ type: "design", version: 1, data: bad }])).toEqual([]);
+		}
+	});
 });

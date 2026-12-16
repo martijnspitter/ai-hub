@@ -40,6 +40,14 @@ export const paths = {
 		`/direct/${enc(conversationId)}/threads/${enc(threadId)}`,
 	agentProfile: (agentId: string) => `/agents/${enc(agentId)}`,
 	swarm: (swarmId: string) => `/swarms/${enc(swarmId)}`,
+	/**
+	 * A design (artifact) full size (#786). `variants` are the ids of the card's designs, kept in `?variants=` so the view
+	 * can switch between them; without more than one it stays out.
+	 */
+	design: (artifactId: string, variants: readonly string[] = []) =>
+		variants.length > 1
+			? `/designs/${enc(artifactId)}?variants=${variants.map(enc).join(",")}`
+			: `/designs/${enc(artifactId)}`,
 	/** A thread's path opened at one of its messages (`?message=`). */
 	atMessage: (threadPath: string, messageId: string) => `${threadPath}?message=${enc(messageId)}`,
 } as const;

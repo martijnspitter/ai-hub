@@ -15,6 +15,8 @@ import { en as commandCentre } from "@/features/command-centre/i18n/en";
 import { en as commandResults } from "@/features/command-results/i18n/en";
 import { en as commandRuns } from "@/features/command-runs/i18n/en";
 import { en as connections } from "@/features/connections/i18n/en";
+import { en as designs } from "@/features/designs/i18n/en";
+import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
 import { en as hubCommands } from "@/features/hub-commands/i18n/en";
@@ -76,6 +78,8 @@ export const translations = mergeTranslations(
 	placements,
 	repos,
 	scheduledList,
+	designs,
+	designsSpecimens,
 	scheduledMessages,
 	scheduledMessagesSpecimens,
 	search,

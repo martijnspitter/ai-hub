@@ -2,6 +2,7 @@ import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { toAskContextViewModel } from "@/features/asks";
 import type { Card } from "@/features/channels";
+import { toDesignEntries } from "@/features/designs";
 import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
 	ApprovalCardViewModel,
@@ -89,6 +90,7 @@ const drawers: Readonly<
 	"link@1": (data, key) => toLinkV1(data, key),
 	"table@1": (data, key) => toTableV1(data, key),
 	"chart@1": (data, key) => toChartV1(data, key),
+	"design@1": (data, key) => toDesignV1(data, key),
 	"handoff@1": (data, key) => toHandoffV1(data, key),
 	"external_event@1": toExternalEventV1,
 };
@@ -156,6 +158,11 @@ function toTableV1(data: unknown, key: string): CardViewModel | null {
 			cells: columns.map((_, column) => cells[column] ?? ""),
 		})),
 	};
+}
+
+function toDesignV1(data: unknown, key: string): CardViewModel | null {
+	const entries = toDesignEntries(data);
+	return entries ? { kind: "design@1", key, entries } : null;
 }
 
 function toChartV1(data: unknown, key: string): CardViewModel | null {

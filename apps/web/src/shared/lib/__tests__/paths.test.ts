@@ -10,3 +10,11 @@ describe("paths", () => {
 		expect(paths.channel("a/b c")).toBe("/channels/a%2Fb%20c");
 	});
 });
+
+describe("paths.design", () => {
+	it("opens a design, keeping the card's designs in ?variants= only when there are several", () => {
+		expect(paths.design("art_a")).toBe("/designs/art_a");
+		expect(paths.design("art_a", ["art_a"])).toBe("/designs/art_a");
+		expect(paths.design("art_b", ["art_a", "art_b"])).toBe("/designs/art_b?variants=art_a,art_b");
+	});
+});

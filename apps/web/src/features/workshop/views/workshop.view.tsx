@@ -3,6 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
+import { DesignsSpecimensView } from "@/features/designs-specimens";
 import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
 import { ScheduledMessagesSpecimensView } from "@/features/scheduled-messages-specimens";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
@@ -818,6 +819,7 @@ export function WorkshopView() {
 				<CommandResultSpecimensView />
 				<NewThreadSpecimensView />
 				<ScheduledMessagesSpecimensView />
+				<DesignsSpecimensView />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div
