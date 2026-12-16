@@ -61,6 +61,7 @@ const laptop: Runner = {
 	isolation: { name: "none", version: "" },
 	keep_awake: false,
 	keeping_awake: false,
+	setup: { version: "", checks: [] },
 	can_serve: [webApp, api],
 	can_open_views: [],
 	managed_clones_bytes: 482_344_960,
