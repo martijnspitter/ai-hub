@@ -181,15 +181,9 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 	if ref == "" {
 		return ctx, auth.ErrTokenScope(s, "do that without naming the thread it happens in")
 	}
-	if kernel.HasPrefix(ref, "art") { // an artifact is read where its thread is read (ADR-0039)
-		thread, err := g.artifacts.ThreadOf(ctx, ref)
-		if errors.Is(err, artifactsdomain.ErrNotFound) {
-			return ctx, nil // nothing to read: the operation answers not found
-		}
-		if err != nil {
-			return ctx, err
-		}
-		ref = thread
+	ref, err = g.threadOf(ctx, ref)
+	if err != nil {
+		return ctx, err
 	}
 	switch target.access {
 	case accessRead:
@@ -216,6 +210,19 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 		}
 	}
 	return ctx, nil
+}
+
+// threadOf resolves what a request names to a message or thread the scope check can look up: an artifact is read where its thread is
+// read (ADR-0039). One that doesn't exist stays as it is, and so names nothing: the operation answers not found.
+func (g *sessionGuard) threadOf(ctx context.Context, ref string) (string, error) {
+	if !kernel.HasPrefix(ref, "art") {
+		return ref, nil
+	}
+	thread, err := g.artifacts.ThreadOf(ctx, ref)
+	if errors.Is(err, artifactsdomain.ErrNotFound) {
+		return ref, nil
+	}
+	return thread, err
 }
 
 // runCommandBody is the body of a run_command request, nil for any other.
