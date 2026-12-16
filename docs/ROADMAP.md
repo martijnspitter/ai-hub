@@ -511,10 +511,15 @@ All three are parked by the owner (`priority/later`).
   people and those in a turn, each once) and the sub-agents at work of swarms led from it, `· n working` after the count while
   any is in a turn; the popover lists those in a turn first, then the idle ones, the sub-agents under their lead. A lead
   between turns no longer reads `Agents: 0`.
+- **Done:** Send later (#309, round 14): `send_at` on `post_message`, `reply_to_thread` and `post_direct_message` schedules
+  a message (202 `ScheduledMessage`; list, edit, cancel and send now), a timer reactor posts it once through the normal write
+  path, and one that can't be posted fails with a reason (PR #779); `hub post|reply|dm --at/--in` and `hub scheduled`
+  (#781); "Send later" in the composer (`⌘⇧Enter`, a time picker) and the Scheduled list at `/scheduled` with failed rows and a
+  confirmed cancel (#780, #783); its author gets an inbox item when it fails, linking to `/scheduled` (#782; it put
+  `features/inbox` over the size budget: moving pending answers out is #785).
 
 **Left:**
-- timed messages (#309; failed the gate in round 8: rewrite as "an agent schedules its own follow-up" or close; the
-  owner keeps it for now).
+- move pending answers and the undo window out of `features/inbox`, back under the size budget (#785).
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

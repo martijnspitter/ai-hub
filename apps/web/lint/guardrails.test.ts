@@ -37,6 +37,11 @@ const FEATURE_EXCEPTIONS: Record<string, { max: number; reason: string }> = {
 		reason:
 			"channels, threads, composer and message rendering in one feature; split by concern (#496)",
 	},
+	inbox: {
+		max: 2200,
+		reason:
+			"pending answers and the undo window live here beside the inbox items; move them out (#785)",
+	},
 };
 
 const lines = (file: string) => readFileSync(join(src, file), "utf8").split("\n").length - 1;
