@@ -54,6 +54,18 @@ const items = [
 
 const selected = (page: Page) => page.locator('[aria-current="true"]');
 
+// An item of a space not yet read as a channel links to a direct conversation (`/direct/spc_dev/…`, which also reads
+// `/v1/conversations/spc_dev/threads`, unmocked here), so a key that opens an item waits for the channels to be read first.
+async function inboxReady(page: Page) {
+	const rows = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await expect(rows).toHaveCount(items.length);
+	for (const text of ["First: review", "Second: rotate", "Third: fix"]) {
+		await expect(
+			rows.filter({ hasText: text }).getByRole("link", { name: "Open" }),
+		).toHaveAttribute("href", /^\/channels\/dev\/threads\/msg_[abc]$/);
+	}
+}
+
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
@@ -72,8 +84,7 @@ test("j, k, g g and G move the selection through the inbox and enter opens it", 
 }) => {
 	await mockInbox(page, items);
 	await page.goto("/inbox");
-	const rows = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
-	await expect(rows).toHaveCount(3);
+	await inboxReady(page);
 	await expect(selected(page)).toHaveCount(0);
 
 	await page.keyboard.press("j");
@@ -126,7 +137,7 @@ test("keys typed into a field and enter on a button do not move the selection", 
 }) => {
 	await mockInbox(page, items);
 	await page.goto("/inbox");
-	await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(3);
+	await inboxReady(page);
 	await page.keyboard.press("j");
 	// Enter on the focused "Open" link is the link's own: it still follows it (through the bus).
 	await page
