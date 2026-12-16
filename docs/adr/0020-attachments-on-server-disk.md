@@ -1,6 +1,6 @@
 # ADR-0020: Attachments are stored on the hub server's disk
 
-- **Status:** Accepted
+- **Status:** Accepted; amendment 1 Proposed (ADR-0039, #786): blobs in Postgres first
 - **Date:** 2026-12-01
 - **Design ids:** D30
 
@@ -16,3 +16,11 @@ Messages can carry files (screenshots, logs, test output). Self-hosting must sta
 ## Consequences
 - Backups must include the data directory as well as Postgres.
 - Limits on attachment size and count are enforced by the API.
+
+## Amendment 1 (2026-12-16, Proposed with ADR-0039, #786): blobs live in Postgres first
+
+[ADR-0039](0039-artifacts-blobs-and-sandboxed-html.md) (artifacts) builds the storage interface this ADR asked for and puts its
+first backend in **Postgres** (a `blobs` table, content-addressed), because artifacts are small and the hub has no data
+directory yet: one backup, no orphan files, no volume. The data directory stays the answer for large files: when attachments
+land, a disk backend goes behind the same interface, and backups then include the data directory.
+
