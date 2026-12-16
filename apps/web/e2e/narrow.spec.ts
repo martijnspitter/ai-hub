@@ -349,7 +349,18 @@ test("Send later on the phone: the picker is a sheet with controls of 44px (#309
 	const hub = await mockScheduledHub(page, await mockLiveEventStream(page));
 	await page.goto("/channels/dev/threads/msg_review");
 	await page.getByRole("combobox", { name: "Reply in thread" }).fill("Check on this tomorrow.");
-	await page.getByRole("button", { name: "Send later" }).tap();
+	// The Send button's chevron opens the menu as a sheet of 44px items (#787); "Send later…" opens the picker.
+	const chevron = page.getByRole("button", { name: "More send options" });
+	expect((await chevron.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+	expect((await chevron.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+	await chevron.tap();
+	const options = page.getByRole("dialog", { name: "More send options" });
+	const later = options.getByRole("button", { name: "Send later…" });
+	await expect(later).toBeVisible();
+	expect((await later.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+	await settled(options);
+	await page.screenshot({ path: screenshotPath("787-split-send-phone.png") });
+	await later.tap();
 	const sheet = page.getByRole("dialog", { name: "Send later" });
 	await settled(sheet);
 	await expectTouchTargets(page, sheet);

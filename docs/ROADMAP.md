@@ -517,6 +517,8 @@ All three are parked by the owner (`priority/later`).
   (#781); "Send later" in the composer (`⌘⇧Enter`, a time picker) and the Scheduled list at `/scheduled` with failed rows and a
   confirmed cancel (#780, #783); its author gets an inbox item when it fails, linking to `/scheduled` (#782; it put
   `features/inbox` over the size budget: moving pending answers out is #785).
+- **Done:** one split Send button (#787, round 15): "Send later…" moved from a second button beside the field into the chevron
+  menu of Send (`SplitButton` in `shared/ui`, with its workshop specimens and design-language pattern); `⌘⇧Enter` is unchanged.
 
 **Left:**
 - move pending answers and the undo window out of `features/inbox`, back under the size budget (#785).

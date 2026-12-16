@@ -13,6 +13,7 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useSlashCommands } from "@/features/extensions";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
 import { useMentionableAgents } from "@/features/profiles";
+import { useSendLaterMenu } from "@/features/scheduled-messages";
 import { completeMention, mentionQueryAt, slashQueryAt } from "@/shared/lib/mentions";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
@@ -179,6 +180,17 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 		return result;
 	};
 
+	// What Send later (#309) needs of this composer: its picker's scope, where the message goes, and the place its
+	// "Scheduled (n)" line is about. The send button's menu offers it (#787).
+	const later = {
+		scope: listboxId,
+		where,
+		canSchedule: target !== null && me !== null && text.trim() !== "",
+		spaceId,
+		threadId,
+	};
+	const sendMenu = useSendLaterMenu(later);
+
 	const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
 		if (event.nativeEvent.isComposing) {
 			return;
@@ -227,15 +239,8 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 			})),
 			activeId: suggestions.length > 0 ? `${listboxId}-${activeIndex}` : undefined,
 			answers: toReplyAnswers(asksHere, asker?.display_name ?? null, withoutAnswer),
-			// What Send later (#309) needs of this composer: its picker's scope, where the message goes, and the
-			// place its "Scheduled (n)" line is about.
-			later: {
-				scope: listboxId,
-				where,
-				canSchedule: target !== null && me !== null && text.trim() !== "",
-				spaceId,
-				threadId,
-			},
+			later,
+			sendMenu,
 		},
 		handlers: {
 			onSchedule: schedule,

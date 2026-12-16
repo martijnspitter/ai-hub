@@ -1,4 +1,4 @@
-// Public surface of the scheduled-messages feature (#309): Send later. The chat's composer shows the button, its picker
+// Public surface of the scheduled-messages feature (#309): Send later. The chat's composer shows "Send later…" in its split Send button's menu (#787), its picker
 // and the "Scheduled (n)" line; the shell shows the sidebar row; the Scheduled list (`features/scheduled-list`) reads the
 // store, edits through the picker and cancels through the confirmation; the workshop's specimens (their own feature) draw
 // the picker and the line from the same views and mappers.
@@ -23,6 +23,7 @@ export type {
 	SchedulePickerViewModel,
 } from "./types/scheduled-message.types";
 export { emptyScheduleDraft } from "./types/scheduled-message.types";
+export { useSendLaterMenu } from "./use-cases/use-send-later-menu.use-case";
 export { ScheduleLaterView } from "./views/schedule-later.view";
 export { SchedulePickerView } from "./views/schedule-picker.view";
 export { SchedulePickerDialogView } from "./views/schedule-picker-dialog.view";
