@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -88,8 +89,15 @@ func toRunner(r store.Runner) domain.Runner {
 	return domain.Runner{
 		Exists: true, ID: r.ID, AgentID: r.AgentID, Presence: r.Presence, Revoked: r.RevokedAt != nil,
 		Harnesses: r.Harnesses, Repos: r.Repos, CanServe: r.CanServe, CanOpenViews: r.CanOpenViews, ManagedBytes: r.ManagedClonesBytes, Isolation: r.Isolation, IsolationVersion: r.IsolationVersion,
-		KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake,
+		KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, Setup: SetupOf(r.Setup),
 	}
+}
+
+// SetupOf reads a runner's setup column; a column that can't be read counts as never reported.
+func SetupOf(raw []byte) domain.RunnerSetup {
+	var s domain.RunnerSetup
+	_ = json.Unmarshal(raw, &s)
+	return s
 }
 
 // runnerAgentOf is the agent whose runners a manages or sees: itself with an agent token, a person's own agent.

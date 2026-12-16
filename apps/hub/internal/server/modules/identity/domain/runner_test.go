@@ -3,6 +3,7 @@ package domain
 import (
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -19,6 +20,10 @@ func applyRunner(r Runner, e kernel.Event) Runner {
 	case RunnerInventoryReported:
 		r.Harnesses, r.Repos, r.Isolation, r.IsolationVersion = ev.Harnesses, ev.Repos, ev.Isolation, ev.IsolationVersion
 		r.CanServe, r.ManagedBytes, r.CanOpenViews = ev.CanServe, ev.ManagedClonesBytes, ev.CanOpenViews
+		r.Setup = RunnerSetup{}
+		if ev.Setup != nil {
+			r.Setup = *ev.Setup
+		}
 	case RunnerRevoked:
 		r.Revoked, r.Presence, r.KeepingAwake = true, PresenceOffline, false
 	case RunnerKeepAwakeSet:
@@ -196,6 +201,43 @@ func TestReportStatusRecordsTheViewersARunnerCanOpen(t *testing.T) {
 	)
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{CanOpenViews: []string{"Rex; ls"}})).ThenError("invalid_viewer")
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{CanOpenViews: []string{"a", "b", "c", "d", "e", "f"}})).ThenError("invalid_viewer")
+}
+
+// A runner reports what its daemon found when it checked the machine's setup (#798): recorded when it changes, kept when
+// omitted or the same, carried by later inventory events, checked.
+func TestReportStatusRecordsTheSetupAndOnlyChanges(t *testing.T) {
+	skillFails := RunnerSetup{Version: "0.4.36", Checks: []SetupCheck{{ID: "skill", Status: SetupFail, Fix: "hub skill install"}, {ID: "daemon", Status: SetupOK}}}
+	fixed := RunnerSetup{Version: "0.4.36", Checks: []SetupCheck{{ID: "skill", Status: SetupOK}, {ID: "daemon", Status: SetupOK}}}
+	first := RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}, Setup: &skillFails}
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{Setup: &skillFails})).Then(first, connected)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, first, connected).When(report(PresenceIdle, Inventory{Setup: &skillFails})).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, first, connected).When(report(PresenceIdle, Inventory{})).ThenNothing() // omitted: kept
+	kerneltest.Given(t, Runner{}, applyRunner, registered, first, connected).When(report(PresenceIdle, Inventory{Setup: &fixed})).Then(
+		RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}, Setup: &fixed},
+	)
+	// Another change of the inventory carries the setup along.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, first, connected).When(report(PresenceIdle, Inventory{Harnesses: []string{"pi"}})).Then(
+		RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{"pi"}, Repos: []string{}, Setup: &skillFails},
+	)
+	// A setup with no checks and no version is none: nothing to record for a runner that has none.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Setup: &RunnerSetup{}})).ThenNothing()
+}
+
+func TestReportStatusRefusesAMalformedSetup(t *testing.T) {
+	ok := SetupCheck{ID: "skill", Status: SetupOK}
+	for name, setup := range map[string]RunnerSetup{
+		"an id that isn't lowercase": {Checks: []SetupCheck{{ID: "Skill; rm", Status: SetupOK}}},
+		"an unknown status":          {Checks: []SetupCheck{{ID: "skill", Status: "great"}}},
+		"a duplicate id":             {Checks: []SetupCheck{ok, ok}},
+		"too many checks":            {Checks: make([]SetupCheck, MaxSetupChecks+1)},
+		"a version with spaces":      {Version: "v 1 !", Checks: []SetupCheck{ok}},
+		"a fix with a newline":       {Checks: []SetupCheck{{ID: "skill", Status: SetupFail, Fix: "hub skill install\nrm -rf"}}},
+		"a fix too long":             {Checks: []SetupCheck{{ID: "skill", Status: SetupFail, Fix: strings.Repeat("x", 201)}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Setup: &setup})).ThenError("invalid_setup")
+		})
+	}
 }
 
 func TestKeepAwakeIsOffByDefaultAndRecordsOnlyChanges(t *testing.T) {

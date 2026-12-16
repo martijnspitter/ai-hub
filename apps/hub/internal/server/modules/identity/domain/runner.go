@@ -79,6 +79,9 @@ type RunnerInventoryReported struct {
 	ManagedClonesBytes int64 `json:"managed_clones_bytes,omitempty"`
 	// CanOpenViews are the viewers the runner's daemon can open a session's live view in (#706): "rex". Absent when none and before #706.
 	CanOpenViews []string `json:"can_open_views,omitempty"`
+	// Setup is what the daemon found when it checked the machine's setup for the hub (#798): its version and one check each.
+	// Absent before #798 and from a daemon that didn't check yet.
+	Setup *RunnerSetup `json:"setup,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -144,9 +147,10 @@ type Runner struct {
 	Revoked          bool
 	Harnesses        []string
 	Repos            []string
-	CanServe         []string // the org repos it can work in (#603): the ones it has, and those it clones at the first wake
-	ManagedBytes     int64    // the disk its own clones use (#603)
-	CanOpenViews     []string // the viewers it can open a session's live view in (#706)
+	CanServe         []string    // the org repos it can work in (#603): the ones it has, and those it clones at the first wake
+	ManagedBytes     int64       // the disk its own clones use (#603)
+	CanOpenViews     []string    // the viewers it can open a session's live view in (#706)
+	Setup            RunnerSetup // what its daemon found when it checked the machine's setup (#798)
 	Isolation        string
 	IsolationVersion string
 	KeepAwake        bool // the owner's setting
@@ -172,6 +176,8 @@ var (
 		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
 	errInvalidViewer = kernel.Invalid("invalid_viewer", "a runner's viewers are at most 5 names of lowercase letters, digits, - and _",
 		"Report the viewers the daemon found, e.g. rex; an empty list says there is none.")
+	errInvalidSetup = kernel.Invalid("invalid_setup", "a runner's setup is a version of at most 50 characters and at most 10 checks, each with a lowercase id, a status (ok, fail or skipped) and a fix of at most 200 printable characters",
+		"Report what `hub doctor` finds: ids skill, harness and daemon, each ok, fail or skipped, with the command that fixes a failed one.")
 	errInvalidIsolation = kernel.Invalid("invalid_isolation", "a runner's isolation is none, nono or srt, with a version of at most 50 characters",
 		"Report the sandbox hub daemon --isolation wraps sessions in, and its version.")
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a repo must be a normalised git remote (host/owner/name), at most 200 of them",
@@ -214,6 +220,8 @@ type Inventory struct {
 	CanServe  []string // nil leaves what it reported before
 	// CanOpenViews are the viewers the daemon can open a live view in (#706); nil leaves what it reported before, empty is none.
 	CanOpenViews []string
+	// Setup is the daemon's check of the machine's setup (#798); nil leaves what it reported before.
+	Setup *RunnerSetup
 	// ManagedBytes is the disk the runner's own clones use; nil leaves what it reported before.
 	ManagedBytes *int64
 	// Isolation (none, nono or srt) and its version; "" leaves what it reported before.
@@ -250,6 +258,23 @@ func reportedServes(r Runner, inv Inventory) (canServe []string, managed int64, 
 	return canServe, managed, nil
 }
 
+// reportedViewersAndSetup are the viewers it can open (#706) and its setup checks (#798) after this report: what it reported,
+// else what it reported before.
+func reportedViewersAndSetup(r Runner, inv Inventory) (canOpenViews []string, setup RunnerSetup, err error) {
+	canOpenViews, setup = r.CanOpenViews, r.Setup
+	if inv.CanOpenViews != nil {
+		if canOpenViews = normalizeList(inv.CanOpenViews); len(canOpenViews) > MaxRunnerViewers || !all(canOpenViews, viewerPattern.MatchString) {
+			return nil, RunnerSetup{}, errInvalidViewer
+		}
+	}
+	if inv.Setup != nil {
+		if setup = *inv.Setup; !setup.valid() {
+			return nil, RunnerSetup{}, errInvalidSetup
+		}
+	}
+	return canOpenViews, setup, nil
+}
+
 // ReportStatus records a runner's presence (working, idle or offline) and, when given, its inventory. Only changes
 // are recorded: a report that changes nothing is a heartbeat.
 //
@@ -277,11 +302,9 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 	if err != nil {
 		return nil, err
 	}
-	canOpenViews := r.CanOpenViews
-	if inv.CanOpenViews != nil {
-		if canOpenViews = normalizeList(inv.CanOpenViews); len(canOpenViews) > MaxRunnerViewers || !all(canOpenViews, viewerPattern.MatchString) {
-			return nil, errInvalidViewer
-		}
+	canOpenViews, setup, err := reportedViewersAndSetup(r, inv)
+	if err != nil {
+		return nil, err
 	}
 	isolation, version := r.Isolation, r.IsolationVersion
 	if inv.Isolation != "" {
@@ -292,10 +315,10 @@ func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kern
 	}
 	var out []kernel.Event
 	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) || isolation != r.Isolation || version != r.IsolationVersion ||
-		!slices.Equal(canServe, r.CanServe) || managed != r.ManagedBytes || !slices.Equal(canOpenViews, r.CanOpenViews) {
+		!slices.Equal(canServe, r.CanServe) || managed != r.ManagedBytes || !slices.Equal(canOpenViews, r.CanOpenViews) || !setup.equal(r.Setup) {
 		out = append(out, RunnerInventoryReported{
 			RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos),
-			Isolation: isolation, IsolationVersion: version, CanServe: canServe, ManagedClonesBytes: managed, CanOpenViews: nilIfEmpty(canOpenViews),
+			Isolation: isolation, IsolationVersion: version, CanServe: canServe, ManagedClonesBytes: managed, CanOpenViews: nilIfEmpty(canOpenViews), Setup: setup.forEvent(),
 		})
 	}
 	for _, repo := range repos {

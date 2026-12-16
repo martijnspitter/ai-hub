@@ -281,20 +281,79 @@ func renderRunners(w io.Writer, runners []client.Runner, this string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tAWAKE\tLAST SEEN\tHARNESSES\tISOLATION\tREPOS\tCLONES")
+	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tAWAKE\tLAST SEEN\tSETUP\tHARNESSES\tISOLATION\tREPOS\tCLONES")
 	for _, r := range runners {
 		mark := " "
 		if r.Id == this {
 			mark = "*"
 		}
-		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, awakeLabel(r), when(r.LastSeenAt),
+		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, awakeLabel(r), when(r.LastSeenAt), setupSummary(r.Setup),
 			orDash(strings.Join(r.Harnesses, ", ")), isolationLabel(r.Isolation), orDash(strings.Join(r.Repos, ", ")), humanBytes(r.ManagedClonesBytes))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	_, err := fmt.Fprintln(w, "(* = this machine; REPOS: checked out, CLONES: disk used by the clones the runner made itself, hub runner repos says which repos it can serve; AWAKE: keeping awake now, on = keeps the computer awake while a turn runs, - = off; hub runners keep-awake <id> on|off; revoke a runner with hub runners revoke <id>)")
+	if err := renderRunnerSetups(w, runners); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(w, "(* = this machine; SETUP: what the runner's daemon found when it checked its machine, listed below (hub doctor checks the same here); REPOS: checked out, CLONES: disk used by the clones the runner made itself, hub runner repos says which repos it can serve; AWAKE: keeping awake now, on = keeps the computer awake while a turn runs, - = off; hub runners keep-awake <id> on|off; revoke a runner with hub runners revoke <id>)")
 	return err
+}
+
+// setupSummary is one cell for a runner's setup checks (#798): "ok" when all passed, "2 ✗" for two that failed, "-" when
+// the daemon reported none (it predates them, or hasn't checked yet).
+func setupSummary(s client.RunnerSetup) string {
+	if len(s.Checks) == 0 {
+		return "-"
+	}
+	failed := 0
+	for _, c := range s.Checks {
+		if c.Status == client.RunnerSetupFail {
+			failed++
+		}
+	}
+	if failed == 0 {
+		return "ok"
+	}
+	return fmt.Sprintf("%d ✗", failed)
+}
+
+// renderRunnerSetups lists each runner's setup checks, ✓ or ✗ each, with the fix under a ✗: the same checks and fixes as hub
+// doctor, as the daemon found them on its machine.
+func renderRunnerSetups(w io.Writer, runners []client.Runner) error {
+	for _, r := range runners {
+		if len(r.Setup.Checks) == 0 {
+			continue
+		}
+		title := fmt.Sprintf("\nSetup of %s (%s)", r.Id, r.Name)
+		if r.Setup.Version != "" {
+			title += ", daemon " + strings.TrimPrefix(r.Setup.Version, "v")
+		}
+		if _, err := fmt.Fprintln(w, title+":"); err != nil {
+			return err
+		}
+		for _, c := range r.Setup.Checks {
+			mark := map[client.RunnerSetupCheckStatus]string{client.RunnerSetupOk: "✓", client.RunnerSetupFail: "✗"}[c.Status]
+			if mark == "" {
+				mark = "–"
+			}
+			label := doctorLabels[c.Id]
+			if label == "" {
+				label = c.Id
+			}
+			line := fmt.Sprintf("  %s %s", mark, label)
+			if c.Fix != "" {
+				line += "\n      fix: " + c.Fix
+			}
+			if _, err := fmt.Fprintln(w, line); err != nil {
+				return err
+			}
+		}
+		if _, err := fmt.Fprintln(w); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // awakeLabel is the runner's keep-awake state (#572): "keeping awake" while its daemon holds the idle-sleep assertion,

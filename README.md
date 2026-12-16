@@ -47,7 +47,8 @@ what is already done, so running it again is safe and repairs a half-done setup:
 5. **Checks the machine** (`hub doctor`), so it ends with a ✓ or with what to fix: one line per check (the hub is
    reachable and matches this `hub`, you are signed in, the hub skill is current, the harness starts, the daemon runs on
    this `hub`, its runner is online), each ✗ with the command that fixes it. Run it first whenever something doesn't work
-   (`hub doctor --json` for scripts; exit code 7 when a check failed). Then message your agent from the web app at your
+   (`hub doctor --json` for scripts; exit code 7 when a check failed). The daemon reports the three checks of its own machine
+   (skill, harness, daemon) to the hub, so `hub runners` (and the web) show them per runner, ✓ or ✗ with the fix. Then message your agent from the web app at your
    hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
 
 The script never sees, prints or stores a token: every step is a `hub` command that asks you on your terminal (it reads

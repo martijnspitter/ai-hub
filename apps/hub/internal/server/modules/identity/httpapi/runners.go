@@ -99,6 +99,12 @@ func (h *Identity) ReportRunnerStatus(ctx context.Context, req api.ReportRunnerS
 			inv.IsolationVersion = *req.Body.Isolation.Version
 		}
 	}
+	if req.Body.Setup != nil {
+		inv.Setup = &domain.RunnerSetup{Version: req.Body.Setup.Version, Checks: make([]domain.SetupCheck, len(req.Body.Setup.Checks))}
+		for i, c := range req.Body.Setup.Checks {
+			inv.Setup.Checks[i] = domain.SetupCheck{ID: c.Id, Status: string(c.Status), Fix: c.Fix}
+		}
+	}
 	inv.KeepingAwake = req.Body.KeepingAwake
 	r, err := h.svc.ReportRunnerStatus(ctx, a, string(req.Body.Presence), inv)
 	if err != nil {
@@ -136,8 +142,18 @@ func toAPIRunner(v app.RunnerView) api.Runner {
 	r := v.Runner
 	return api.Runner{
 		Id: r.ID, AgentId: r.AgentID, Name: r.Name, Presence: api.RunnerPresence(r.Presence), PresenceChangedAt: r.PresenceChangedAt,
-		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), CanServe: nonNil(r.CanServe), CanOpenViews: nonNil(r.CanOpenViews), ManagedClonesBytes: r.ManagedClonesBytes, Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
+		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), CanServe: nonNil(r.CanServe), CanOpenViews: nonNil(r.CanOpenViews), ManagedClonesBytes: r.ManagedClonesBytes, Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, Setup: toAPISetup(r.Setup), KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
 	}
+}
+
+// toAPISetup is a runner's setup column; the empty setup for a runner that never reported one.
+func toAPISetup(raw []byte) api.RunnerSetup {
+	s := app.SetupOf(raw)
+	out := api.RunnerSetup{Version: s.Version, Checks: make([]api.RunnerSetupCheck, len(s.Checks))}
+	for i, c := range s.Checks {
+		out.Checks[i] = api.RunnerSetupCheck{Id: c.ID, Status: api.RunnerSetupCheckStatus(c.Status), Fix: c.Fix}
+	}
+	return out
 }
 
 func nonNil(s []string) []string {

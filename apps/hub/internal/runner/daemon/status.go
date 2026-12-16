@@ -12,6 +12,21 @@ import (
 // The runner's status reports: its presence and inventory to the hub every StatusEvery and whenever turns start or
 // end, with the owner's folders for its repos read before each (placements.go).
 
+// RunnerInventory is what a runner reports it can run: harness names and repos as normalised remotes
+// (NormalizeRemote), never local paths.
+type RunnerInventory struct {
+	Harnesses []string
+	Repos     []string
+}
+
+// signalStatus tells the status reporter that something it reports changed.
+func (d *Daemon) signalStatus() {
+	select {
+	case d.turnsChanged <- struct{}{}:
+	default:
+	}
+}
+
 // presence is the runner's presence now: working while a turn runs, else idle.
 func (d *Daemon) presence() client.RunnerPresence {
 	d.mu.Lock()
@@ -27,6 +42,12 @@ func (d *Daemon) presence() client.RunnerPresence {
 func (d *Daemon) reportStatus(ctx context.Context) {
 	tick := time.NewTicker(d.cfg.StatusEvery)
 	defer tick.Stop()
+	setupDone := make(chan struct{})
+	go func() {
+		defer close(setupDone)
+		d.guard("check setup", func() { d.watchSetup(ctx) })
+	}()
+	defer func() { <-setupDone }()
 	for {
 		select {
 		case <-ctx.Done():
@@ -53,7 +74,7 @@ func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
 		views = d.detectViewers(ctx) // Rex installed or removed meanwhile is picked up here (#706)
 	}
 	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
-		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, CanServe: &canServe, ManagedClonesBytes: &managed, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake()), CanOpenViews: views})
+		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, CanServe: &canServe, ManagedClonesBytes: &managed, Isolation: d.isolationReport(), KeepingAwake: ptr(d.keepingAwake()), CanOpenViews: views, Setup: d.setupReport(presence)})
 	if err == nil && resp.JSON200 == nil {
 		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
