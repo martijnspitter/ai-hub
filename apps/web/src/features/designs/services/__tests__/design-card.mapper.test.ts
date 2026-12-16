@@ -73,4 +73,38 @@ describe("toDesignTile", () => {
 			src: null,
 		});
 	});
+
+	it("says why a read failed, in words for the codes the hub gives", () => {
+		expect(
+			toDesignTile({
+				...base,
+				artifact: undefined,
+				failed: true,
+				failureCode: "artifact_not_found",
+			}),
+		).toMatchObject({ state: "failed", failure: expect.stringContaining("isn't there") });
+		expect(
+			toDesignTile({
+				...base,
+				artifact: undefined,
+				failed: true,
+				failureCode: "artifact_content_missing",
+			}).failure,
+		).toContain("content is gone");
+		expect(
+			toDesignTile({ ...base, artifact: undefined, failed: true, failureCode: "hub_unreachable" })
+				.failure,
+		).toBe("Couldn't load this design.");
+	});
+
+	it("is withdrawn when the hub refuses the read as withdrawn", () => {
+		expect(
+			toDesignTile({
+				...base,
+				artifact: undefined,
+				failed: true,
+				failureCode: "artifact_withdrawn",
+			}),
+		).toMatchObject({ state: "withdrawn", src: null, failure: "" });
+	});
 });

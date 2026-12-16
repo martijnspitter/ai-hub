@@ -149,7 +149,7 @@ export function DesignViewerBodyView({
 	if (viewModel.state === "failed") {
 		return (
 			<p role="alert" className="p-4 text-danger">
-				{translate("designs.viewer.failed")}
+				{viewModel.failure}
 			</p>
 		);
 	}

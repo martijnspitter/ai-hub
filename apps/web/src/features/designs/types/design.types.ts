@@ -27,6 +27,12 @@ export interface Artifact {
 	readonly contentUrl: string;
 }
 
+/** A read of an artifact the hub refused, with the problem code it gave (`artifact_not_found`…). */
+export interface ArtifactReadFailure {
+	readonly id: string;
+	readonly code: string;
+}
+
 /** The design preview's own viewport, which the frame scales into the card. */
 export const previewViewport = { width: 1024, height: 640 } as const;
 
@@ -63,6 +69,8 @@ export interface DesignTileViewModel {
 	/** Opens the variant full size, with its siblings. */
 	readonly href: string;
 	readonly state: "loading" | "failed" | "ready" | "withdrawn";
+	/** Why a `failed` tile failed, in words; empty otherwise. */
+	readonly failure: string;
 	/** The preview frame's URL; null unless `ready`. */
 	readonly src: string | null;
 	/** "Open B · Compact full size". */
@@ -97,6 +105,8 @@ export interface DesignFrameViewModel {
 
 export interface DesignViewerViewModel {
 	readonly state: "loading" | "failed" | "ready" | "withdrawn";
+	/** Why a `failed` view failed, in words; empty otherwise. */
+	readonly failure: string;
 	readonly title: string;
 	readonly rationale: string | null;
 	/** "Posted by Anna's agent · Dec 16, 2026, 10:41 AM". */

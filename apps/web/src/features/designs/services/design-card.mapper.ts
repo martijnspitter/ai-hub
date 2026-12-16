@@ -1,3 +1,4 @@
+import { translate } from "@/core/i18n/translate";
 import { isRecord } from "@/shared/lib/guards";
 import { paths } from "@/shared/lib/paths";
 import type { Artifact, DesignCardEntry, DesignTileViewModel } from "../types/design.types";
@@ -25,6 +26,26 @@ export function toDesignEntries(data: unknown): readonly DesignCardEntry[] | nul
 	return entries;
 }
 
+/** The hub's problem codes a reader of a design can meet, and what each says. */
+const failureCopy = {
+	artifact_not_found: "designs.failed.notFound",
+	artifact_content_missing: "designs.failed.contentMissing",
+} as const;
+
+/** The code the hub gives for a design that was taken back: the design is withdrawn, not broken. */
+const WITHDRAWN_CODE = "artifact_withdrawn";
+
+/** Whether the hub said, by refusing a read, that the design is withdrawn. */
+export function isWithdrawnCode(code: string | undefined): boolean {
+	return code === WITHDRAWN_CODE;
+}
+
+/** Why a read of a design failed, in our words for the codes we know and a plain sentence for the rest. */
+export function toDesignFailure(code: string | undefined): string {
+	const key = code && code in failureCopy ? failureCopy[code as keyof typeof failureCopy] : null;
+	return translate(key ?? "designs.failed.other");
+}
+
 /** What a tile of a card needs: its entry, the card's other designs, and what is known of its artifact. */
 interface TileInput {
 	readonly entry: DesignCardEntry;
@@ -33,6 +54,8 @@ interface TileInput {
 	readonly artifact: Artifact | undefined;
 	/** The read of the artifact failed. */
 	readonly failed: boolean;
+	/** The problem code the hub refused it with, when it did. */
+	readonly failureCode?: string | undefined;
 	readonly openLabel: string;
 }
 
@@ -42,9 +65,13 @@ export function toDesignTile({
 	siblings,
 	artifact,
 	failed,
+	failureCode,
 	openLabel,
 }: TileInput): DesignTileViewModel {
 	let state: DesignTileViewModel["state"] = failed ? "failed" : "loading";
+	if (failed && isWithdrawnCode(failureCode)) {
+		state = "withdrawn";
+	}
 	if (artifact) {
 		state = artifact.withdrawnAt === null ? "ready" : "withdrawn";
 	}
@@ -54,6 +81,7 @@ export function toDesignTile({
 		rationale: entry.rationale,
 		href: paths.design(entry.id, siblings),
 		state,
+		failure: state === "failed" ? toDesignFailure(failureCode) : "",
 		src: artifact && state === "ready" ? artifact.contentUrl : null,
 		openLabel,
 	};

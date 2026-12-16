@@ -44,6 +44,25 @@ describe("toDesignViewerViewModel", () => {
 		expect(toDesignViewerViewModel({ ...input, id: "art_x", failed: true }).state).toBe("failed");
 	});
 
+	it("says why the read failed, and shows a design the hub calls withdrawn as withdrawn", () => {
+		const failed = { ...input, id: "art_x", failed: true };
+		expect(
+			toDesignViewerViewModel({ ...failed, failureCode: "artifact_not_found" }).failure,
+		).toContain("isn't there");
+		expect(
+			toDesignViewerViewModel({ ...failed, failureCode: "artifact_content_missing" }).failure,
+		).toContain("content is gone");
+		expect(toDesignViewerViewModel({ ...failed, failureCode: "boom" }).failure).toBe(
+			"Couldn't load this design.",
+		);
+		expect(toDesignViewerViewModel({ ...failed, failureCode: "artifact_withdrawn" })).toMatchObject(
+			{
+				state: "withdrawn",
+				frames: [],
+			},
+		);
+	});
+
 	it("draws one frame at the preset's width, with the thread to go back to", () => {
 		const view = toDesignViewerViewModel({ ...input, viewer: { width: "phone", compare: false } });
 		expect(view).toMatchObject({

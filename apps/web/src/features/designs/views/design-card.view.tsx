@@ -9,9 +9,6 @@ import { DesignTileView } from "./design-tile.view";
  */
 export function DesignCardView({ entries }: { entries: readonly DesignCardEntry[] }) {
 	const { viewModel } = useDesignCard(entries);
-	if (!viewModel.available) {
-		return null;
-	}
 	return (
 		<section
 			data-card="design@1"

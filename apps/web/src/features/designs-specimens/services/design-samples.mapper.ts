@@ -30,6 +30,7 @@ function tile(id: string, state: DesignTileViewModel["state"]): DesignTileViewMo
 		rationale: artifact.rationale,
 		href: paths.design(id, variants),
 		state,
+		failure: state === "failed" ? translate("designs.failed.other") : "",
 		src: state === "ready" ? artifact.contentUrl : null,
 		openLabel: translate("designs.tile.open", { name: artifact.name }),
 	};

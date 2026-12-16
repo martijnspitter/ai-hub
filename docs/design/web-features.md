@@ -406,10 +406,8 @@ with its button and with no thread, then the form in a dialog and on a phone in 
 missing), drawn with the live form's own view over sample data.
 
 ## designs
-**Designs** (#786, ADR-0039): agent-written HTML in a thread, behind a stand-in until the hub's artifact API is wired (the web part of #786's
-slice 4; the server and spec are another slice). **Offered only in the dev server and the e2e build** (`VITE_DESIGNS=1`,
-`designsAvailable`, read through `useDesignsAvailableRepository`): elsewhere the `design@1` card is not drawn and the message's text stands
-for it. The wiring brief swaps the adapter, adds the `artifact.withdrawn` event to the `designs` slice and deletes the flag.
+**Designs** (#786, ADR-0039): agent-written HTML in a thread, read from the hub's artifact API (`get_artifact`, `get_artifact_content`).
+A `design@1` card is always drawn; an artifact is never read for anything but its metadata, its content is only the `src` of a frame.
 
 **Only one place draws an artifact:** `shared/ui/sandboxed-frame.tsx` (`SandboxedFrame`), an `<iframe src={contentUrl}
 sandbox="allow-scripts" referrerpolicy="no-referrer" allow="" loading="lazy">`: never `allow-same-origin`, never `srcdoc`, never the HTML
@@ -430,11 +428,16 @@ the view's own state, a slice by view scope (`designViewers`, the local `change_
 (`[` `]`), `design.olderVersion|newerVersion` (`,` `.`), `design.compare` (`v`), `design.back` (`b`); the view publishes the hrefs they
 lead to (`toViewerActionData`). Copy is `designs.*`, `card.design` and `actions.design.*`.
 
-**State and port:** `designs` slice (`Artifact` by id; `get_artifact` through `GetArtifactCommand`, a read command; a withdrawn read is
-never undone), `IDesignsAdapter` (`get(id)` returns the artifact with its `contentUrl`, the only place a content URL is built).
-`createInMemoryDesignsAdapter` serves the samples in `adapters/samples/*.html` (a roomy, a compact in two versions, a tabbed, a withdrawn,
-`hostile` and `runaway` ones): in the dev server the URL is a `data:` page, in the e2e build the hub's `/v1/artifacts/:id/content`, which
-`e2e/designs-mocks.ts` answers with the ADR's headers. The pure parts: `design-card.mapper` (`toDesignEntries`, `toDesignTile`),
+**State and port:** `designs` slice (`byId`: `Artifact` by id, `get_artifact` through `GetArtifactCommand`, a read command; `failures`: the problem
+code of a refused read, kept by the local `record_artifact_failure` command that `DesignsService.loadArtifact` runs after a failed, quiet read).
+The events: `artifact.withdrawn` sets `withdrawnAt` of a known artifact (a tile or the viewer shows "Withdrawn" live) and `artifact.posted` with
+`supersedes` in a chain we know adds the new id to every version's chain, so an open viewer reads it and grows its version list. A read never
+un-withdraws a design or shortens a chain. `IDesignsAdapter` (`get(id)`: `GET /artifacts/{id}` → `{artifact, versions}`, mapped to `Artifact` with
+its `versions` ids oldest first, `withdrawn` → `withdrawnAt` and `contentUrl`, the only place a content URL is built). A refused read is quiet
+(no notice): a tile and the viewer say why in place (`artifact_not_found`, `artifact_content_missing`, `artifact_withdrawn` = Withdrawn, anything
+else a plain sentence). The samples in `adapters/samples/*.html` (a roomy, a compact in two versions, a tabbed, a withdrawn, `hostile` and
+`runaway` ones) are for the workshop's specimens (`data:` URLs) and for the e2e specs, whose `e2e/designs-mocks.ts` answers `get_artifact` and
+the hub's `/v1/artifacts/:id/content` with the ADR's headers. The CLI's link `<server>/designs/<art_id>` opens the viewer. The pure parts: `design-card.mapper` (`toDesignEntries`, `toDesignTile`),
 `design-viewer.mapper`. The specimens are their own feature, `designs-specimens` (`DesignsSpecimensView` in the workshop): the card, a tile
 in each state and the full-size view (full width, phone width, two versions, withdrawn), drawn with the live views over the samples.
 `e2e/designs.spec.ts` runs the hostile design: `fetch`, `document.cookie`, `localStorage`, `top.location`, `window.open`, a form post
