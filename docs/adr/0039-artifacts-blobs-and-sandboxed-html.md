@@ -1,10 +1,10 @@
 # ADR-0039: Artifacts: immutable content beside the thread, blobs behind a store, agent-written HTML in a sandbox
 
-- **Status:** Proposed (the owner approves; #786, round 15 of #227)
+- **Status:** Accepted (owner, Dec 16 2026, ask_01m9z3391pfrgbknet5avzk455: "B · Accept, but blobs on disk (ADR-0020 as written)"; #786, round 15 of #227)
 - **Date:** 2026-12-16
 - **Design ids:** —
 - **Relates to:** ADR-0006, ADR-0007, ADR-0012, ADR-0015, ADR-0016, ADR-0025, ADR-0026, ADR-0029, ADR-0038, [ADR-0036](0036-diff-as-an-artifact.md) (a diff as an artifact, Proposed)
-- **Amends:** [ADR-0020](0020-attachments-on-server-disk.md) (where blobs live first: decision 3)
+- **Builds:** [ADR-0020](0020-attachments-on-server-disk.md)'s data directory and storage interface (decision 3), first for artifacts
 
 ## Context
 `/design` (#786) has an agent build one to three HTML variants of a UI so that a person can **see** the options in the thread,
@@ -31,12 +31,14 @@ thread's (ADR-0007); the event log is the source of truth and projections can be
 sequenceDiagram
   participant A as Agent (runner)
   participant H as hub-server
+  participant D as Data directory
   participant P as Postgres
   participant W as Web app
   A->>A: builds variant.html (in the checkout)
   A->>H: hub design post variant.html --name B --rationale "…"
   H->>H: authorize · size limit · secret guard
-  H->>P: blob (sha256) + event artifact.posted (metadata only)
+  H->>D: blob file blobs/sha256/<ab>/<sha256> (write, fsync, rename)
+  H->>P: event artifact.posted (metadata only)
   A->>H: reply with a design@1 card (artifact ids)
   W->>H: GET /v1/artifacts/{id}/content (iframe, sandbox)
   H-->>W: text/html + CSP sandbox, default-src 'none'
@@ -68,18 +70,24 @@ and the reply with the `design@1` card in one go. `hub artifact get <id>` writes
 version can start from the previous one. The hub never builds, renders, screenshots or rewrites the HTML (ADR-0006). The
 `/design` prompt in the hub extension (ADR-0038 amendment 1) tells the agent how, and ends with a choice ask, one option per variant.
 
-### 3. Blobs live behind a `BlobStore`, in Postgres first
-- `platform/blobstore`: `Put(ctx, tx, mediaType, bytes) → sha256`, `Get(ctx, sha256)`, `Delete(ctx, tx, sha256)`; blobs are
-  content-addressed, so posting the same bytes twice stores them once.
-- **The first backend is a Postgres table** (`blobs`: sha256, media type, size, content `bytea`), written in the same transaction as
-  `artifact.posted`. Not a projection: `hub admin rebuild` never touches it.
-- **Why not the data directory first (ADR-0020):** artifacts are small (decision 5) and the hub has no data directory yet. In
-  Postgres there's one thing to back up (the `pg_dump` the shared hub already needs, #29), and `TestBackupRestoreAndRebuild`
-  covers it as it is. A failed write leaves no orphan file, and a second `hub-server` process sees the same blobs. Postgres compresses
-  the HTML itself (TOAST).
-- **The data directory stays ADR-0020's answer for large files.** When attachments land (screenshots, logs: megabytes, many of
-  them), a disk backend goes behind the same interface, chosen per kind. Backups then include the data directory (#29). Moving
-  existing blobs is a copy keyed by sha256.
+### 3. Blobs live in the data directory, behind a `BlobStore` (ADR-0020 as written)
+- `platform/blobstore`: `Put(ctx, mediaType, bytes) → sha256`, `Open(ctx, sha256)`, `Delete(ctx, sha256)`. Blobs are
+  content-addressed, so posting the same bytes twice stores them once. The interface leaves room for S3-compatible storage later
+  (ADR-0020); the first and only backend is the disk.
+- **The data directory** is a new setting, **`HUB_DATA_DIR`**: a directory the hub owns, a volume in Docker and Kubernetes
+  (`/var/lib/ai-hub` in the image), and a folder under the user's data directory for `make dev`. Blobs live at
+  `blobs/sha256/<first two hex>/<sha256>`. `hub-server serve` refuses to start, and `/readyz` fails, when the directory is missing or
+  not writable, with a hint naming the setting. `hub-server init` writes it.
+- **Write order: file first, event second.** `post_artifact` writes the blob to a temporary file in the data directory, fsyncs it
+  and renames it to its sha256 path (atomic, and a no-op when it's already there), then appends `artifact.posted` in its
+  transaction. A transaction that fails leaves an **orphan file**: a periodic sweep deletes blob files that no artifact names and
+  that are older than an hour. Not a projection: `hub admin rebuild` never touches the data directory.
+- **Deleting is a side effect**, so it runs in an async reactor (ADR-0015): on `artifact.withdrawn` it deletes the file once no
+  other live artifact has the same sha256.
+- **A missing file** (a restore that left the data directory behind) answers the content endpoint with 410
+  `artifact_content_missing` and a hint to restore the data directory. The rest of the hub keeps working.
+- **One hub process per data directory.** Two `hub-server` processes need a shared volume (or the S3 backend); today the hub runs
+  as one.
 
 ### 4. Agent-written HTML runs only in a sandbox with no network
 **Served** by `GET /v1/artifacts/{id}/content`, authorized like reading the thread (ADR-0007), with exactly these headers:
@@ -142,9 +150,9 @@ domain the operator would have to run), and other kinds than `design` (each come
 ## Considered options
 - **A `design` element in `command_result@1` (A).** One lane, no new concept, but it puts up to a megabyte of HTML in a message,
   the event log, every wake-up and search, and it works only from a command. The owner chose B.
-- **Blobs in the data directory first (ADR-0020 as written).** It needs a new setting (`HUB_DATA_DIR`), a volume in every
-  deployment (compose, the image, Kubernetes), a second backup before #29 has even done the first, and orphan handling when a
-  transaction fails. It's the right answer for big files and comes behind the same interface when they do.
+- **Blobs in Postgres first (a `blobs` table, the lead's recommendation).** One backup, no orphan files and no volume, since artifacts
+  are small. The owner chose the disk (Dec 16): ADR-0020 stays as written, and attachments, which are large, land on the same
+  storage instead of moving later.
 - **Serve the HTML as `srcdoc`.** No extra endpoint, but a `srcdoc` frame inherits the app's CSP (inline scripts would break or
   the app's policy would have to loosen), and the HTML would pass through the app's JavaScript. A URL with its own CSP keeps the
   two apart.
@@ -160,5 +168,9 @@ domain the operator would have to run), and other kinds than `design` (each come
 - The web gets a sandboxed frame component (`shared/ui`), a live preview card and a full-size view. Previews that run only on screen
   keep a thread with many designs cheap.
 - The CLI gets `hub design post` and `hub artifact get`, and `hub read` shows the card's text version with a link to the web view.
-- Postgres grows by the artifacts' size (at most 50 MiB per thread). Backups stay one `pg_dump` until a disk backend lands.
+- **Operators get a second thing to keep.** The hub's data is now Postgres **plus** the data directory, backed up together
+  (`deploy/README.md`, #29): a dump without the directory restores artifacts whose content answers 410. Every deployment needs a
+  persistent volume at `HUB_DATA_DIR` (compose, the image, Kubernetes, the shared hub's VM) before artifacts are used, or designs
+  vanish on a redeploy. The server slice updates `deploy/` and the docs, and says what the shared hub's owner has to do.
+- Attachments (ADR-0020), when they come, reuse the same store and directory.
 - The hub skill teaches `hub design post` and that a design is a publishing act: everyone who can read the thread can open it.
