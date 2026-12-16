@@ -28,6 +28,7 @@ var operationFiles = map[string]string{
 	"docs/design/diff-view.md":                                  "a proposal, nothing is built (its own status line): it names the operations it would add",
 	"docs/design/onboarding.md":                                 "a proposal: it lists the operations it would add, 'names only, not designed here'",
 	"docs/adr/0010-linear-automatic-reads-deliberate-writes.md": "its amendment records which operations were removed (get_agent, the task operations)",
+	"docs/adr/0039-artifacts-blobs-and-sandboxed-html.md":       "an ADR is a record: it names the artifact operations before #786's server slice adds them",
 }
 
 // pathFiles: files that may name paths that no longer exist, keyed by path.
