@@ -8,8 +8,12 @@ One Linux machine with Docker (a Hetzner Cloud VM, say) runs everything in [`com
 |---|---|---|
 | `caddy` | HTTPS for your domain, the certificate from Let's Encrypt, renewed by itself | ports 80 and 443, from anywhere |
 | `hub` | `hub-server serve` (web app embedded), built from this checkout with [`deploy/Dockerfile`](../Dockerfile) | the compose network only |
-| `postgres` | the hub's only datastore | the compose network only |
-| `backup` | `pg_dump` at start and every night at 03:00 UTC into `./backups`, keeping 14 days | nothing |
+| `postgres` | the hub's database | the compose network only |
+| `backup` | at start and every night at 03:00 UTC, the hub's **data directory** (artifact content) as a tarball and then `pg_dump`, into `./backups`, keeping 14 days | nothing |
+
+The hub keeps artifact content (designs) as files in its **data directory**, `HUB_DATA_DIR=/var/lib/ai-hub`, on the compose volume
+`hubdata` (ADR-0039, [`deploy/README.md`](../README.md#the-data-directory-adr-0039-786)). It is part of the hub's data: a backup is the database
+**and** that volume, taken together.
 
 No work runs here (ADR-0006): agents run on each person's machine and connect out to the hub.
 
@@ -45,7 +49,8 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
    - listen address `0.0.0.0:8080`;
    - the two Google clients;
    - who may join: your email domain (`HUB_ALLOWED_DOMAINS`);
-   - database URL `postgres://hub:<POSTGRES_PASSWORD>@postgres:5432/hub?sslmode=disable`.
+   - database URL `postgres://hub:<POSTGRES_PASSWORD>@postgres:5432/hub?sslmode=disable`;
+   - data directory `/var/lib/ai-hub` (the default: the path the `hubdata` volume is mounted at).
 
    It also generates the Web Push keys and the **master key** (`HUB_MASTER_KEY`, it encrypts the connections' secrets).
    **Copy `config/hub.env` somewhere safe off the machine** (a password manager): without the master key the stored
@@ -71,7 +76,9 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
   closes. Anyone on the allowed domain gets in with Google; admins manage people in Settings → Hub → Members.
 
 ## Backups
-- `./backups` holds a dump from every start and every night; restoring one is in [`deploy/README.md`](../README.md#backups-and-restore).
+- `./backups` holds, from every start and every night, a pair under one timestamp: `ai-hub-<time>.data.tar.gz` (the data directory) and
+  `ai-hub-<time>.dump` (the database). **They are one backup: restore both** ([`deploy/README.md`](../README.md#backups-and-restore)). A dump alone
+  restores artifacts whose content answers 410.
 - **Copy them off the machine** (a Hetzner Storage Box with `rsync`, or Hetzner's own daily backups of the VM): a backup
   on the same disk is lost with the disk. Keep `config/hub.env` (the master key) apart from the dumps.
 - Practise a restore once before you rely on it.
@@ -81,9 +88,12 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
 cd ~/ai-hub && git pull && deploy/hosted/up.sh
 ```
 `up.sh` names the image after the commit (what Settings → About and `/v1/info` report; `-modified` when the checkout has
-local changes), dumps the database into `./backups/before-upgrade-….dump`, builds, and replaces only the hub (a few
+local changes), backs up the database and the data directory into `./backups/before-upgrade-….dump` and `….data.tar.gz`, builds, and replaces only the hub (a few
 seconds of downtime; Postgres, Caddy and their volumes stay). The hub migrates its database on start; there is no
-downgrade (restore that dump instead). **Then update the clients** (`make install`, `hub update` once releases exist):
+downgrade (restore that dump instead). **A hub from before artifacts** (ADR-0039) needs nothing by hand: `up.sh` recreates the `backup`
+service with the data volume, and `compose.yml` creates `hubdata` and sets `HUB_DATA_DIR` for the hub (a `config/hub.env` without the
+setting is fine; `hub-server init` writes `HUB_DATA_DIR=/var/lib/ai-hub` for a new one). Check that `/readyz` answers afterwards: it fails when the
+data directory isn't writable. **Then update the clients** (`make install`, `hub update` once releases exist):
 the hub accepts a `hub` one API version behind and refuses older ones. `docker image prune` removes old images.
 
 ## Logs

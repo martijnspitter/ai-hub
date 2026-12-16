@@ -223,3 +223,28 @@ runs), nothing else.
   replacement needs `If-Match` and is `TxThreads.ReplaceHubContent` (a `message.edited`). `domain.Finish` turns done-without-result
   into failed when an output is declared; `Finish` updates the card's frame state (`UpdateHubCard`). The frame is read before the
   transaction (profiles take a connection of their own); the invocation is locked and checked again inside.
+
+## Artifacts (ADR-0039, #786)
+`artifacts` keeps **immutable content beside a thread**: today a `design` (an HTML page an agent built, `text/html`), later diffs, documents, charts. The
+metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject of the thread, **never the content**) and a read model
+(`artifacts`); the bytes are a file in the data directory (`HUB_DATA_DIR`, `platform/blobstore`, `blobs/sha256/<ab>/<sha256>`).
+- **Write order: file first, event second** (`app/service.go` `Post`): the checks that need no database (kind, name, size, the secret guard over the
+  **whole HTML, the name and the rationale**: `secretguard.CheckDocument`, entropy rules skip only `data:image|font/…;base64,` payloads), then
+  `Put` (temp file, fsync, rename), then the command. A command that fails leaves an **orphan file**; `Sweep` (hourly, `RunSweep`) deletes files older
+  than `OrphanAge` that no live artifact names. The blob's stripe (`blobstore.Locks`) is held from the write to the commit, and by the reactor and the
+  sweep around their decisions, so a delete can't land between a post of the same bytes and its commit. One hub process per data directory.
+- **Deleting is a side effect**: `artifact.withdrawn` is read by the `Eraser` reactor, which deletes the file only when no other live artifact has the
+  same sha256. Metadata and the cards stay ("withdrawn"). `hub admin rebuild` never touches the directory (`TestRebuildKeepsArtifactsAndTheDataDirectory`).
+- **Visibility is the thread's** (ADR-0007): every operation resolves the thread through messaging (`ThreadPlace`, which also applies a session token's read
+  intersection) and answers an unreadable artifact exactly like an unknown id (404 `artifact_not_found`; the visibility walk covers `artifact_id`).
+  `post_artifact` is a session `brief` write to the token's own thread; reads need `brief` and filter in the service; `withdraw_artifact` needs `agent`.
+- **The content endpoint** sets exactly the headers of ADR-0039 decision 4 (`httpapi/handlers.go`, pinned by
+  `TestTheContentEndpointServesTheDesignInASandboxWithExactlyTheseHeaders`): change one only with an amendment to the ADR, and the web's frame with it.
+- **Limits** (`domain`): 1 MiB per design, 80/280 characters for name and rationale, 200 artifacts and 50 MiB of live content per thread (counted under an
+  advisory lock per thread, so two posts can't pass them together). `limitArtifactBodies` (`internal/server/api.go`) caps the request at 8 MiB (JSON may
+  escape the content six-fold) and answers 413 `body_too_large` before it fills memory.
+- **`design@1` cards** (`shared/cards/design.go`) name one to three artifacts. Messaging asks `ArtifactCards.CheckCards` (implemented by
+  `artifactsapp.TxArtifacts`) in the write's transaction, for every post, reply and scheduled send, and for an edit that changes the cards: every artifact
+  must be in **the message's own thread** (so a message that starts a thread can't carry one), kind `design` and not withdrawn
+  (`card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`). Another thread's artifact is answered as an unknown one.
+- Tests: `domain/artifact_test.go` (given/when/then), `internal/server/artifacts_test.go` (the API against real Postgres and a temporary data directory).

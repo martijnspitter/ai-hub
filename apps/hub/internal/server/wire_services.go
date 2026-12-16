@@ -4,6 +4,7 @@ import (
 	"context"
 
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
+	artifactsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
@@ -54,6 +55,10 @@ func (d *deps) wireServices() {
 		Refs: threadReferences(d.overview), Threads: messagingapp.TxThreads{}, MentionsTx: d.messaging.MentionsTx, Repos: identityapp.TxRepos{},
 	})
 	d.extensionsRef.Bind(d.extensions)
+	// Artifacts (ADR-0039): kept by a thread, as visible as it is (messaging's ThreadPlace); the content lives in the data directory.
+	d.artifacts = artifactsapp.New(d.events, d.pool, artifactsapp.Deps{
+		Directory: d.identity, Admins: d.identity, Place: d.messaging.ThreadPlace, Blobs: d.blobs, Logger: d.logger,
+	})
 }
 
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
@@ -79,7 +84,7 @@ func (d *deps) messagingClock() messagingapp.Option {
 
 func (d *deps) wireMessaging() {
 	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithStatusCards(overviewapp.TxStatusCards{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
-		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithRemovedRepos(d.identity),
+		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithArtifactCards(artifactsapp.TxArtifacts{}), messagingapp.WithRemovedRepos(d.identity),
 		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithDeactivated(identityapp.TxActors{}), d.messagingClock(), messagingapp.WithLogger(d.logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)),

@@ -53,6 +53,12 @@ func (s *Service) EditMessage(ctx context.Context, a auth.Actor, idemKey, messag
 			if err != nil {
 				return d, err
 			}
+			// Only an edit of the cards is checked: a body-only edit of a message whose design was withdrawn since is fine.
+			if attached != nil {
+				if err := s.checkArtifactCards(ctx, tx, d.Events); err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+			}
 			if d.Events, err = s.takeStatusCards(ctx, tx, a, d.Events); err != nil {
 				return eventstore.Decision[string]{}, err
 			}

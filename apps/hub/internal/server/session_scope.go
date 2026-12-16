@@ -64,11 +64,13 @@ var sessionTargets = map[string]sessionTarget{
 	"LinkThreadIssue":   {accessWrite, func(r any) string { return r.(api.LinkThreadIssueRequestObject).ThreadId }},
 	"UnlinkThreadIssue": {accessWrite, func(r any) string { return r.(api.UnlinkThreadIssueRequestObject).ThreadId }},
 	"ReplyToThread":     {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
-	"MarkThreadRead":    {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
-	"EditMessage":       {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
-	"DeleteMessage":     {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
-	"AddReaction":       {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
-	"RemoveReaction":    {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
+	// An artifact (ADR-0039) is kept by a thread: posting one is a write to the token's own threads, like a reply.
+	"PostArtifact":   {accessWrite, func(r any) string { return r.(api.PostArtifactRequestObject).ThreadId }},
+	"MarkThreadRead": {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
+	"EditMessage":    {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
+	"DeleteMessage":  {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
+	"AddReaction":    {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
+	"RemoveReaction": {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
 	// An ask is a message: in the thread it names, never in a new direct thread elsewhere.
 	"CreateAsk": {accessWrite, func(r any) string {
 		if body := r.(api.CreateAskRequestObject).Body; body != nil && body.ThreadId != nil {
@@ -76,6 +78,10 @@ var sessionTargets = map[string]sessionTarget{
 		}
 		return ""
 	}},
+
+	// Reading an artifact or its content: the artifacts service resolves its thread and asks messaging for the same read
+	// intersection (ThreadPlace), as the id names no thread the guard could look up.
+	"GetArtifact": {}, "GetArtifactContent": {},
 
 	// Channels are visible to everyone (ADR-0007), so the intersection holds for them without a lookup.
 	"ListChannels": {}, "GetChannel": {}, "ListThreads": {},

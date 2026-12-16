@@ -30,14 +30,30 @@ func (Guard) Check(events []eventstore.NewEvent) error {
 		}
 		walk("", v, func(path, s string) {
 			for _, f := range Scan(s) {
-				fields = append(fields, kernel.FieldError{
-					Field:  path,
-					Code:   f.Rule,
-					Detail: fmt.Sprintf("line %d, column %d: looks like %s", f.Line, f.Column, f.Description),
-				})
+				fields = append(fields, findingField(path, f))
 			}
 		})
 	}
+	return refusal(fields)
+}
+
+// CheckDocument scans a document an operation stores outside the event log, such as an artifact's HTML (ADR-0039): the same
+// refusal as the guard's for events (`secret_detected`, naming field and line, never the value), with the data URI rule of
+// ScanDocument. field says what was scanned, e.g. "/content".
+func CheckDocument(field, text string) error {
+	var fields []kernel.FieldError
+	for _, f := range ScanDocument(text) {
+		fields = append(fields, findingField(field, f))
+	}
+	return refusal(fields)
+}
+
+func findingField(path string, f Finding) kernel.FieldError {
+	return kernel.FieldError{Field: path, Code: f.Rule, Detail: fmt.Sprintf("line %d, column %d: looks like %s", f.Line, f.Column, f.Description)}
+}
+
+// refusal is the problem for the findings, nil for none.
+func refusal(fields []kernel.FieldError) error {
 	if len(fields) == 0 {
 		return nil
 	}

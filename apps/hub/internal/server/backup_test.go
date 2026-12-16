@@ -104,6 +104,7 @@ func TestServeRefusesADatabaseNewerThanItself(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = databaseURL
+	cfg.DataDir = t.TempDir()
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err == nil {
 		s.Close()

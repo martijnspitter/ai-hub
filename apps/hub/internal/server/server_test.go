@@ -21,6 +21,7 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -128,7 +129,8 @@ func startServerOptions(t *testing.T, dev bool, databaseURL string, configure fu
 	cfg := config.Defaults()
 	cfg.Dev = dev
 	cfg.Database.URL = databaseURL
-	configure(&cfg)
+	cfg.DataDir = t.TempDir()
+	configure(&cfg) // a test that restarts a hub, or reads the data directory, sets cfg.DataDir itself
 	ctx, cancel := context.WithCancel(context.Background())
 	// No background reconciliation: a test that reconciles reconciles by hand (reconcileNow), and a tick between its
 	// setup and its own pass would take what it expects to find (#745).

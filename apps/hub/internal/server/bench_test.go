@@ -39,6 +39,7 @@ func benchHub(b *testing.B) (string, *pgxpool.Pool) {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = url
+	cfg.DataDir = b.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

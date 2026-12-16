@@ -27,6 +27,7 @@ func startHubOptions(t *testing.T, configure func(*config.Config), opts ...serve
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	configure(&cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), opts...)

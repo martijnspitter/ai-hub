@@ -36,3 +36,6 @@ func WithoutScheduledTimer() Option { return func(o *options) { o.noScheduledTim
 func (s *Server) PostDueScheduled(ctx context.Context) (int, error) {
 	return s.messaging.SendDueScheduled(ctx, s.logger)
 }
+
+// SweepBlobs runs the sweep of the data directory (artifact blobs nothing names) now, instead of at the next tick.
+func (s *Server) SweepBlobs(ctx context.Context) (int, error) { return s.artifacts.Sweep(ctx) }

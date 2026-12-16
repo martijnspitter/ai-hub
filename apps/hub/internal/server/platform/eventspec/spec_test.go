@@ -8,6 +8,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 
 	activity "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/events"
+	artifacts "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/events"
 	asks "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/events"
 	connections "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/events"
 	extensions "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/events"
@@ -28,7 +29,7 @@ import (
 func TestTheSpecDescribesExactlyTheEventsTheModulesEmit(t *testing.T) {
 	t.Parallel()
 	var types []string
-	for _, all := range [][]kernel.Event{activity.All, asks.All, connections.All, extensions.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, overview.All, push.All, sessions.All, swarms.All} {
+	for _, all := range [][]kernel.Event{activity.All, artifacts.All, asks.All, connections.All, extensions.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, overview.All, push.All, sessions.All, swarms.All} {
 		for _, e := range all {
 			types = append(types, e.EventType())
 		}
@@ -49,7 +50,7 @@ func TestEventPayloadsKeepTheirGoldenSchema(t *testing.T) {
 		upcastFrom[u.Type] = append(upcastFrom[u.Type], u.From)
 	}
 	var all []kernel.Event
-	for _, es := range [][]kernel.Event{activity.All, asks.All, extensions.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, overview.All, push.All, sessions.All, swarms.All} {
+	for _, es := range [][]kernel.Event{activity.All, artifacts.All, asks.All, extensions.All, identity.All, inbox.All, memory.All, messaging.All, onboarding.All, overview.All, push.All, sessions.All, swarms.All} {
 		all = append(all, es...)
 	}
 	eventspec.CheckGolden(t, all, upcastFrom)

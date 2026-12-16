@@ -13,6 +13,7 @@ const (
 	KindUnauthenticated                 // no or bad credentials (401)
 	KindPrecondition                    // If-Match / version mismatch (412)
 	KindLimit                           // a limit stops the action, e.g. the agent loop guard (429)
+	KindGone                            // it existed and is gone for good, e.g. a withdrawn artifact's content (410)
 )
 
 // Error is a typed domain error with a stable machine-readable code and a hint for the caller (ADR-0016).
@@ -61,3 +62,6 @@ func PreconditionFailed(code, msg, hint string) *Error {
 
 // Limit reports an action a limit stops, e.g. an agent past its hop limit.
 func Limit(code, msg, hint string) *Error { return newErr(KindLimit, code, msg, hint) }
+
+// Gone reports something that existed and is gone, unlike NotFound, which never was or isn't visible.
+func Gone(code, msg, hint string) *Error { return newErr(KindGone, code, msg, hint) }

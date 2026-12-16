@@ -5,6 +5,7 @@ import (
 	"slices"
 
 	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
+	artifactshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
 	connectionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi"
 	extensionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/httpapi"
@@ -41,6 +42,8 @@ func (d *deps) wireHTTP() error {
 	h := httpserver.New(d.logger)
 	h.Observe(d.obs.observeRequest)
 	h.AddReadinessCheck("database", func(ctx context.Context) error { return d.pool.Ping(ctx) })
+	// The data directory (ADR-0039): without it a design can't be kept or shown, so the hub isn't ready.
+	h.AddReadinessCheck("data_directory", d.blobs.Check)
 	d.http = h
 
 	mountAPI(h, d.logger, d.handlers(system), d.identity, operationRulesOf(doc), system.info, newAgentRateLimiter(d.cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(),
@@ -53,7 +56,7 @@ func (d *deps) wireHTTP() error {
 
 // reactors lists the async reactors. A new module with a reactor adds it here.
 func (d *deps) reactors() []eventstore.Reactor {
-	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher()})
+	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher(), d.artifacts.Eraser()})
 }
 
 // pushReactors: an inbox item that notifies a person also reaches their subscribed browsers, with a pointer and no content.
@@ -102,6 +105,8 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 		Activity: activityhttp.New(d.activity),
 		// Connections (ADR-0037, #423): the org's GitHub connection and its webhook; events scoped org, inert without a connection.
 		Connections: connectionshttp.New(d.connections),
+		// Artifacts (ADR-0039, #786): content a thread keeps beside its messages; events carry the metadata, the bytes are in the data directory.
+		Artifacts: artifactshttp.New(d.artifacts),
 		// Where a thread stands (#364): composed on request from messaging, activity, and asks; no state of its own.
 		Overview: overviewhttp.New(d.overview),
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
@@ -112,7 +117,7 @@ func (d *deps) handlers(system *systemHandlers) apiHandlers {
 func (d *deps) server() *Server {
 	return &Server{
 		cfg: d.cfg, logger: d.logger, pool: d.pool, http: d.http, events: d.events, wake: d.wake, runner: d.runner, asks: d.asks, sessions: d.sessions,
-		messaging: d.messaging, identity: d.identity, connections: d.connections, InstanceID: d.instanceID, obs: d.obs,
+		messaging: d.messaging, identity: d.identity, connections: d.connections, artifacts: d.artifacts, InstanceID: d.instanceID, obs: d.obs,
 		reconcileInBackground: !d.o.noReconcileLoop, noScheduledTimer: d.o.noScheduledTimer,
 	}
 }

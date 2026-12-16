@@ -4,9 +4,10 @@
 # starts `hub-server serve --dev`, waits until it's ready, and, when HUB_DAEMON_HARNESS is set (pi or claude-code), starts your
 # agent's daemon too (HUB_DAEMON_HOMES: one folder per repo). Ctrl-C stops both.
 #
-# Usage: dev.sh <hub binary> <hub-server binary> <hub.env> <database URL> <listen address>
+# Usage: dev.sh <hub binary> <hub-server binary> <hub.env> <database URL> <listen address> <data directory>
+# The data directory (HUB_DATA_DIR, ADR-0039) is where artifact content is kept as files; a HUB_DATA_DIR in your hub.env wins.
 set -eu
-bin=$1 server_bin=$2 env_file=$3 database_url=$4 addr=$5
+bin=$1 server_bin=$2 env_file=$3 database_url=$4 addr=$5 data_dir=$6
 
 if [ -f "$env_file" ]; then
 	echo "loading $env_file"
@@ -25,7 +26,9 @@ stop() {
 }
 trap stop INT TERM EXIT
 
-HUB_DATABASE_URL=$database_url "$server_bin" serve --dev --addr "$addr" &
+data_dir=${HUB_DATA_DIR:-$data_dir}
+mkdir -p "$data_dir"
+HUB_DATABASE_URL=$database_url HUB_DATA_DIR=$data_dir "$server_bin" serve --dev --addr "$addr" &
 serve=$!
 
 tries=0

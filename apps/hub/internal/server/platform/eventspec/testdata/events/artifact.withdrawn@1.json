@@ -1,0 +1,14 @@
+{
+  "type": "artifact.withdrawn",
+  "version": 1,
+  "required": [
+    "artifact_id",
+    "sha256",
+    "thread_id"
+  ],
+  "example": {
+    "artifact_id": "x",
+    "thread_id": "x",
+    "sha256": "x"
+  }
+}

@@ -12,9 +12,13 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretbox"
 )
 
+// env looks keys up in m; HUB_DATA_DIR is set to a valid directory unless the test says otherwise (even to "").
 func env(m map[string]string) func(string) (string, bool) {
 	return func(k string) (string, bool) {
 		v, ok := m[k]
+		if !ok && k == "HUB_DATA_DIR" {
+			return "/var/lib/ai-hub", true
+		}
 		return v, ok
 	}
 }
@@ -343,5 +347,44 @@ func TestTheGitHubAPIURLIsHTTPSWithoutCredentials(t *testing.T) {
 		if err := load(bad); err == nil || strings.Contains(err.Error(), "pw") {
 			t.Errorf("%q: %v", bad, err)
 		}
+	}
+}
+
+func TestDataDirIsRequiredAndAbsolute(t *testing.T) {
+	base := map[string]string{"HUB_DATABASE_URL": "x"}
+	for name, tc := range map[string]struct {
+		dir     string
+		wantErr string
+	}{
+		"unset":    {"", "HUB_DATA_DIR) is required"},
+		"relative": {"data", "must be an absolute path"},
+		"absolute": {"/var/lib/ai-hub", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg, err := Load(LoadOptions{LookupEnv: env(with(base, map[string]string{"HUB_DATA_DIR": tc.dir})), Overrides: Overrides{Dev: ptr(true)}})
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("unexpected error: %v", err)
+			case tc.wantErr == "" && cfg.DataDir != tc.dir:
+				t.Fatalf("DataDir = %q", cfg.DataDir)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("error = %v, want it to contain %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestDataDirFromTheConfigFileAndTheEnvironment(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "hub.yaml")
+	if err := os.WriteFile(file, []byte("dev: true\ndata_dir: /srv/from-file\ndatabase:\n  url: postgres://file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(LoadOptions{File: file, LookupEnv: func(string) (string, bool) { return "", false }})
+	if err != nil || cfg.DataDir != "/srv/from-file" {
+		t.Fatalf("file: %q, %v", cfg.DataDir, err)
+	}
+	cfg, err = Load(LoadOptions{File: file, LookupEnv: func(k string) (string, bool) { return "/srv/from-env", k == "HUB_DATA_DIR" }})
+	if err != nil || cfg.DataDir != "/srv/from-env" {
+		t.Fatalf("env should beat the file: %q, %v", cfg.DataDir, err)
 	}
 }
