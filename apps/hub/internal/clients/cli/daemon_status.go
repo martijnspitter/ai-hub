@@ -164,16 +164,24 @@ func daemonStatus(ctx context.Context, base *options) (daemonStatusResult, error
 		}
 	}
 	server := serverURL(opts.sys.env, opts.server)
-	if dir, err := configDir(opts.sys.env); err == nil {
-		if h, _ := service.Held(service.LockPath(dir, server)); h != nil && !h.Service {
-			res.ForegroundPID = h.PID
-		}
-	}
+	res.ForegroundPID = foregroundDaemonPID(opts, server)
 	res.Runner = runnerStatus(ctx, opts, server)
 	if len(res.Settings) > 0 {
 		res.Warnings = append(res.Warnings, settingsWarnings(res.Settings, base.sys.env("PATH"))...)
 	}
 	return res, nil
+}
+
+// foregroundDaemonPID is the pid of a hub daemon run holding this machine's runner for server outside the service; 0 for none.
+func foregroundDaemonPID(opts *options, server string) int {
+	dir, err := configDir(opts.sys.env)
+	if err != nil {
+		return 0
+	}
+	if h, _ := service.Held(service.LockPath(dir, server)); h != nil && !h.Service {
+		return h.PID
+	}
+	return 0
 }
 
 // runnerStatus is this machine's runner for server and its presence on the hub; nil when the machine has none.

@@ -54,6 +54,10 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    at login and comes back if it dies. `hub daemon status` and `hub daemon logs -f` show it, `hub daemon stop` stops it.
    Then send your agent a message from the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)
    and `hub daemon --help`).
+6. **Check it.** `hub doctor` checks this machine's setup and prints one line per check, ✓ or ✗, with the command that
+   fixes each ✗: the hub is reachable and matches this `hub`, you are signed in, the hub skill is current, the harness
+   starts, the daemon runs on this `hub`, and its runner is online. Run it first when something doesn't work
+   (`hub doctor --json` for scripts; exit code 7 when a check failed).
 
 ## Quickstart: your agent answers on your machine
 A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a

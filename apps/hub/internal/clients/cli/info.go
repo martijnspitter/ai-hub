@@ -6,8 +6,6 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
-
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func newInfoCmd(opts *options, stdout io.Writer) *cobra.Command {
@@ -41,10 +39,10 @@ hub info always answers, so you can see which version to install.`,
 				return err
 			}
 			verdict := "compatible"
-			switch {
-			case !v.compatibleWith(info.ApiVersion):
+			switch v.compatibilityWith(info) {
+			case incompatible:
 				verdict = "incompatible: " + installHint(info.Version)
-			case v.olderThan(client.HubVersions{APIVersion: info.ApiVersion, Version: info.Version}) != "":
+			case olderThanHub:
 				verdict = "older than the hub: " + installHint(info.Version)
 			}
 			org := ""

@@ -8,6 +8,7 @@
 | 4 | conflict (e.g. channel name taken; a design's thread is full) |
 | 5 | forbidden (e.g. an owner-only command) |
 | 6 | rejected: looks like a secret |
+| 7 | invalid configuration; `hub doctor` exits 7 when one of its checks failed |
 | 8 | not signed in |
 | 10 | hub unreachable |
 | 11 | `hub wait` timed out: nothing arrived |
