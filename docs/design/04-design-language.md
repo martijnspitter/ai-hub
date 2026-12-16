@@ -92,7 +92,7 @@ Not done yet: a user-chosen base/accent (the generator takes any; the picker com
 Spacing is multiples of 4px (`--spacing`). The default is the **medium** density of Quiet: rows 28px high (`py-1`,
 `px-2`), page padding 24px, sidebar 232px, side panel 288px. Hairlines (`border-line`), not boxes, separate rows;
 a card (`rounded-panel border border-line bg-surface p-3`) is for something that is an object (an ask, a session, a
-handoff). Radii: `control` 6px (buttons, inputs, rows), `panel` 10px (cards, the inset main area), `overlay` 12px
+handoff); the one exception is a settings page, whose sections are cards (§10b). Radii: `control` 6px (buttons, inputs, rows), `panel` 10px (cards, the inset main area), `overlay` 12px
 (dialogs). Lists are never zebra-striped.
 
 ## 7. Icons
@@ -293,8 +293,8 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 (2) No bottom tab bar. (3) A phone opens on the **inbox** (only the page it was opened on, never a later visit to Work in
 progress). (4) The sheet closes with the scrim, `✕`, `Esc` or a drag down on its grabber. (5) An ask is answered with one
 tap and Undo (the one tap is built; Undo needs an undo on the server and is left in #292); only an irreversible ask
-keeps its confirm step. (6) One breakpoint, 768px. (7) Settings and the workshop
-stay plain: the desktop page as one column.
+keeps its confirm step. (6) One breakpoint, 768px. (7) The workshop stays plain: the
+desktop page as one column. (Settings is not plain: its cards stack in one column, §10b.)
 
 The owner answers asks and approvals from a phone, so below 768px the shell changes and the content does not.
 
@@ -350,14 +350,37 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
 - **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
 
 **First-class on a phone:** the inbox, asks and approvals, reading and replying in threads, the command centre, and the
-drawer's navigation. **May stay plain** (the desktop page as one column, not redesigned): settings, the workshop, long
+drawer's navigation. **May stay plain** (the desktop page as one column, not redesigned): the workshop, long
 profile lists, and the session log beyond its summary.
+
+## 10b. Settings page (#802)
+
+Every tab of Settings (`/settings/<tab>`) is one **`SettingsPage`** of **`SettingsCard`**s (`shared/ui/settings-page.tsx`,
+`settings-card.tsx`; specimens in the workshop, three themes and a phone). The body is **full width**: no `max-w-*` column,
+no section chrome of a feature's own (headings, borders, spacing); a feature's settings view draws a card and its content.
+
+- **Sections are cards.** This is the exception to "a card is for an object" (§6): a settings section is a titled group of
+  controls, and the card is what lets a page of several of them read as separate things and sit side by side. A card is
+  `rounded-panel border border-line bg-surface p-4 shadow-panel` (it is built on `Card`), with a **title** (an `h2`, also the
+  card's name as a region), an optional **description**, optional **actions** at the top right (a button, a filter, a status
+  tag) and its **body**. Don't nest a card in a card for a group of fields: use a heading or spacing; a row of a list inside
+  a card stays a bordered row.
+- **The grid.** One column below 60rem of page width, two from there: small cards (a form, a toggle, a picker) sit two per
+  row. A **wide** card spans the row; use it for a table or a list (Members, Audit log, Repos, Connections, Commands, Placements,
+  Usage), where the width is the point. The breakpoint is a container query on the page, not the window: 60rem of page
+  is a 1280px window beside the 232px sidebar and the page padding, and it lets the workshop show the phone and the desktop
+  together. Under 768px it is one column in either case and the cards keep their padding (`p-4`); the page's own padding comes from the shell.
+- **The page head** is the tab's title (`h1`) and one line of description. A message that is about the whole page (a hint,
+  an error that stops it, "no such setting") sits in the grid across both columns, not in a card.
+- **One feature, one or more cards.** A view that has several parts (Repos: the list, the add form, the suggestions;
+  Commands: one card per extension; Members: the people, the deactivated) returns its cards as siblings, in a wrapper with
+  `contents`, so they are the grid's own children.
 
 ## 11. The component library, the workshop and selection
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
 `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `SplitButton`, `Tooltip`, `Toast`, `Tabs`,
-`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, `ScrollArea`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
+`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, `ScrollArea`, `SettingsPage`/`SettingsCard` (§10b), and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
 share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger

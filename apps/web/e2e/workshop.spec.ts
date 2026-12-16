@@ -362,6 +362,41 @@ for (const theme of themes) {
 			});
 		}
 
+		// A settings page (#802): small cards pair up on a wide page, a wide card spans the row, and a phone gets one column
+		// with the cards' padding. The layout answers the page's width, so the two frames show both at once.
+		test("settings page: small cards pair up, a wide card spans, a phone has one column", async ({
+			page,
+		}, info) => {
+			await open(page, theme);
+			const section = page.locator("#workshop-settings-page");
+			await expect(section.getByRole("heading", { level: 2, name: "Settings page" })).toBeVisible();
+			const boxes = async (frame: string) => {
+				const cards = section.locator(`[data-frame="${frame}"]`).getByRole("region");
+				await expect(cards).toHaveCount(4);
+				return Promise.all((await cards.all()).map((card) => card.boundingBox()));
+			};
+			const [one, two, wide, last] = await boxes("desktop");
+			expect(one && two && wide && last).toBeTruthy();
+			// Two per row from 60rem of page width: the first two side by side, the wide one under them across both.
+			expect(two?.y).toBe(one?.y);
+			expect(two?.x).toBeGreaterThan((one?.x ?? 0) + (one?.width ?? 0) - 1);
+			expect(wide?.y).toBeGreaterThan((one?.y ?? 0) + (one?.height ?? 0) - 1);
+			expect(wide?.width).toBeCloseTo((two?.x ?? 0) + (two?.width ?? 0) - (one?.x ?? 0), 0);
+			const [first, second, wideOnPhone] = await boxes("phone");
+			expect(second?.y).toBeGreaterThan((first?.y ?? 0) + (first?.height ?? 0) - 1);
+			expect(wideOnPhone?.width).toBe(first?.width);
+			const phone = section.locator('[data-frame="phone"]').getByRole("region", {
+				name: "Browser notifications",
+			});
+			// The cards keep their padding on a phone: the heading is inset from the card's edge.
+			const heading = await phone
+				.getByRole("heading", { name: "Browser notifications" })
+				.boundingBox();
+			expect((heading?.x ?? 0) - (first?.x ?? 0)).toBeGreaterThanOrEqual(16);
+			await animationsDone(page);
+			await shoot(section, `workshop-settings-page-${theme}.png`, info);
+		});
+
 		// The split button (#787): each state, its menu open (a popup), and its menu as a sheet on a phone. The parts
 		// disable separately; the chevron has its own name and opens from the keyboard.
 		test("split button: its states, its menu, and the menu as a sheet on a phone", async ({

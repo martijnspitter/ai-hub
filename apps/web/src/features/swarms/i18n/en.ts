@@ -27,7 +27,6 @@ export const en = {
 	"swarms.subAgent.done": "done",
 	"swarms.subAgent.failed": "failed",
 	"swarms.subAgent.stopped": "stopped",
-	"swarms.settings.back": "← Sessions",
 	"swarms.settings.title": "Swarm settings",
 	"swarms.settings.description":
 		"How your agent's swarms run. Anything you leave empty falls back to the daemon's own setting.",

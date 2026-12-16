@@ -4,6 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Input } from "@/shared/ui/input";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import type { PlacementRowViewModel } from "../types/placements.types";
 import { usePlacements } from "../use-cases/use-placements.use-case";
 
@@ -137,17 +138,12 @@ function PlacementRow({
 export function PlacementsView() {
 	const { viewModel, handlers } = usePlacements();
 	return (
-		<section
-			aria-labelledby="placements-title"
-			className="flex flex-col gap-4"
+		<SettingsCard
+			wide
+			title={translate("placements.title")}
+			description={translate("placements.description")}
 			data-testid="placements"
 		>
-			<div className="flex flex-col gap-1">
-				<h2 id="placements-title" className="font-semibold text-lg">
-					{translate("placements.title")}
-				</h2>
-				<p className="text-ink-muted text-sm">{translate("placements.description")}</p>
-			</div>
 			{viewModel.status === "loading" && (
 				<p className="text-ink-muted text-sm" role="status">
 					{translate("placements.loading")}
@@ -219,6 +215,6 @@ export function PlacementsView() {
 					)}
 				</div>
 			))}
-		</section>
+		</SettingsCard>
 	);
 }
