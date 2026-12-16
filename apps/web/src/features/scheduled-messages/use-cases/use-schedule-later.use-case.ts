@@ -1,11 +1,7 @@
 import { useEffect, useId } from "react";
-import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
-import { translate } from "@/core/i18n/translate";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { formatBinding } from "@/shared/lib/chord";
-import { isMacPlatform } from "@/shared/lib/platform";
 import { useScheduleDraftRepository } from "../repositories/use-schedule-draft.repository";
 
 export interface ScheduleLaterProps {
@@ -18,9 +14,9 @@ export interface ScheduleLaterProps {
 }
 
 /**
- * The "Send later" button of a composer (#309) and the key that does the same (`composer.sendLater`). While the composer
- * has something to send it tells the action system its picker's scope and where the message goes; the picker's own
- * dialog is `useSchedulePicker`.
+ * The key of "Send later" in a composer (#309, `composer.sendLater`). While the composer has something to send it tells
+ * the action system its picker's scope and where the message goes; the picker's own dialog is `useSchedulePicker`, and
+ * the menu item that does the same as the key is `useSendLaterMenu` (#787).
  */
 export function useScheduleLater({ scope, where, canSchedule }: ScheduleLaterProps) {
 	const actions = useInjected(ActionServiceToken);
@@ -37,21 +33,4 @@ export function useScheduleLater({ scope, where, canSchedule }: ScheduleLaterPro
 		});
 	}, [actions, publishScope, scope, where, ready]);
 	useEffect(() => () => void scopes.end(publishScope), [scopes, publishScope]);
-
-	return {
-		viewModel: {
-			enabled: canSchedule,
-			label: translate("scheduled.sendLater"),
-			hint: translate("scheduled.sendLater.hint", {
-				keys: formatBinding("mod+shift+enter", isMacPlatform()).join(" "),
-			}),
-		},
-		handlers: {
-			onOpen: () =>
-				void actions.runById(
-					"composer.sendLater",
-					contextOf({ scheduleScope: scope, scheduleWhere: where, canSchedule: "true" }),
-				),
-		},
-	};
 }
