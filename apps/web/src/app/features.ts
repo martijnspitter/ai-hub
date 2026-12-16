@@ -20,6 +20,8 @@ import { commandCentreFeature } from "@/features/command-centre";
 import { commandResultsFeature } from "@/features/command-results";
 import { commandRunsFeature } from "@/features/command-runs";
 import { connectionsFeature } from "@/features/connections";
+import { designsFeature } from "@/features/designs";
+import { designsSpecimensFeature } from "@/features/designs-specimens";
 import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
 import { hubCommandsFeature } from "@/features/hub-commands";
@@ -32,6 +34,7 @@ import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
 import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
+import { referenceTagSpecimensFeature } from "@/features/reference-tag-specimens";
 import { referencesFeature } from "@/features/references";
 import { reposFeature } from "@/features/repos";
 import { scheduledListFeature } from "@/features/scheduled-list";
@@ -63,10 +66,13 @@ export const features = [
 	inboxFeature,
 	scheduledMessagesFeature,
 	scheduledListFeature,
+	referenceTagSpecimensFeature,
 	scheduledMessagesSpecimensFeature,
 	splitButtonSpecimensFeature,
 	asksFeature,
 	cardsFeature,
+	designsFeature,
+	designsSpecimensFeature,
 	chatFeature,
 	commandResultsFeature,
 	newThreadFeature,

@@ -139,6 +139,20 @@ link, with the values its command needs; it appears in the command centre only w
 | `scheduled.dropCancel` | Keep the scheduled message | Everywhere |  | `change_scheduled_cancellation` |
 | `scheduled.cancel` | Cancel the scheduled message and erase its text | Everywhere |  | `cancel_scheduled_message` |
 
+## Designs
+
+| Action | What it does | Where | Keys | Command |
+|---|---|---|---|---|
+| `design.widthPhone` | Show the design at phone width | In a design, full size | `1` | `change_design_viewer` |
+| `design.widthTablet` | Show the design at tablet width | In a design, full size | `2` | `change_design_viewer` |
+| `design.widthDesktop` | Show the design at full width | In a design, full size | `3` | `change_design_viewer` |
+| `design.compare` | Compare two versions side by side | In a design, full size | `v` |  |
+| `design.previousVariant` | Show the previous variant | In a design, full size | `[` | `navigate` |
+| `design.nextVariant` | Show the next variant | In a design, full size | `]` | `navigate` |
+| `design.olderVersion` | Show the older version | In a design, full size | `,` | `navigate` |
+| `design.newerVersion` | Show the newer version | In a design, full size | `.` | `navigate` |
+| `design.back` | Back to the thread | In a design, full size | `b` | `navigate` |
+
 ## Agent
 
 | Action | What it does | Where | Keys | Command |

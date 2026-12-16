@@ -10,6 +10,7 @@ import {
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { CommandViewLinkView } from "@/features/command-centre";
+import { DesignViewerView } from "@/features/designs";
 import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
@@ -199,6 +200,26 @@ const scheduledRoute = createRoute({
 	component: ScheduledListView,
 });
 
+// A design full size (#786, ADR-0039): a place of its own, not in the thread. `?variants=` holds the card's other designs.
+// Offered only where the web offers designs; the artifact API is not wired yet.
+const designRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/designs/$artifactId",
+	// Absent stays absent.
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.variants === "string" && search.variants !== ""
+			? { variants: search.variants }
+			: {}),
+	}),
+	component: function DesignRoute() {
+		const { artifactId } = designRoute.useParams();
+		const { variants } = designRoute.useSearch();
+		return (
+			<DesignViewerView artifactId={artifactId} variantIds={variants ? variants.split(",") : []} />
+		);
+	},
+});
+
 // The "Get started" checklist (#260). Its entry point is a card on the home page; move the link when the sidebar is decided.
 const getStartedRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -363,6 +384,7 @@ const routeTree = rootRoute.addChildren([
 	overviewRoute,
 	inboxRoute,
 	scheduledRoute,
+	designRoute,
 	threadLinkRoute,
 	getStartedRoute,
 	sessionsRoute,

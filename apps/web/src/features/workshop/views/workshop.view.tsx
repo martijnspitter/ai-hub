@@ -3,7 +3,9 @@ import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
+import { DesignsSpecimensView } from "@/features/designs-specimens";
 import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
+import { ReferenceTagSpecimensView } from "@/features/reference-tag-specimens";
 import { ScheduledMessagesSpecimensView } from "@/features/scheduled-messages-specimens";
 import { SplitButtonSpecimensView } from "@/features/split-button-specimens";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
@@ -38,7 +40,6 @@ import { Toast } from "@/shared/ui/toast";
 import { Tooltip, TooltipProvider } from "@/shared/ui/tooltip";
 import { VisualizationViewer } from "@/shared/ui/visualization-viewer";
 import { useWorkshop } from "../use-cases/use-workshop.use-case";
-import { WorkshopReferenceTagsView } from "./workshop-reference-tags.view";
 
 const noOverviewHandlers = {
 	onToggleFold: () => undefined,
@@ -812,7 +813,7 @@ export function WorkshopView() {
 			</div>
 			{/* Outside #workshop, with its own screenshots (#729), so the page's baselines stay as they are. */}
 			<div id="workshop-reference-tags" className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
-				<WorkshopReferenceTagsView specimens={viewModel.referenceTags} />
+				<ReferenceTagSpecimensView />
 			</div>
 			{/* Outside #workshop too, with their own screenshots (#752, #769). */}
 			<div className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0">
@@ -820,6 +821,7 @@ export function WorkshopView() {
 				<NewThreadSpecimensView />
 				<ScheduledMessagesSpecimensView />
 				<SplitButtonSpecimensView />
+				<DesignsSpecimensView />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div

@@ -15,6 +15,8 @@ import { en as commandCentre } from "@/features/command-centre/i18n/en";
 import { en as commandResults } from "@/features/command-results/i18n/en";
 import { en as commandRuns } from "@/features/command-runs/i18n/en";
 import { en as connections } from "@/features/connections/i18n/en";
+import { en as designs } from "@/features/designs/i18n/en";
+import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
 import { en as hubCommands } from "@/features/hub-commands/i18n/en";
@@ -27,6 +29,7 @@ import { en as notifications } from "@/features/notifications/i18n/en";
 import { en as onboarding } from "@/features/onboarding/i18n/en";
 import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
+import { en as referenceTagSpecimens } from "@/features/reference-tag-specimens/i18n/en";
 import { en as references } from "@/features/references/i18n/en";
 import { en as repos } from "@/features/repos/i18n/en";
 import { en as scheduledList } from "@/features/scheduled-list/i18n/en";
@@ -77,7 +80,10 @@ export const translations = mergeTranslations(
 	placements,
 	repos,
 	scheduledList,
+	designs,
+	designsSpecimens,
 	scheduledMessages,
+	referenceTagSpecimens,
 	scheduledMessagesSpecimens,
 	splitButtonSpecimens,
 	search,

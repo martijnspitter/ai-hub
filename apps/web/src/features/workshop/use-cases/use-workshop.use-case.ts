@@ -10,7 +10,6 @@ import {
 	type ThreadOverview,
 	toThreadOverviewViewModel,
 } from "@/features/thread-overview";
-import { referenceTagSpecimens } from "../services/reference-tag-samples.mapper";
 
 /** Sample data for the component workshop: the options, rows and notices the specimens are drawn with. */
 export function useWorkshop() {
@@ -359,13 +358,11 @@ export function useWorkshop() {
 			},
 		];
 	}, []);
-	const referenceTags = referenceTagSpecimens();
 	return {
 		viewModel: {
 			activity,
 			panel,
 			answers,
-			referenceTags,
 			options: [
 				{ value: "gala", label: translate("workshop.sample.optionOne") },
 				{ value: "fuji", label: translate("workshop.sample.optionTwo") },

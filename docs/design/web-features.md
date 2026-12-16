@@ -108,7 +108,7 @@ list change when the events arrive.
 Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a
 view model (a card of an unknown type or with data of the wrong shape isn't drawn: the message body stands for it), and
 `views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, link, table,
-chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600; a `command_result@1` card is handed, with its message's id, to `command-runs`' `CommandResultCardView`, #752). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
+chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600; a `command_result@1` card is handed, with its message's id, to `command-runs`' `CommandResultCardView`, #752; a `design@1` card is handed its entries to `designs`' `DesignCardView`, #786). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
 `answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
 `channels` projects. The hub-only `external_event@1` card (#636, ADR-0037 decision 2) is an **event line**: `external-event-card.view.tsx`
 draws one compact, source-marked entry ("GitHub · merged", then the item as one reference tag with its state now and, after a finished CI, its
@@ -405,6 +405,42 @@ command line (`commandLine`), the request a draft makes (`toRequest`), what is m
 with its button and with no thread, then the form in a dialog and on a phone in its states (empty, filled, with a command, title
 missing), drawn with the live form's own view over sample data.
 
+## designs
+**Designs** (#786, ADR-0039): agent-written HTML in a thread, behind a stand-in until the hub's artifact API is wired (the web part of #786's
+slice 4; the server and spec are another slice). **Offered only in the dev server and the e2e build** (`VITE_DESIGNS=1`,
+`designsAvailable`, read through `useDesignsAvailableRepository`): elsewhere the `design@1` card is not drawn and the message's text stands
+for it. The wiring brief swaps the adapter, adds the `artifact.withdrawn` event to the `designs` slice and deletes the flag.
+
+**Only one place draws an artifact:** `shared/ui/sandboxed-frame.tsx` (`SandboxedFrame`), an `<iframe src={contentUrl}
+sandbox="allow-scripts" referrerpolicy="no-referrer" allow="" loading="lazy">`: never `allow-same-origin`, never `srcdoc`, never the HTML
+in the app's DOM. A second `load` of the frame (CSP cannot stop a frame navigating itself) unloads it and shows "This design tried to open
+another page and was stopped". `lint/sandbox.test.ts` fails when any other file draws an `<iframe>`, sets `srcdoc` or names
+`allow-same-origin`, and pins the frame's attributes. The **preview** mode scales the design (laid out at 1024×640) into its box with a CSS
+`scale`, `pointer-events: none`, out of the tab order, and mounts it only while the box is on screen (IntersectionObserver); leaving the
+screen unmounts it, so the escape check starts again when it returns.
+
+**The card** (`DesignCardView`, in `cards` through `toDesignEntries`): `design@1` data `{"artifacts": [{id, name, rationale}]}`, one tile per
+variant (`DesignTileView`: its own `get_artifact` read, so a **withdrawn** artifact shows "Withdrawn" and no frame, a failed read says so),
+the name as the link stretched over the tile (`/designs/:id?variants=<the card's ids>`). **The full-size view** (`DesignViewerView`,
+`/designs/:artifactId`, a place of its own, not in the thread): the agent-made notice, width presets (phone 390, tablet 820, desktop, hidden
+on a phone where the view is the whole screen), the card's variants and the design's versions as links, **Compare** (the version before
+this one, or after it for the first, side by side, oldest left) and a link back to the thread (`artifact.threadId`). Width and comparing are
+the view's own state, a slice by view scope (`designViewers`, the local `change_design_viewer` command). Actions (context
+`design-viewer`, group Designs): `design.widthPhone|widthTablet|widthDesktop` (`1` `2` `3`), `design.previousVariant|nextVariant`
+(`[` `]`), `design.olderVersion|newerVersion` (`,` `.`), `design.compare` (`v`), `design.back` (`b`); the view publishes the hrefs they
+lead to (`toViewerActionData`). Copy is `designs.*`, `card.design` and `actions.design.*`.
+
+**State and port:** `designs` slice (`Artifact` by id; `get_artifact` through `GetArtifactCommand`, a read command; a withdrawn read is
+never undone), `IDesignsAdapter` (`get(id)` returns the artifact with its `contentUrl`, the only place a content URL is built).
+`createInMemoryDesignsAdapter` serves the samples in `adapters/samples/*.html` (a roomy, a compact in two versions, a tabbed, a withdrawn,
+`hostile` and `runaway` ones): in the dev server the URL is a `data:` page, in the e2e build the hub's `/v1/artifacts/:id/content`, which
+`e2e/designs-mocks.ts` answers with the ADR's headers. The pure parts: `design-card.mapper` (`toDesignEntries`, `toDesignTile`),
+`design-viewer.mapper`. The specimens are their own feature, `designs-specimens` (`DesignsSpecimensView` in the workshop): the card, a tile
+in each state and the full-size view (full width, phone width, two versions, withdrawn), drawn with the live views over the samples.
+`e2e/designs.spec.ts` runs the hostile design: `fetch`, `document.cookie`, `localStorage`, `top.location`, `window.open`, a form post
+and navigating itself away; the app keeps its URL, cookies and storage, nothing but the frame's own navigation reaches the network, and the
+escape notice shows.
+
 ## scheduled-messages
 **Send later** (#309): a message written now and posted by the hub later, as you. **In the composer** (`chat`'s `ComposerView`, the
 smallest hook): **Send later…** in the chevron menu of the split Send button (#787, `useSendLaterMenu`: the menu's one item, with its keys; the chevron
@@ -468,4 +504,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag (`shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

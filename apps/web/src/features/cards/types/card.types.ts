@@ -1,4 +1,5 @@
 import type { AskContextViewModel, AskDetails } from "@/features/asks";
+import type { DesignCardEntry } from "@/features/designs";
 import type { Reference } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
@@ -55,6 +56,12 @@ export type CardViewModel =
 			readonly messageId: string;
 			/** The headline: what stands in for a card that can't be drawn. */
 			readonly body: string;
+	  }
+	| {
+			/** One to three designs of the thread (ADR-0039, #786), drawn as live previews by the designs feature. */
+			readonly kind: "design@1";
+			readonly key: string;
+			readonly entries: readonly DesignCardEntry[];
 	  }
 	| ExternalEventCardViewModel
 	| ApprovalCardViewModel

@@ -28,6 +28,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	"work-session": "keyboard.where.workSession",
 	"inbox-item": "keyboard.where.inboxItem",
 	"scheduled-message": "keyboard.where.scheduledMessage",
+	"design-viewer": "keyboard.where.designViewer",
 	ask: "keyboard.where.ask",
 	composer: "keyboard.where.composer",
 	"composer-ask": "keyboard.where.composerAsk",
