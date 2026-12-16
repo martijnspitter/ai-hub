@@ -13,6 +13,17 @@ export function MachineStepView({ step }: { step: MachineStepViewModel }) {
 					command={step.command}
 				/>
 			)}
+			{step.fromSource && (
+				<div className="flex flex-col gap-1">
+					<p className="text-ink-muted text-sm">
+						{translate("onboarding.proof.machine.fromSource")}
+					</p>
+					<ProofCommandView
+						label={translate("onboarding.proof.machine.fromSourceCommand")}
+						command="make install"
+					/>
+				</div>
+			)}
 			<ul
 				aria-label={translate("onboarding.proof.machine.facts")}
 				className="flex flex-col gap-1.5"

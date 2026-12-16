@@ -20,4 +20,5 @@ type OnboardingProgress struct {
 	ProfileAt      *time.Time
 	ChannelAt      *time.Time
 	DismissedAt    *time.Time
+	Test           []byte
 }

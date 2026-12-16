@@ -42,7 +42,7 @@ func (d *deps) wireServices() {
 	// Web Push (#104): off without VAPID keys (ADR-0009). Browsers register through the API; the notifier is a
 	// reactor (wire_http.go), the only place that talks to push services.
 	d.push = pushapp.New(d.events, d.pool, d.cfg.Push.VAPIDPublicKey)
-	d.onboarding = onboardingapp.New(d.events, d.pool, d.identity, onboardingConfig(d.cfg))
+	d.onboarding = onboardingapp.New(d.events, d.pool, d.identity, onboardingMachines{d.identity}, onboardingConfig(d.cfg))
 	d.wireConnections()
 	d.wireInbox()
 	d.wireAsks()

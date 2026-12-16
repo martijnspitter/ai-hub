@@ -76,18 +76,13 @@ export function GetStartedView() {
 			)}
 			{viewModel.status === "ready" && (
 				<>
-					{!viewModel.proofOn && (
-						<p className="font-medium" role="status">
-							{viewModel.allDone ? translate("onboarding.allDone") : viewModel.progress}
-						</p>
-					)}
 					<ol aria-label={translate("onboarding.steps")} className="flex flex-col gap-2">
 						{viewModel.required.map((step) => (
 							<StepView key={step.key} step={step} onRunAction={handlers.onRunAction} />
 						))}
-						{viewModel.proofOn && <ProofStepsView />}
+						<ProofStepsView />
 					</ol>
-					{viewModel.proofOn && <ProofAllSetView />}
+					<ProofAllSetView />
 					{viewModel.more.length > 0 && (
 						<section className="flex flex-col gap-2">
 							<h2 className="font-semibold text-lg">{translate("onboarding.more")}</h2>

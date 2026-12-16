@@ -37,14 +37,18 @@ test("an empty hub offers the checklist from the home page, with the hub's own c
 
 	await expect(page).toHaveURL(/\/get-started$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Get started" })).toBeVisible();
+	// Sign in, then the three proof steps (#800) that replace the items they prove: nothing is hard-coded in the app, the
+	// install command is the hub's own.
 	const steps = page.getByRole("list", { name: "Steps", exact: true }).getByRole("listitem");
-	await expect(steps).toHaveCount(5);
 	await expect(steps.nth(0)).toContainText("Sign in");
 	await expect(steps.nth(0)).toContainText("Done");
-	await expect(steps.nth(1)).toContainText("To do");
-	// The commands come from the hub: its URL is in them, nothing is hard-coded in the app.
-	await expect(steps.nth(1)).toContainText("hub login --server https://hub.acme.test");
-	await expect(steps.nth(2)).toContainText("hub daemon login --server https://hub.acme.test");
+	await expect(page.locator('[data-step="machine"]')).toContainText("To do");
+	await expect(page.locator('[data-step="machine"]')).toContainText(
+		"curl -fsSL https://hub.acme.test/install | sh",
+	);
+	await expect(page.locator('[data-step="agent"]')).toBeVisible();
+	await expect(page.locator('[data-step="test"]')).toBeVisible();
+	await expect(page.locator('[data-step="hub_login"]')).toHaveCount(0);
 	const more = page.getByRole("list", { name: "More steps", exact: true }).getByRole("listitem");
 	await expect(more).toHaveCount(3);
 	await expect(more.nth(2)).toContainText("Invite your team");
@@ -83,16 +87,16 @@ test("the empty states say what is missing and point to the checklist", async ({
 	await page.screenshot({ path: screenshotPath("260-empty-states.png"), fullPage: true });
 });
 
-test("items tick live from the event stream, and the checklist goes when the required ones are done", async ({
+test("the home page's card ticks live from the event stream, and goes when the required items are done", async ({
 	page,
 }) => {
 	const stream = await mockLiveEventStream(page);
 	let current = day1;
 	await mockOnboarding(page, () => current);
 
-	await page.goto("/get-started");
-	const step = (key: string) => page.locator(`[data-step="${key}"]`);
-	await expect(step("runner")).toHaveAttribute("data-done", "false");
+	await page.goto("/");
+	const card = page.getByRole("region", { name: "Get started" });
+	await expect(card).toContainText("1 of 5 steps done");
 
 	// A runner registers for her agent: the event says so, and the checklist is read again.
 	current = onboardingOf(["signed_in", "hub_login", "runner"], { admin: true });
@@ -105,18 +109,13 @@ test("items tick live from the event stream, and the checklist goes when the req
 			public_key: "pk-laptop",
 		}),
 	);
-	await expect(step("runner")).toHaveAttribute("data-done", "true");
-	await expect(step("hub_login")).toHaveAttribute("data-done", "true");
-	await expect(page.getByRole("status").filter({ hasText: "steps done" })).toHaveText(
-		"3 of 5 steps done",
-	);
+	await expect(card).toContainText("3 of 5 steps done");
 
 	current = onboardingOf(["signed_in", "hub_login", "runner", "first_message"], { admin: true });
 	stream.publish(
 		hubEvent(2, "message.posted", "thread:msg_1", messagePostedPayload("msg_1", "msg_1")),
 	);
-	await expect(step("first_message")).toHaveAttribute("data-done", "true");
-	await expect(step("first_answer")).toHaveAttribute("data-done", "false");
+	await expect(card).toContainText("4 of 5 steps done");
 
 	current = onboardingOf(["signed_in", "hub_login", "runner", "first_message", "first_answer"], {
 		admin: true,
@@ -124,12 +123,29 @@ test("items tick live from the event stream, and the checklist goes when the req
 	stream.publish(
 		hubEvent(3, "message.posted", "thread:msg_1", messagePostedPayload("msg_2", "msg_1")),
 	);
-	await expect(page.getByRole("status").filter({ hasText: "all set" })).toBeVisible();
-
 	// Done: the home page no longer offers it.
-	await page.goto("/");
+	await expect(card).toHaveCount(0);
 	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
-	await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
+});
+
+test("the optional items tick live on the page too", async ({ page }) => {
+	const stream = await mockLiveEventStream(page);
+	let current = day1;
+	await mockOnboarding(page, () => current);
+
+	await page.goto("/get-started");
+	const step = (key: string) => page.locator(`[data-step="${key}"]`);
+	await expect(step("profile")).toHaveAttribute("data-done", "false");
+	current = onboardingOf(["signed_in", "profile"], { admin: true });
+	stream.publish(
+		hubEvent(1, "agent.profile_updated", "agent:agt_anna", {
+			agent_id: "agt_anna",
+			description: "Backend and payments",
+			expertise: "",
+			tags: [],
+		}),
+	);
+	await expect(step("profile")).toHaveAttribute("data-done", "true");
 });
 
 test("coming back from the terminal reads the checklist again (hub login leaves no event)", async ({
@@ -139,9 +155,9 @@ test("coming back from the terminal reads the checklist again (hub login leaves 
 	let current = day1;
 	await mockOnboarding(page, () => current);
 
-	await page.goto("/get-started");
-	const login = page.locator('[data-step="hub_login"]');
-	await expect(login).toHaveAttribute("data-done", "false");
+	await page.goto("/");
+	const card = page.getByRole("region", { name: "Get started" });
+	await expect(card).toContainText("1 of 5 steps done");
 
 	current = onboardingOf(["signed_in", "hub_login"], { admin: true });
 	// The tab was in the background while the person ran hub login, and is in view again.
@@ -153,7 +169,7 @@ test("coming back from the terminal reads the checklist again (hub login leaves 
 		Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
 		document.dispatchEvent(new Event("visibilitychange"));
 	});
-	await expect(login).toHaveAttribute("data-done", "true");
+	await expect(card).toContainText("2 of 5 steps done");
 });
 
 test("dismissing hides the checklist from the home page; the page keeps working", async ({

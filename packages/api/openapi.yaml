@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.36
+  version: 0.4.37
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -5226,6 +5226,118 @@ paths:
                     commands: []
         default:
           $ref: "#/components/responses/Problem"
+  /me/onboarding/proof:
+    get:
+      operationId: get_onboarding_proof
+      tags: [identity]
+      x-person-only: true
+      summary: Get the proof steps of my "Get started" checklist
+      description: |
+        What the hub knows about the three steps that prove a setup works (#800, docs/design/onboarding.md): **machine**
+        (this person's CLI signed in and a runner registered), **agent** (the runner is online and every one of its setup
+        checks passes: it is live, so it un-ticks when something breaks) and **test** (the stages of the first message
+        the person sent their own agent, from events the hub already has). The server decides every `done`; a client
+        only draws it. `all_set` is present once all three are done. Only the person's own: an agent token gets 403
+        `person_only` (ADR-0027).
+
+        `agent.checks` are the daemon's setup checks (`runner.setup`, #798: `skill`, `harness`, `daemon`) plus `versions`,
+        which the hub derives by comparing the daemon's version with its own. `detail` is the hub's own words, never a
+        path or anything the machine said. `machine.install_command` is `curl -fsSL <hub>/install | sh` (#799) for a hub
+        that is a release build and absent for any other, which has no release to install.
+
+        The test is **a normal message from the person to their agent** (`post_direct_message` to their direct
+        conversation with it; there is no verb for it). The test is that person's latest message to their agent
+        until one of them is answered; the answer, once there, stays. A stage that stalls says why in `test.stall`:
+        `machine_offline` (the runner isn't connected), `session_failed` (the turn failed; `error` is what the harness said,
+        when it did) or `usage_limit` (the turn waits for a usage limit; `ask_id` is the ask the owner was given).
+        Clients tolerate new checks, stall reasons and stages.
+      responses:
+        "200":
+          description: The proof steps.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OnboardingProof"
+              examples:
+                working:
+                  summary: The machine is set up and the agent is working on the test message
+                  value:
+                    machine:
+                      done: true
+                      install_command: curl -fsSL https://hub.acme.test/install | sh
+                      cli_signed_in: true
+                      runner_registered: true
+                    agent:
+                      done: true
+                      runner: { id: run_01jd7k6n9fexbr5q2w8y3zt4hs, name: adam-laptop }
+                      presence: online
+                      last_seen_at: "2026-12-01T10:05:00Z"
+                      harness: pi
+                      checks:
+                        - { key: versions, ok: true, detail: null, fix: null }
+                        - { key: skill, ok: true, detail: null, fix: null }
+                        - { key: harness, ok: true, detail: null, fix: null }
+                        - { key: daemon, ok: true, detail: null, fix: null }
+                    test:
+                      done: false
+                      stage: working
+                      suggested_body: "Hi! This is my first message to you: answer with one line so I know you can hear me."
+                      runner: { id: run_01jd7k6n9fexbr5q2w8y3zt4hs, name: adam-laptop }
+                      answered_in_seconds: null
+                broken:
+                  summary: A check fails, and the test message waits because the machine went offline
+                  value:
+                    machine:
+                      done: true
+                      install_command: curl -fsSL https://hub.acme.test/install | sh
+                      cli_signed_in: true
+                      runner_registered: true
+                    agent:
+                      done: false
+                      runner: { id: run_01jd7k6n9fexbr5q2w8y3zt4hs, name: adam-laptop }
+                      presence: offline
+                      last_seen_at: "2026-12-01T10:01:00Z"
+                      harness: pi
+                      checks:
+                        - { key: versions, ok: true, detail: null, fix: null }
+                        - key: skill
+                          ok: false
+                          detail: The instructions hub gives your agent are missing or out of date on that machine.
+                          fix: hub skill install
+                    test:
+                      done: false
+                      stage: waiting_for_machine
+                      stall: { reason: machine_offline, stage: waiting_for_machine, error: null, ask_id: null }
+                      suggested_body: "Hi! This is my first message to you: answer with one line so I know you can hear me."
+                      answered_in_seconds: null
+                done:
+                  summary: Everything works and the agent answered
+                  value:
+                    machine:
+                      done: true
+                      install_command: curl -fsSL https://hub.acme.test/install | sh
+                      cli_signed_in: true
+                      runner_registered: true
+                    agent:
+                      done: true
+                      runner: { id: run_01jd7k6n9fexbr5q2w8y3zt4hs, name: adam-laptop }
+                      presence: online
+                      last_seen_at: "2026-12-01T10:05:00Z"
+                      harness: pi
+                      checks:
+                        - { key: versions, ok: true, detail: null, fix: null }
+                        - { key: skill, ok: true, detail: null, fix: null }
+                        - { key: harness, ok: true, detail: null, fix: null }
+                        - { key: daemon, ok: true, detail: null, fix: null }
+                    test:
+                      done: true
+                      stage: answered
+                      suggested_body: "Hi! This is my first message to you: answer with one line so I know you can hear me."
+                      runner: { id: run_01jd7k6n9fexbr5q2w8y3zt4hs, name: adam-laptop }
+                      answered_in_seconds: 4
+                    all_set: { hub_version: 0.4.36, runner_name: adam-laptop, harness: pi }
+        default:
+          $ref: "#/components/responses/Problem"
   /me/onboarding/dismiss:
     post:
       operationId: dismiss_onboarding
@@ -9711,6 +9823,159 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/OnboardingItem"
+    OnboardingProof:
+      type: object
+      description: |
+        What the hub knows about the proof steps of a person's "Get started" checklist (glossary: Onboarding checklist).
+        `all_set` is absent until the machine, the agent and the test are all done.
+      additionalProperties: false
+      required: [machine, agent, test]
+      properties:
+        machine:
+          $ref: "#/components/schemas/OnboardingMachineProof"
+        agent:
+          $ref: "#/components/schemas/OnboardingAgentProof"
+        test:
+          $ref: "#/components/schemas/OnboardingTestProof"
+        all_set:
+          $ref: "#/components/schemas/OnboardingAllSet"
+    OnboardingMachineProof:
+      type: object
+      description: Set up your machine. Done when the person's CLI has signed in and a runner is registered for their agent.
+      additionalProperties: false
+      required: [done, install_command, cli_signed_in, runner_registered]
+      properties:
+        done:
+          type: boolean
+        install_command:
+          type: [string, "null"]
+          description: "`curl -fsSL <hub>/install | sh`, to run on the machine. Null when this hub is not a release build: there is no release to install, and `hub` is built from a checkout."
+        cli_signed_in:
+          type: boolean
+          description: The person signed in with `hub login`.
+        runner_registered:
+          type: boolean
+          description: A runner that isn't revoked is registered for their agent.
+    OnboardingRunnerRef:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: "`run_…`"
+        name:
+          type: string
+          description: What the person called the machine.
+    OnboardingAgentProof:
+      type: object
+      description: |
+        Your agent is running. Live, from the runner's presence and its setup checks; done only while the runner is online and every
+        check passes. `runner` is the runner of the person's agent that is online, else the one seen last; absent before one registered.
+      additionalProperties: false
+      required: [done, presence, last_seen_at, harness, checks]
+      properties:
+        done:
+          type: boolean
+        runner:
+          $ref: "#/components/schemas/OnboardingRunnerRef"
+        presence:
+          type: string
+          enum: [online, offline, never_seen]
+          x-enum-varnames: [OnboardingPresenceOnline, OnboardingPresenceOffline, OnboardingPresenceNeverSeen]
+          description: "`never_seen`: no runner registered, or none ever used its token."
+        last_seen_at:
+          type: [string, "null"]
+          format: date-time
+          description: When the runner last used one of its tokens; null if never.
+        harness:
+          type: [string, "null"]
+          description: The harness the runner's daemon uses (`pi`, `claude-code`), when it reported one.
+        checks:
+          type: array
+          description: Versions first, then the daemon's checks in the order it reported them. Empty before a runner registered.
+          items:
+            $ref: "#/components/schemas/OnboardingCheck"
+    OnboardingCheck:
+      type: object
+      additionalProperties: false
+      required: [key, ok, detail, fix]
+      properties:
+        key:
+          type: string
+          description: "Open set, clients tolerate new keys: `versions` (derived by the hub), then the daemon's `skill`, `harness`, `daemon`."
+        ok:
+          type: boolean
+          description: Passing. A check that was skipped (an earlier one failed) or never reported isn't.
+        detail:
+          type: [string, "null"]
+          description: What is wrong, in the hub's own words; null when ok. Never a path or anything the machine said.
+        fix:
+          type: [string, "null"]
+          description: The command that fixes a failing check, as the daemon reported it; null when ok or none was given.
+    OnboardingTestProof:
+      type: object
+      description: |
+        Test it: the stages of the first message the person sent their own agent. Done when the agent answered.
+        `stall` is absent while the stage moves, and once answered. `runner` is the runner that picked the message up, present from
+        `picked_up` on while that runner still exists.
+      additionalProperties: false
+      required: [done, stage, suggested_body, answered_in_seconds]
+      properties:
+        done:
+          type: boolean
+        stage:
+          type: string
+          enum: [not_started, waiting_for_machine, picked_up, working, answered]
+          x-enum-varnames: [OnboardingTestNotStarted, OnboardingTestWaitingForMachine, OnboardingTestPickedUp, OnboardingTestWorking, OnboardingTestAnswered]
+          description: |
+            `not_started`: no message to the agent yet. `waiting_for_machine`: sent, no session picked it up. `picked_up`: a
+            runner started the agent's session for it (`thread_session.started`). `working`: the session reported its turn
+            running. `answered`: the agent replied.
+        stall:
+          $ref: "#/components/schemas/OnboardingTestStall"
+        suggested_body:
+          type: string
+          description: The message to prefill, in the hub's words; the person may edit it.
+        runner:
+          $ref: "#/components/schemas/OnboardingRunnerRef"
+        answered_in_seconds:
+          type: [integer, "null"]
+          minimum: 1
+          description: From the person's message to the agent's answer; set when `stage` is `answered`.
+    OnboardingTestStall:
+      type: object
+      additionalProperties: false
+      required: [reason, stage, error, ask_id]
+      properties:
+        reason:
+          type: string
+          enum: [machine_offline, session_failed, usage_limit]
+          x-enum-varnames: [OnboardingStallMachineOffline, OnboardingStallSessionFailed, OnboardingStallUsageLimit]
+        stage:
+          type: string
+          enum: [waiting_for_machine, picked_up, working]
+          x-enum-varnames: [OnboardingStallStageWaitingForMachine, OnboardingStallStagePickedUp, OnboardingStallStageWorking]
+          description: The stage it is stuck in.
+        error:
+          type: [string, "null"]
+          description: What the harness said when the session failed (`session_failed`), when it said anything; the hub's secret guard has read it. Null otherwise.
+        ask_id:
+          type: [string, "null"]
+          description: "The ask the owner was given (`usage_limit`), to answer in the inbox (`ask_…`); null otherwise."
+    OnboardingAllSet:
+      type: object
+      description: What is running, once the machine, the agent and the test are all done.
+      additionalProperties: false
+      required: [hub_version, runner_name, harness]
+      properties:
+        hub_version:
+          type: string
+          description: The hub's release version (`dev` for builds that aren't a release).
+        runner_name:
+          type: string
+        harness:
+          type: [string, "null"]
     OnboardingItem:
       type: object
       additionalProperties: false

@@ -198,6 +198,12 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r := reportStatus(runnerClient(t, base, laptop.Id, laptopKey), client.RunnerPresenceWorking, &harnesses, &repos); r.JSON200 == nil {
 		t.Fatalf("report_runner_status: %s", r.Body)
 	}
+	// The proof steps of the Get started checklist (#800): her first message to her agent, picked up by her runner and answered.
+	first := dmItem(t, anna, "anna/agent", annasAgent, "Hi! This is my first message to you.")
+	laptopDaemon := runnerClient(t, base, laptop.Id, laptopKey)
+	proofSession := startSession(t, laptopDaemon, first.ThreadId, "pi", "r3", "daemon-3")
+	holdSession(laptopDaemon, proofSession.Id, "daemon-3")
+	reply(t, annasAgent, first.ThreadId, "Hello Anna!")
 	// Placements (#603): a folder with what the daemon found, one replaced (redacted), and a revoked runner's, which are gone.
 	webRepo := listOrgRepos(t, anna, false)[0].Id
 	if r := setPlacement(t, anna, laptop.Id, webRepo, client.RepoPlacementFolder, "/srv/old-web-app"); r.JSON200 == nil {

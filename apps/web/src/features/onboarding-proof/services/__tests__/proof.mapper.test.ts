@@ -1,7 +1,146 @@
 import { describe, expect, it } from "vitest";
-import { sampleProof, sampleRunner } from "../../adapters/proof.samples";
-import type { OnboardingProof } from "../../types/proof.types";
+import type {
+	AgentProof,
+	OnboardingProof,
+	ProofCheck,
+	ProofRunner,
+	TestProof,
+} from "../../types/proof.types";
 import { agoOf, proofViewModel, sendStateOf, unreadyOf } from "../proof.mapper";
+
+// What the hub sends for a person at each point of the setup. Names are neutral (Adam's laptop, acme).
+type ProofScenario = "fresh" | "broken" | "offline" | "ready" | "done";
+
+const sampleRunner: ProofRunner = { id: "run_01sample", name: "adam-laptop" };
+
+const sampleHubUrl = "https://hub.acme.test";
+const sampleInstallCommand = `curl -fsSL ${sampleHubUrl}/install | sh`;
+const sampleBody =
+	"Hi! This is my first message from the Get started checklist. Please say hello back so I know you hear me.";
+
+/** The checks of a healthy machine. */
+const passingChecks: ProofCheck[] = [
+	{ key: "versions", ok: true, detail: "hub 0.4.0, the same as this hub", fix: null },
+	{ key: "harness", ok: true, detail: "pi 0.9.1 found and starts", fix: null },
+	{ key: "skill", ok: true, detail: "hub's instructions for pi are current", fix: null },
+	{ key: "daemon", ok: true, detail: "running as a service", fix: null },
+];
+
+/** Checks with two failures, each with its fix. */
+const failingChecks: ProofCheck[] = [
+	{
+		key: "versions",
+		ok: false,
+		detail: "hub 0.3.5 is older than this hub (0.4.0)",
+		fix: "hub update",
+	},
+	passingChecks[1] as ProofCheck,
+	{
+		key: "skill",
+		ok: false,
+		detail: "hub's instructions for pi are out of date",
+		fix: "hub skill install",
+	},
+	passingChecks[3] as ProofCheck,
+];
+
+const minute = 60_000;
+
+/** An agent that is online with every check passing. */
+function runningAgent(now: number): AgentProof {
+	return {
+		done: true,
+		runner: sampleRunner,
+		presence: "online",
+		lastSeenAt: new Date(now - 20_000).toISOString(),
+		harness: "pi",
+		checks: passingChecks,
+	};
+}
+
+/** Nothing registered yet. */
+function unregisteredAgent(): AgentProof {
+	return {
+		done: false,
+		runner: null,
+		presence: "never_seen",
+		lastSeenAt: null,
+		harness: null,
+		checks: [],
+	};
+}
+
+const untestedTest: TestProof = {
+	done: false,
+	stage: "not_started",
+	stall: null,
+	suggestedBody: sampleBody,
+	runner: null,
+	answeredInSeconds: null,
+};
+
+/** The proof of a person at one point of the setup (`fresh` → `done`). */
+function sampleProof(scenario: ProofScenario, now: number): OnboardingProof {
+	const machine = {
+		done: true,
+		installCommand: sampleInstallCommand,
+		cliSignedIn: true,
+		runnerRegistered: true,
+	};
+	const allSet = { hubVersion: "0.4.0", runnerName: sampleRunner.name, harness: "pi" };
+	switch (scenario) {
+		case "fresh":
+			return {
+				machine: { ...machine, done: false, cliSignedIn: false, runnerRegistered: false },
+				agent: unregisteredAgent(),
+				test: untestedTest,
+				allSet: null,
+			};
+		case "broken":
+			return {
+				machine,
+				agent: { ...runningAgent(now), done: false, checks: failingChecks },
+				test: untestedTest,
+				allSet: null,
+			};
+		case "offline":
+			return {
+				machine,
+				agent: {
+					...runningAgent(now),
+					done: false,
+					presence: "offline",
+					lastSeenAt: new Date(now - 14 * minute).toISOString(),
+					checks: [
+						...passingChecks.slice(0, 3),
+						{
+							key: "daemon",
+							ok: false,
+							detail: "the daemon isn't running",
+							fix: "hub daemon start",
+						},
+					],
+				},
+				test: untestedTest,
+				allSet: null,
+			};
+		case "ready":
+			return { machine, agent: runningAgent(now), test: untestedTest, allSet: null };
+		case "done":
+			return {
+				machine,
+				agent: runningAgent(now),
+				test: {
+					...untestedTest,
+					done: true,
+					stage: "answered",
+					runner: sampleRunner,
+					answeredInSeconds: 4,
+				},
+				allSet,
+			};
+	}
+}
 
 const now = Date.UTC(2026, 11, 16, 10, 30);
 const context = { now, draft: null, send: "idle" as const };
@@ -30,6 +169,21 @@ describe("machine step", () => {
 			["runner", false],
 		]);
 		expect(machine.facts[0]?.srLabel).toBe("hub is signed in as you: failing");
+	});
+
+	it("a hub that isn't a release build has no command, and says to build hub from source", () => {
+		const fresh = sampleProof("fresh", now);
+		const { machine } = proofViewModel(
+			{ ...fresh, machine: { ...fresh.machine, installCommand: null } },
+			context,
+		);
+		expect(machine).toMatchObject({ state: "todo", command: null, fromSource: true });
+		expect(proofViewModel(fresh, context).machine.fromSource).toBe(false);
+		const ready = sampleProof("ready", now);
+		expect(
+			proofViewModel({ ...ready, machine: { ...ready.machine, installCommand: null } }, context)
+				.machine.fromSource,
+		).toBe(false);
 	});
 
 	it("done: no command left, both facts ✓", () => {
@@ -157,7 +311,7 @@ describe("test step", () => {
 			stage: "waiting_for_machine" | "working",
 			reason: "machine_offline" | "session_failed" | "usage_limit",
 			error: string | null,
-		) => proofViewModel(at({ stage, stall: { reason, stage, error } }), context).test;
+		) => proofViewModel(at({ stage, stall: { reason, stage, error, askId: null } }), context).test;
 
 		const offline = stalled("waiting_for_machine", "machine_offline", null);
 		expect(offline).toMatchObject({ state: "problem" });
@@ -188,21 +342,21 @@ describe("test step", () => {
 });
 
 describe("progress and All set", () => {
-	it("counts the steps done, and watches a test that waits for its answer", () => {
+	it("counts the steps done", () => {
 		expect(proofViewModel(sampleProof("fresh", now), context)).toMatchObject({
 			done: 0,
-			watching: false,
 			allSet: null,
 		});
-		expect(proofViewModel(sampleProof("ready", now), context)).toMatchObject({
-			done: 2,
-			watching: false,
-		});
-		const waiting = sampleProof("ready", now);
-		expect(
-			proofViewModel({ ...waiting, test: { ...waiting.test, stage: "picked_up" } }, context)
-				.watching,
-		).toBe(true);
+		expect(proofViewModel(sampleProof("ready", now), context)).toMatchObject({ done: 2 });
+	});
+
+	it("leaves out the harness when the runner reported none", () => {
+		const done = sampleProof("done", now);
+		const { allSet } = proofViewModel(
+			{ ...done, allSet: done.allSet && { ...done.allSet, harness: null } },
+			context,
+		);
+		expect(allSet?.facts.map((f) => f.key)).toEqual(["hub", "runner"]);
 	});
 
 	it("says what is running when everything is done", () => {

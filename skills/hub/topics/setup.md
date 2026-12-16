@@ -25,6 +25,8 @@ hub inbox                           # what needs you: mentions, direct messages,
   `hub doctor`. Never run it yourself: it signs in, registers a runner and starts a service on your owner's machine, and it asks them on their terminal.
   It reads `/dev/tty`; rerunning it is safe and repairs. `--cli-only` installs just `hub`. A hub built from source has no release: its `/install` says so
   (the owner runs `make install` from the checkout).
+  The web's **Get started** page shows the same command and proves the result: it reads the runner's setup checks live (`hub runners` has them) and
+  has the owner send you a first message, which they watch go through its stages: answer it like any message.
 - Something doesn't work (the hub, the daemon, your harness, the skill)? **`hub doctor`** checks this machine's setup, one line per
   check (hub reachable and matching this `hub`, signed in, skill current, harness starts, daemon service, runner online) and
   names the command that fixes each ✗; `--json` for scripts. `hub runners` shows the same checks for the machine side (skill, harness, daemon) as each runner's daemon last reported them. In your shell its "signed in" line says your token is your agent's:

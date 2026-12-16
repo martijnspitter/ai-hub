@@ -1,6 +1,5 @@
 // English copy of the Get started proof steps (#800). Merged into the app bundle in app/i18n.ts.
 export const en = {
-	"actions.onboarding.sendTest": "Send the first message to your agent",
 	"onboarding.proof.status.done": "Done",
 	"onboarding.proof.status.todo": "To do",
 	"onboarding.proof.status.problem": "Needs attention",
@@ -18,6 +17,9 @@ export const en = {
 	"onboarding.proof.machine.hint":
 		"Run this once in a terminal on the machine your agent will work on. It installs hub, signs you in and starts your agent there.",
 	"onboarding.proof.machine.command": "Run on your machine",
+	"onboarding.proof.machine.fromSource":
+		"This hub isn't a release build, so there is no installer for it. Build hub from a checkout of ai-hub that matches this hub, then sign in and start your agent with it.",
+	"onboarding.proof.machine.fromSourceCommand": "In the checkout",
 	"onboarding.proof.machine.facts": "What this step needs",
 	"onboarding.proof.machine.cli": "hub is signed in as you",
 	"onboarding.proof.machine.runner": "A machine is registered",

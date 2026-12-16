@@ -2430,6 +2430,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/onboarding/proof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the proof steps of my "Get started" checklist
+         * @description What the hub knows about the three steps that prove a setup works (#800, docs/design/onboarding.md): **machine**
+         *     (this person's CLI signed in and a runner registered), **agent** (the runner is online and every one of its setup
+         *     checks passes: it is live, so it un-ticks when something breaks) and **test** (the stages of the first message
+         *     the person sent their own agent, from events the hub already has). The server decides every `done`; a client
+         *     only draws it. `all_set` is present once all three are done. Only the person's own: an agent token gets 403
+         *     `person_only` (ADR-0027).
+         *
+         *     `agent.checks` are the daemon's setup checks (`runner.setup`, #798: `skill`, `harness`, `daemon`) plus `versions`,
+         *     which the hub derives by comparing the daemon's version with its own. `detail` is the hub's own words, never a
+         *     path or anything the machine said. `machine.install_command` is `curl -fsSL <hub>/install | sh` (#799) for a hub
+         *     that is a release build and absent for any other, which has no release to install.
+         *
+         *     The test is **a normal message from the person to their agent** (`post_direct_message` to their direct
+         *     conversation with it; there is no verb for it). The test is that person's latest message to their agent
+         *     until one of them is answered; the answer, once there, stays. A stage that stalls says why in `test.stall`:
+         *     `machine_offline` (the runner isn't connected), `session_failed` (the turn failed; `error` is what the harness said,
+         *     when it did) or `usage_limit` (the turn waits for a usage limit; `ask_id` is the ask the owner was given).
+         *     Clients tolerate new checks, stall reasons and stages.
+         */
+        get: operations["get_onboarding_proof"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/onboarding/dismiss": {
         parameters: {
             query?: never;
@@ -5136,6 +5173,105 @@ export interface components {
             /** @description Show the checklist in the app's chrome (neither dismissed nor done). */
             visible: boolean;
             items: components["schemas"]["OnboardingItem"][];
+        };
+        /**
+         * @description What the hub knows about the proof steps of a person's "Get started" checklist (glossary: Onboarding checklist).
+         *     `all_set` is absent until the machine, the agent and the test are all done.
+         */
+        OnboardingProof: {
+            machine: components["schemas"]["OnboardingMachineProof"];
+            agent: components["schemas"]["OnboardingAgentProof"];
+            test: components["schemas"]["OnboardingTestProof"];
+            all_set?: components["schemas"]["OnboardingAllSet"];
+        };
+        /** @description Set up your machine. Done when the person's CLI has signed in and a runner is registered for their agent. */
+        OnboardingMachineProof: {
+            done: boolean;
+            /** @description `curl -fsSL <hub>/install | sh`, to run on the machine. Null when this hub is not a release build: there is no release to install, and `hub` is built from a checkout. */
+            install_command: string | null;
+            /** @description The person signed in with `hub login`. */
+            cli_signed_in: boolean;
+            /** @description A runner that isn't revoked is registered for their agent. */
+            runner_registered: boolean;
+        };
+        OnboardingRunnerRef: {
+            /** @description `run_…` */
+            id: string;
+            /** @description What the person called the machine. */
+            name: string;
+        };
+        /**
+         * @description Your agent is running. Live, from the runner's presence and its setup checks; done only while the runner is online and every
+         *     check passes. `runner` is the runner of the person's agent that is online, else the one seen last; absent before one registered.
+         */
+        OnboardingAgentProof: {
+            done: boolean;
+            runner?: components["schemas"]["OnboardingRunnerRef"];
+            /**
+             * @description `never_seen`: no runner registered, or none ever used its token.
+             * @enum {string}
+             */
+            presence: "online" | "offline" | "never_seen";
+            /**
+             * Format: date-time
+             * @description When the runner last used one of its tokens; null if never.
+             */
+            last_seen_at: string | null;
+            /** @description The harness the runner's daemon uses (`pi`, `claude-code`), when it reported one. */
+            harness: string | null;
+            /** @description Versions first, then the daemon's checks in the order it reported them. Empty before a runner registered. */
+            checks: components["schemas"]["OnboardingCheck"][];
+        };
+        OnboardingCheck: {
+            /** @description Open set, clients tolerate new keys: `versions` (derived by the hub), then the daemon's `skill`, `harness`, `daemon`. */
+            key: string;
+            /** @description Passing. A check that was skipped (an earlier one failed) or never reported isn't. */
+            ok: boolean;
+            /** @description What is wrong, in the hub's own words; null when ok. Never a path or anything the machine said. */
+            detail: string | null;
+            /** @description The command that fixes a failing check, as the daemon reported it; null when ok or none was given. */
+            fix: string | null;
+        };
+        /**
+         * @description Test it: the stages of the first message the person sent their own agent. Done when the agent answered.
+         *     `stall` is absent while the stage moves, and once answered. `runner` is the runner that picked the message up, present from
+         *     `picked_up` on while that runner still exists.
+         */
+        OnboardingTestProof: {
+            done: boolean;
+            /**
+             * @description `not_started`: no message to the agent yet. `waiting_for_machine`: sent, no session picked it up. `picked_up`: a
+             *     runner started the agent's session for it (`thread_session.started`). `working`: the session reported its turn
+             *     running. `answered`: the agent replied.
+             * @enum {string}
+             */
+            stage: "not_started" | "waiting_for_machine" | "picked_up" | "working" | "answered";
+            stall?: components["schemas"]["OnboardingTestStall"];
+            /** @description The message to prefill, in the hub's words; the person may edit it. */
+            suggested_body: string;
+            runner?: components["schemas"]["OnboardingRunnerRef"];
+            /** @description From the person's message to the agent's answer; set when `stage` is `answered`. */
+            answered_in_seconds: number | null;
+        };
+        OnboardingTestStall: {
+            /** @enum {string} */
+            reason: "machine_offline" | "session_failed" | "usage_limit";
+            /**
+             * @description The stage it is stuck in.
+             * @enum {string}
+             */
+            stage: "waiting_for_machine" | "picked_up" | "working";
+            /** @description What the harness said when the session failed (`session_failed`), when it said anything; the hub's secret guard has read it. Null otherwise. */
+            error: string | null;
+            /** @description The ask the owner was given (`usage_limit`), to answer in the inbox (`ask_…`); null otherwise. */
+            ask_id: string | null;
+        };
+        /** @description What is running, once the machine, the agent and the test are all done. */
+        OnboardingAllSet: {
+            /** @description The hub's release version (`dev` for builds that aren't a release). */
+            hub_version: string;
+            runner_name: string;
+            harness: string | null;
         };
         OnboardingItem: {
             /** @description Open set, clients tolerate new keys: `signed_in`, `hub_login`, `runner`, `first_message`, `first_answer`, `profile`, `channel`, `invite` (admins only). */
@@ -14244,6 +14380,27 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_onboarding_proof: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The proof steps. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingProof"];
                 };
             };
             default: components["responses"]["Problem"];

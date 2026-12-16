@@ -4,11 +4,13 @@ import type {
 	ProofCheck,
 	ProofRunner,
 	TestProof,
-} from "../types/proof.types";
-import type { ProofScenario } from "./proof-availability.adapter";
+} from "@/features/onboarding-proof";
 
-// Sample read models for the stand-in and the workshop: the same facts the hub will send, for a person at each point of
-// the setup. Names are neutral (Adam's laptop, acme).
+// Sample read models for the workshop: what the hub sends for a person at each point of the setup. Names are neutral
+// (Adam's laptop, acme).
+
+/** The points of the setup the workshop draws. */
+export type ProofScenario = "fresh" | "broken" | "offline" | "ready" | "done";
 
 export const sampleRunner: ProofRunner = { id: "run_01sample", name: "adam-laptop" };
 

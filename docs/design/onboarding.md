@@ -191,6 +191,23 @@ projects `onboarding` state per person (read model from events; derived, not sto
 | 8 | `invite` (admins only): "Invite your team" | first invite created or second person joined | |
 | 9 | `channel` (optional): "Join a channel" | first `join_channel` | |
 
+**The proof steps (#800).** The page proves a setup works instead of ticking on registration. `get_onboarding_proof` (`GET /me/onboarding/proof`,
+person-only) is the read model, and the server decides every ✓:
+
+| Step | ✓ when |
+|---|---|
+| **Set up your machine** | this person's CLI signed in (`hub login`) **and** a runner that isn't revoked is registered for their agent. It carries the one command, `curl -fsSL <hub>/install | sh` (#799), absent on a hub that isn't a release build |
+| **Your agent is running** | live, from the runner: it is online (presence) **and** every check passes: the hub's own `versions` (the daemon's version is this hub's release) and the daemon's `skill`, `harness`, `daemon` (`runner.setup`, #798). A skipped check isn't proof. Each ✗ has the hub's own words and the daemon's fix. It un-ticks when something breaks |
+| **Test it** | the agent answered the person's first message to it |
+
+The test is a normal message: the person's latest top-level message to their agent until one is answered (the answer stays). Its stages
+come from events the hub already has: `message.posted` (waiting for your machine) → `thread_session.started` (picked up by `<runner>`) →
+`thread_session.held` working (your agent is working) → the agent's reply in that thread (answered in `N` s). A stage that stalls says why:
+the machine is offline (the runner's presence, read live), the turn failed (`thread_session.released` with `turn_failed`, and what the
+daemon told the thread, `My turn failed: …`, which is never taken for an answer) or a usage limit (the session waits with its limit
+note, and the ask the agent gave its owner is `ask_id`). It lives in `onboarding_progress.test` (migration 00086). **All set** (hub
+version, runner, harness) shows once all three are ✓. Still to come: `hub onboarding` printing the same state in the terminal.
+
 Rules: 6 required-looking items at most visible at once (items 1–6, then 7–9 as "More"); dismissable and re-openable;
 hidden automatically after 1–6 are done and the person has used the product for N days (decision 6); never blocks.
 Optional later items for connectors (GitHub, Linear) appear only if an admin has enabled that connector (ADR-0009).
