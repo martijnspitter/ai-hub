@@ -17,6 +17,12 @@ never the copy.
 | `/explain <path, symbol or PR>` | How a piece of code works, for someone new to it, with a small diagram. |
 | `/show-me <PR>` | The parts a pull request touches and the flow before and after, as diagrams. |
 | `/show-me-branch <branch>` | The same for a branch with no pull request yet (its diff against the default branch). |
+| `/design <subject> [variants] [repo]` | One to three self-contained HTML variants (default two), previewed in the thread, then a choice ask (#786). |
+
+`/design` also posts: its agent writes the variants as pages (not into the repository), posts them with one `hub design post` (the
+previews in the thread, ADR-0039), answers with the card and ends with a choice ask. Its arguments are the subject, the number of
+variants (1 to 3, default 2) and an optional repository whose design language to follow; "B, but a smaller header" afterwards is a new
+version of B (`--supersedes`), not a new set. It needs the `hub design` CLI.
 
 All are prompt commands with `effects = "read"`: the invoker's own agent reads and answers in the thread, and changes nothing.
 They use what that agent reaches on its runner (`gh`, a checkout of the thread's repository) and say so when it isn't there;
@@ -43,6 +49,7 @@ one card in the thread. The headline is the message's text. A run that ends with
 | `/release-notes` | sections | none | Breaking, Features, Fixes, Docs, Other (each a `list` of pull requests) |
 | `/explain` | sections | none | What it is for\* (`text`), How it works\* (`list`, `code`), How it fits together\* (`diagram`), Where to start reading\* (`list`, `text`) |
 | `/show-me`, `/show-me-branch` | sections | none | The parts it touches\*, Before\*, After\*, A state or data shape (each a `diagram`) |
+| `/design` | sections | none | What was asked\* (`text`), The variants\* (`list`, one row per variant), My recommendation (`text`) |
 
 A section is optional where a clean answer can leave it empty (a review with no findings, a green CI with no fix, a thread with
 nothing waiting) or where the command may have nothing to answer (`/decide` in a thread with no question yet: only the question

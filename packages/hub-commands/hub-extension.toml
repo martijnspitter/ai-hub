@@ -7,7 +7,7 @@
 # copy. packages/hub-examples stays the example to link.
 id = "hub"
 name = "Hub"
-version = "1.3.0"
+version = "1.4.0"
 
 [[commands]]
 kind = "prompt"
@@ -419,4 +419,55 @@ required = true
 id = "more"
 title = "A state or data shape"
 elements = ["diagram"]
+required = false
+
+[[commands]]
+kind = "prompt"
+id = "design"
+title = "Design this"
+description = "One to three self-contained HTML variants of a screen or component, previewed in the thread, then a choice between them."
+effects = "read"
+prompt = "prompts/design.md"
+
+[[commands.args]]
+id = "subject"
+title = "What to design"
+description = "The screen, component or flow, in a sentence or two."
+type = "string"
+required = true
+
+[[commands.args]]
+id = "variants"
+title = "Variants"
+description = "How many different takes to make."
+type = "choice"
+options = ["1", "2", "3"]
+default = "2"
+
+[[commands.args]]
+id = "repo"
+title = "Repository"
+description = "The repository whose design language to follow (owner/repo). Left out: the thread's repository."
+type = "string"
+default = "the thread's repository"
+
+[commands.output]
+layout = "sections"
+
+[[commands.output.sections]]
+id = "asked"
+title = "What was asked"
+elements = ["text"]
+required = true
+
+[[commands.output.sections]]
+id = "variants"
+title = "The variants"
+elements = ["list"]
+required = true
+
+[[commands.output.sections]]
+id = "recommendation"
+title = "My recommendation"
+elements = ["text"]
 required = false
