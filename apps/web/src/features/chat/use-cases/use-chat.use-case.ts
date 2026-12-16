@@ -17,20 +17,17 @@ import { ActionServiceToken } from "@/core/services/action.service";
 import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
+	AsksServiceToken,
 	useAskAnswerNotesRepository,
+	useAskConfirmationRepository,
 	useAskContextsRepository,
+	useAskNotesRepository,
 	useAskReads,
+	usePendingAnswersByAskRepository,
 } from "@/features/asks";
 import { approvalAskIds, type CardContext, toEventRuns } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
-import {
-	InboxServiceToken,
-	useAskConfirmationRepository,
-	useAskDetailsRepository,
-	useAskNotesRepository,
-	usePendingAnswersByAskRepository,
-	useUnreadThreadsRepository,
-} from "@/features/inbox";
+import { useAskDetailsRepository, useUnreadThreadsRepository } from "@/features/inbox";
 import { toNotifyViewModel } from "@/features/notifications";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
 import { shortRepo } from "@/shared/lib/repos";
@@ -82,7 +79,7 @@ export function useChat(
 	archived = false,
 ) {
 	const service = useInjected(ChatServiceToken);
-	const inbox = useInjected(InboxServiceToken);
+	const askService = useInjected(AsksServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const { narrow, wide } = useLayoutRepository();
 	const panelHidden = useUiPrefsRepository().folded.includes(overviewPref);
@@ -361,7 +358,7 @@ export function useChat(
 	// The hub decides who may answer; the card changes when message.card_updated arrives.
 	const answerAsk = (askId: string, answer: string, confirm: boolean, note = "") => {
 		if (!confirm) {
-			void inbox.changeConfirmation(scope, null);
+			void askService.changeConfirmation(scope, null);
 		}
 		void actions.runById(
 			"ask.answer",
@@ -370,7 +367,7 @@ export function useChat(
 	};
 	const confirmAnswer = () => {
 		if (confirming) {
-			void inbox.changeConfirmation(scope, null);
+			void askService.changeConfirmation(scope, null);
 			void actions.runById(
 				"ask.answer",
 				contextOf({
@@ -536,7 +533,7 @@ export function useChat(
 				void actions.runById("message.discard", contextOf({ clientId })),
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
-			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
+			onCancelAnswer: () => void askService.changeConfirmation(scope, null),
 			onToggleContext: (askId: string, expanded: boolean) =>
 				void actions.runById(
 					"ask.context",
@@ -544,7 +541,7 @@ export function useChat(
 				),
 			onOpenNote: (askId: string) =>
 				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
-			onChangeNote: (askId: string, text: string) => void inbox.changeNote(askId, { text }),
+			onChangeNote: (askId: string, text: string) => void askService.changeNote(askId, { text }),
 			onToggleThreadList: toggleThreadList,
 			onToggleThreadPanel: toggleThreadPanel,
 			onOpenPath: (path: string) => void actions.runById("nav.open", contextOf({ path })),

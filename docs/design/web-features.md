@@ -161,22 +161,26 @@ without being asked) reads it by id once, `get_ask` (`useAskReads`, `askReads` s
 no "Show context"), and the inbox's ask wins where both have it. Once answered, the card shows the note the answer came with under its
 status (#734, Markdown cut to four lines): the `askAnswerNotes` slice (ask id → note) from `ask.answered` (its `note` and the answer message's id)
 and from `get_ask` (`Ask.answer_note`), dropped on `message.deleted` of the answer message (an ask read by id doesn't name it: a message
-deleted in its thread by the person who answered drops it), so the note never outlives its answer (#406). Copy `asks.*`. The asks'
-answers, the notes being written and Undo stay in `inbox`.
+deleted in its thread by the person who answered drops it), so the note never outlives its answer (#406). Copy `asks.*`.
+
+**Answering an ask (#292, #406, #90; moved here from `inbox` in #785).** Answering an ask that can be undone is queued:
+`ask.answer|approve|deny` run `queue_answer_ask` (a `pendingAnswers` entry and a 5 s timer, `pending-answer-timers.adapter.ts`);
+`PendingAnswersView` (toast: Undo `mod+z` as `ask.undo`, "Send now" as `ask.sendNow`) runs `undo_answer_ask` or
+`send_answer_ask_now`; when the timer ends `answer_ask` goes out and the entry stays `sending` until `ask.answered` (a failed
+send gives the ask back); `pagehide` sends what waits. Irreversible asks confirm first (`change_ask_confirmation`, the
+`askConfirmations` slice by view scope) and run `answer_ask` at once. A choice or approve ask takes a note: "Add a note"
+(`ask.note`, `n`) opens a field, the text is a draft (`change_ask_note`, the `askNotes` slice by ask id) that goes with the
+answer as `note`; the draft leaves with the answer, so Undo takes the note back with it, and the toast says "Answered: B, with a note". The inbox and chat read these
+through `useAskConfirmationRepository`, `useAskNotesRepository` and `usePendingAnswersByAskRepository` and change them through
+`AsksService`.
 
 ## inbox
 Projects `inbox.*`. An open thread reads itself while the app is in view: `thread.markRead` → `mark_thread_read` up to the sync
 cursor plus `notifications.closeThread` (`core/adapters/app-view.adapter.ts` reports visibility and focus). Items leave
-optimistically, asks never. Answering an ask that can be undone is queued: `ask.answer|approve|deny` run `queue_answer_ask`
-(a `pendingAnswers` entry and a 5 s timer, `pending-answer-timers.adapter.ts`); `PendingAnswersView` (toast: Undo `mod+z`,
-"Send now") runs `undo_answer_ask` or `send_answer_ask_now`; when the timer ends `answer_ask` goes out and the entry stays
-`sending` until `ask.answered`; `pagehide` sends what waits. Irreversible asks confirm first and run `answer_ask` at once.
-A choice or approve ask takes a note (#406, #587): "Add a note" (`ask.note`, `n` on the selected item) opens a field below the
-options, on the inbox item and on the `approval@1` card (`AskNoteFieldView` in `cards`); the text is a draft (`change_ask_note`,
-the `askNotes` slice by ask id) that goes with the answer as `note` of `queue_answer_ask`/`answer_ask` (and of the confirmation);
-the draft leaves with the answer, so Undo takes the note back with it. Text, wake, handoff and scope asks offer none.
-`ask.approve`/`ask.deny` (`a`/`d`) send the note typed so far too: the selected item publishes it as `note` (#734). The toast
-says "Answered: B, with a note" when one goes with the answer.
+optimistically, asks never. Answering an ask is `asks`' (below): the inbox item draws the buttons and its note field and publishes the selected ask for
+`ask.answer|approve|deny|note`. "Add a note" (#406, #587) opens a field below the options, on the inbox item and on the `approval@1`
+card (`AskNoteFieldView` in `cards`). `ask.approve`/`ask.deny` (`a`/`d`) send the note typed so far too: the selected item
+publishes it as `note` (#734).
 `ThreadLinkView` resolves `/threads/$threadId` (a push names only the thread).
 An item of kind `scheduled_message_failed` (#309) tells you a message you scheduled wasn't posted. It is about no message: `list_inbox`
 embeds `scheduled_message` (a live one gets its text and reason from your own `message.scheduled|schedule_edited|schedule_failed|

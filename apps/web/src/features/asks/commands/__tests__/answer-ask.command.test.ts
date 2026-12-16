@@ -1,7 +1,7 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { withIdempotencyKey } from "@/core/commands/command";
-import type { IInboxAdapter } from "../../adapters/inbox.adapter";
+import type { IAsksAdapter } from "../../adapters/asks.adapter";
 import { askAnswering } from "../../store/pending-answers.slice";
 import { AnswerAskCommand, createAnswerAskHandler } from "../answer-ask.command";
 
@@ -16,10 +16,8 @@ describe("AnswerAskCommand handler", () => {
 	it("marks the answer as sending, which hides the ask's item at once (one dispatch), and answers with the command's key", async () => {
 		const dispatched: UnknownAction[] = [];
 		const calls: unknown[][] = [];
-		const adapter: IInboxAdapter = {
-			listInbox: () => Promise.reject(new Error("not used")),
-			completeInboxItem: () => Promise.reject(new Error("not used")),
-			markThreadRead: () => Promise.reject(new Error("not used")),
+		const adapter: IAsksAdapter = {
+			getAsk: () => Promise.reject(new Error("not used")),
 			answerAsk: async (...args) => {
 				calls.push(args);
 			},
@@ -40,10 +38,8 @@ describe("AnswerAskCommand handler", () => {
 	it("answers from an approval card: sending, with no item to hide (one dispatch)", async () => {
 		const dispatched: UnknownAction[] = [];
 		const calls: unknown[][] = [];
-		const adapter: IInboxAdapter = {
-			listInbox: () => Promise.reject(new Error("not used")),
-			completeInboxItem: () => Promise.reject(new Error("not used")),
-			markThreadRead: () => Promise.reject(new Error("not used")),
+		const adapter: IAsksAdapter = {
+			getAsk: () => Promise.reject(new Error("not used")),
 			answerAsk: async (...args) => {
 				calls.push(args);
 			},
@@ -64,10 +60,8 @@ describe("AnswerAskCommand handler", () => {
 	it("sends the note with the answer, as one command (#406; one dispatch)", async () => {
 		const dispatched: UnknownAction[] = [];
 		const calls: unknown[][] = [];
-		const adapter: IInboxAdapter = {
-			listInbox: () => Promise.reject(new Error("not used")),
-			completeInboxItem: () => Promise.reject(new Error("not used")),
-			markThreadRead: () => Promise.reject(new Error("not used")),
+		const adapter: IAsksAdapter = {
+			getAsk: () => Promise.reject(new Error("not used")),
 			answerAsk: async (...args) => {
 				calls.push(args);
 			},

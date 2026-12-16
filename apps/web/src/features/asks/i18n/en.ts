@@ -9,6 +9,18 @@ export const en = {
 	"asks.context.close": "Close the context",
 	"asks.context.noCode": "No diagram or code: {reason}",
 
+	"asks.answer.approve": "Approve",
+	"asks.answer.approveTalk": "Approve as talk-only",
+	"asks.answer.approveThread": "Approve for this thread",
+	"asks.answer.deny": "Deny",
+	"pendingAnswer.title": "Answered: {answer}",
+	"pendingAnswer.titleWithNote": "Answered: {answer}, with a note",
+	"pendingAnswer.hint": "It is sent in a few seconds, unless you undo it.",
+	"pendingAnswer.undo": "Undo",
+	"pendingAnswer.close": "Send now",
+	"actions.ask.undo": "Undo the answer just given",
+	"actions.ask.sendNow": "Send the answer just given now",
+
 	"answer.arrow": "↳ ",
 	"answer.to": "answer to ",
 	"answer.toDeleted": "answer to a deleted question",

@@ -1,7 +1,6 @@
 import { createAction, createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { eventsReceived } from "@/core/store/events";
+import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
-import { isAskClosedEvent } from "./inbox-events";
 
 /** An answer the person gave that has not reached the hub yet: it waits for its undo window, then it is sent. */
 export interface PendingAnswer {
@@ -16,16 +15,19 @@ export interface PendingAnswer {
 }
 
 /** An answer was given and waits for its undo window. */
-export const answerQueued = createAction<Omit<PendingAnswer, "status">>("inbox/answerQueued");
+export const answerQueued = createAction<Omit<PendingAnswer, "status">>("asks/answerQueued");
 
 /** Undo (or a failed send): the answer is gone and the ask can be answered again. `askId` null: nothing waits. */
-export const answerDiscarded = createAction<string | null>("inbox/answerDiscarded");
+export const answerDiscarded = createAction<string | null>("asks/answerDiscarded");
 
 /** The answer's request is on its way (`answer_ask`); optimistic: its inbox item leaves the list. */
 export const askAnswering = createAction<{
 	readonly itemId: string | null;
 	readonly askId: string;
-}>("inbox/askAnswering");
+}>("asks/askAnswering");
+
+/** The event types this slice projects (an ask closing drops its answer); the event stream adapter subscribes to them. */
+export const pendingAnswerEventTypes = ["ask.answered", "ask.expired", "ask.cancelled"] as const;
 
 type PendingAnswersState = Readonly<Record<string, PendingAnswer>>;
 
@@ -51,7 +53,12 @@ const pendingAnswersSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					if (isAskClosedEvent(event)) {
+					// The ask closed (answered, expired or cancelled): whatever waited for it is moot.
+					if (
+						isEventOfType(event, "ask.answered") ||
+						isEventOfType(event, "ask.expired") ||
+						isEventOfType(event, "ask.cancelled")
+					) {
 						delete state[event.payload.ask_id];
 					}
 				}

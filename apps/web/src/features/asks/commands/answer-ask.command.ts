@@ -1,5 +1,5 @@
 import { type CommandHandler, defineCommand, idempotencyKeyOf } from "@/core/commands/command";
-import type { IInboxAdapter } from "../adapters/inbox.adapter";
+import type { IAsksAdapter } from "../adapters/asks.adapter";
 import { askAnswering } from "../store/pending-answers.slice";
 
 /**
@@ -21,7 +21,7 @@ export const AnswerAskCommand = defineCommand<
 >("answer_ask", "remote");
 
 export function createAnswerAskHandler(
-	adapter: IInboxAdapter,
+	adapter: IAsksAdapter,
 ): CommandHandler<ReturnType<typeof AnswerAskCommand>> {
 	return (command, { dispatch }) => {
 		dispatch(askAnswering({ itemId: command.payload.itemId, askId: command.payload.askId }));

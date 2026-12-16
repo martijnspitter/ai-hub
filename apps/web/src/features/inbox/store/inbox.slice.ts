@@ -2,7 +2,7 @@ import { createAction, createEntityAdapter, createSelector, createSlice } from "
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
-import { toAskDetail } from "@/features/asks";
+import { askAnswering, toAskDetail } from "@/features/asks";
 import { renamedMessage } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
@@ -30,7 +30,6 @@ import {
 	MESSAGE_SCHEDULE_FAILED,
 	MESSAGE_SCHEDULED,
 } from "./inbox-events";
-import { askAnswering } from "./pending-answers.slice";
 
 /** `list_inbox` answered: every open item. */
 export const inboxLoaded = createAction<readonly InboxItem[]>("inbox/inboxLoaded");

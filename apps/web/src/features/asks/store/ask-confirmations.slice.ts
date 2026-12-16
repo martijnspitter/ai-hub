@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { viewScopeEnded } from "@/core/store/view-scope";
-import type { AskConfirmation } from "../types/inbox.types";
+import type { AskConfirmation } from "../types/ask.types";
 
 export interface AskConfirmationChange {
 	readonly scope: string;
