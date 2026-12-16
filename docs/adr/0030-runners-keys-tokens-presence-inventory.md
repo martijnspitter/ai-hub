@@ -4,7 +4,7 @@
 - **Date:** 2026-12-03
 - **Design ids:** D24, D31
 - **Refines:** ADR-0006 (runners and sessions), which says only that a runner connects "with its own keypair"
-- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token); Amendment 1 below ([ADR-0038](0038-extensions-and-commands.md), installed extensions in the inventory); Amendment 2 below (a runner's folder preference for a repo, Accepted (owner, 2026-12-09, #603))
+- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token); Amendment 1 below ([ADR-0038](0038-extensions-and-commands.md), installed extensions in the inventory); Amendment 2 below (a runner's folder preference for a repo, Accepted (owner, 2026-12-09, #603)); Amendment 3 below (the daemon's setup checks in the inventory, #798)
 
 ## Context
 A runner (`hub daemon`) runs its owner's agent unattended on a machine that may sleep, move or be lost. It needs
@@ -78,3 +78,11 @@ owner's folder preference (ADR-0013 amendment 2, ADR-0002 amendment 1).
 - The daemon follows it with its status poll (every 30 seconds and when turns start or end), because its events are scoped to
   the owner's person token and a runner token never sees them on the stream.
 
+## Amendment 3 (2026-12-16, #798): the inventory carries the daemon's setup checks
+
+The ticket (#798, the owner's) asks that the web can say why a machine isn't ready, and only the machine can tell. So the inventory gains
+a `setup` part: the daemon's version and one `{id, status, fix}` per check (`skill`, `harness`, `daemon`: the checks of `hub doctor` that
+need no hub). It stays inside decision 5's rule: **ids, statuses and the command that fixes a failed check, never a detail** (a detail can
+hold a path of the machine), no token, nothing secret. The daemon computes the checks at its start, every few minutes and after a turn
+failed, and sends them with its status report like the rest of the inventory (omitted: the hub keeps what it had); the hub records a
+`runner.inventory_reported` only when they change. `list_runners` shows them (`hub runners`, the web).

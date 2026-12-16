@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -138,7 +139,7 @@ func onRunnerInventoryReported(ctx context.Context, q *Queries, e eventstore.Rec
 	return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
 		ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
 		Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
-		CanServe: nonNilStrings(ev.CanServe), ManagedClonesBytes: ev.ManagedClonesBytes, CanOpenViews: nonNilStrings(ev.CanOpenViews),
+		CanServe: nonNilStrings(ev.CanServe), ManagedClonesBytes: ev.ManagedClonesBytes, CanOpenViews: nonNilStrings(ev.CanOpenViews), Setup: setupJSON(ev.Setup),
 	})
 }
 
@@ -225,6 +226,21 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// setupJSON is the setup column of an inventory event: the empty setup for one from before #798.
+func setupJSON(s *domain.RunnerSetup) []byte {
+	if s == nil {
+		s = &domain.RunnerSetup{}
+	}
+	if s.Checks == nil {
+		s.Checks = []domain.SetupCheck{}
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		return []byte(`{"version":"","checks":[]}`)
+	}
+	return b
 }
 
 func nonNilStrings(s []string) []string {

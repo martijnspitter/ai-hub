@@ -76,6 +76,7 @@ type Runner struct {
 	CanServe           []string
 	ManagedClonesBytes int64
 	CanOpenViews       []string
+	Setup              []byte
 }
 
 type User struct {

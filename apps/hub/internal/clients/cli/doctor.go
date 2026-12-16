@@ -259,9 +259,14 @@ func harnessCheck(ctx context.Context, do *options) setupcheck.Result {
 	if bin := do.sys.env("HUB_DAEMON_HARNESS_BIN"); bin != "" {
 		use.Bin = bin
 	}
+	return harnessCheckOf(ctx, do, use)
+}
+
+// harnessCheckOf checks that use is found and starts, and names the other harnesses the daemon knows when it is missing.
+func harnessCheckOf(ctx context.Context, do *options, use setupcheck.Harness) setupcheck.Result {
 	var others []setupcheck.Harness
 	for _, n := range daemon.HarnessNames() {
-		if n != name {
+		if n != use.Name {
 			others = append(others, setupcheck.Harness{Name: n, Bin: daemon.Recipes[n].Bin})
 		}
 	}

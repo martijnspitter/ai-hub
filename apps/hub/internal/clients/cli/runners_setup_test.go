@@ -1,0 +1,98 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/setupcheck"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+)
+
+// hub runners shows what each runner's daemon found about its machine's setup (#798): a summary in the table, then ✓ or ✗
+// per check with the fix under a ✗, and nothing for a runner that reported none.
+func TestRunnersShowTheSetupTheirDaemonsFound(t *testing.T) {
+	t.Parallel()
+	version := "0.83.0"
+	runner := func(id, name string, setup client.RunnerSetup) client.Runner {
+		return client.Runner{Id: id, Name: name, Presence: client.RunnerPresenceIdle, Isolation: client.RunnerIsolation{Name: client.IsolationNone, Version: &version}, Setup: setup}
+	}
+	broken := client.RunnerSetup{Version: "v0.4.36", Checks: []client.RunnerSetupCheck{
+		{Id: "skill", Status: client.RunnerSetupOk},
+		{Id: "harness", Status: client.RunnerSetupFail, Fix: "hub daemon start --harness claude-code"},
+		{Id: "daemon", Status: client.RunnerSetupSkipped},
+		{Id: "future", Status: client.RunnerSetupOk},
+	}}
+	healthy := client.RunnerSetup{Version: "0.4.36", Checks: []client.RunnerSetupCheck{{Id: "skill", Status: client.RunnerSetupOk}}}
+	var out bytes.Buffer
+	err := renderRunners(&out, []client.Runner{
+		runner("run_broken", "laptop", broken), runner("run_fine", "desktop", healthy), runner("run_old", "old box", client.RunnerSetup{}),
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	for _, want := range []string{
+		"SETUP",
+		"Setup of run_broken (laptop), daemon 0.4.36:",
+		"  ✓ hub skill\n",
+		"  ✗ harness\n      fix: hub daemon start --harness claude-code\n",
+		"  – daemon\n",
+		"  ✓ future\n", // an id this CLI doesn't know is shown as it is
+		"Setup of run_fine (desktop), daemon 0.4.36:",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %q in:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "Setup of run_old") {
+		t.Errorf("a runner that reported no setup has no block:\n%s", text)
+	}
+	rows := map[string]string{}
+	for _, line := range strings.Split(text, "\n") {
+		for _, id := range []string{"run_broken", "run_fine", "run_old"} {
+			if strings.HasPrefix(strings.TrimSpace(line), id) {
+				rows[id] = line
+			}
+		}
+	}
+	for id, cell := range map[string]string{"run_broken": "1 ✗", "run_fine": "ok", "run_old": "-"} {
+		if !strings.Contains(rows[id], "  "+cell+"  ") {
+			t.Errorf("%s's row has no SETUP cell %q: %q", id, cell, rows[id])
+		}
+	}
+}
+
+// The daemon reports the same machine checks as hub doctor, for the harness it actually runs: ids and results, with the
+// fix, on this machine's own environment.
+func TestTheDaemonsSetupChecksAreDoctorsMachineChecks(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	setenv(t, "HUB_TOKEN", "")
+	home := t.TempDir()
+	setenv(t, "HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, ".claude"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sys := e.system(false)
+	sys.exec = func(context.Context, string, ...string) ([]byte, error) { return []byte("pi 1.6.0\n"), nil }
+	checks := daemonSetupChecks(&options{sys: sys, server: e.server}, daemon.Pi)
+
+	got := checks(context.Background())
+	if len(got) != 3 || got[0].ID != setupcheck.IDSkill || got[1].ID != setupcheck.IDHarness || got[2].ID != setupcheck.IDDaemon {
+		t.Fatalf("checks: %+v", got)
+	}
+	if got[0].Status != setupcheck.Fail || got[0].Fix != "hub skill install" || got[1].Status != setupcheck.OK || got[2].Status != setupcheck.Fail || got[2].Fix != "hub daemon start" {
+		t.Errorf("on a new machine: %+v", got)
+	}
+	if code, _, errOut := e.run("", "skill", "install", "--yes"); code != ExitOK {
+		t.Fatalf("skill install: %q", errOut)
+	}
+	if got := checks(context.Background()); got[0].Status != setupcheck.OK || got[0].Fix != "" {
+		t.Errorf("after the skill was installed: %+v", got[0])
+	}
+}

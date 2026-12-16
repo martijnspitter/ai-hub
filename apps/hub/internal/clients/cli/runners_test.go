@@ -68,6 +68,9 @@ func TestDaemonLoginRegistersARunnerTheDaemonRunsWith(t *testing.T) {
 		listed[0].Name != "anna's laptop" || listed[0].Presence != "offline" || len(listed[0].Harnesses) == 0 {
 		t.Fatalf("runners: %d %q %q", code, out, errOut)
 	}
+	if !strings.Contains(out, `"setup":{"checks":[],"version":""}`) { // a daemon that hasn't reported its checks (#798)
+		t.Fatalf("runners --json has no empty setup: %q", out)
+	}
 
 	// Keep-awake (#572): off by default, owner-only and confirmed at the terminal, shown in the list.
 	if out := listRunners(t); !strings.Contains(out, "AWAKE") || strings.Contains(runnerRow(out), "keeping awake") || strings.Contains(runnerRow(out), " on ") {

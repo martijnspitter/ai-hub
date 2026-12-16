@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/transcript"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/setupcheck"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -131,19 +132,18 @@ type Config struct {
 	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
 	Runner      *RunnerInventory
 	StatusEvery time.Duration // default 30s: the hub marks a runner offline after 90s without a request
-	RunnerID    string        // the runner's id (run_…) when it runs as one: it resumes only the sessions it started
+	// Setup (#798) checks this machine's setup for the hub (the hub skill, the harness, the daemon's service) at the start
+	// and every SetupEvery (default 5m), and again after a turn failed; the runner reports the results, with Version, in
+	// its inventory. Nil: it reports none. It must return ids, statuses and fixes only: the daemon drops every detail.
+	Setup      func(ctx context.Context) []setupcheck.Result
+	Version    string
+	SetupEvery time.Duration
+	RunnerID   string // the runner's id (run_…) when it runs as one: it resumes only the sessions it started
 
 	// Repo is the repo sessions work in: the home folder's remote, normalised (github.com/acme/web-app; "" for none).
 	// The hub records it on the sessions this daemon starts; woken sessions get it as HUB_REPO, so what they post
 	// says where it came from (#139). A runner's Repo is one of its inventory's repos. Only with Home: Homes name their own.
 	Repo string
-}
-
-// RunnerInventory is what a runner reports it can run: harness names and repos as normalised remotes
-// (NormalizeRemote), never local paths.
-type RunnerInventory struct {
-	Harnesses []string
-	Repos     []string
 }
 
 func (c Config) withDefaults() Config {
@@ -279,6 +279,7 @@ type Daemon struct {
 	ownTokenDir  bool // the daemon made it (a temporary directory) and removes it when it stops
 
 	turnsChanged chan struct{} // signals the status reporter that turns started or ended
+	setup        setupState    // the machine's setup checks (#798), with their own lock
 }
 
 // threadQueue is a thread's approved items, waiting for its next turn. One turn at a time per thread: items that
@@ -302,6 +303,7 @@ func New(cfg Config) *Daemon {
 	d.wt = worktrees{root: cfg.WorktreeRoot, log: d.log}
 	d.keys.loadSwarmKeys()
 	d.removeAll = os.RemoveAll
+	d.setup.again = make(chan struct{}, 1)
 	return d
 }
 
@@ -749,6 +751,7 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 			d.settle(it.Id)
 		}
 	case turnFailed:
+		d.recheckSetup() // the harness may not start any more (#798)
 		for _, it := range items {
 			d.mu.Lock()
 			d.attempts[it.Id]++
@@ -787,14 +790,6 @@ func (d *Daemon) countTurn(delta int) {
 	d.mu.Unlock()
 	d.signalStatus()
 	d.activityChanged()
-}
-
-// signalStatus tells the status reporter that something it reports changed.
-func (d *Daemon) signalStatus() {
-	select {
-	case d.turnsChanged <- struct{}{}:
-	default:
-	}
 }
 
 func ptr[T any](v T) *T { return &v }

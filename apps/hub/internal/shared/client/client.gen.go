@@ -1442,6 +1442,27 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for RunnerSetupCheckStatus.
+const (
+	RunnerSetupFail    RunnerSetupCheckStatus = "fail"
+	RunnerSetupOk      RunnerSetupCheckStatus = "ok"
+	RunnerSetupSkipped RunnerSetupCheckStatus = "skipped"
+)
+
+// Valid indicates whether the value is a known member of the RunnerSetupCheckStatus enum.
+func (e RunnerSetupCheckStatus) Valid() bool {
+	switch e {
+	case RunnerSetupFail:
+		return true
+	case RunnerSetupOk:
+		return true
+	case RunnerSetupSkipped:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ScheduledMessageKind.
 const (
 	ScheduledMessageKindNewThread ScheduledMessageKind = "new_thread"
@@ -5928,6 +5949,13 @@ type Runner struct {
 	// Repos The repos it **has** checked out (a folder of its own, one the owner chose, or a clone it made), as normalised
 	// remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
 	Repos []string `json:"repos"`
+
+	// Setup What the runner's daemon found when it checked this machine's setup for the hub (#798, `hub doctor`): the checks
+	// that need no hub (`skill`, `harness`, `daemon`). A check carries its id, its status and its fix, never a detail:
+	// no path of the machine and nothing secret (ADR-0013). The daemon checks at its start and every few minutes, and
+	// again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
+	// checked yet. Omit in a status report to keep what it reported before.
+	Setup RunnerSetup `json:"setup"`
 }
 
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
@@ -5949,6 +5977,13 @@ type RunnerInventoryReportedPayload struct {
 	ManagedClonesBytes *int64    `json:"managed_clones_bytes,omitempty"`
 	Repos              *[]string `json:"repos"`
 	RunnerId           string    `json:"runner_id"`
+
+	// Setup What the runner's daemon found when it checked this machine's setup for the hub (#798, `hub doctor`): the checks
+	// that need no hub (`skill`, `harness`, `daemon`). A check carries its id, its status and its fix, never a detail:
+	// no path of the machine and nothing secret (ADR-0013). The daemon checks at its start and every few minutes, and
+	// again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
+	// checked yet. Omit in a status report to keep what it reported before.
+	Setup *RunnerSetup `json:"setup,omitempty"`
 }
 
 // RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
@@ -6049,6 +6084,36 @@ type RunnerRevokedPayload struct {
 	RunnerId string `json:"runner_id"`
 }
 
+// RunnerSetup What the runner's daemon found when it checked this machine's setup for the hub (#798, `hub doctor`): the checks
+// that need no hub (`skill`, `harness`, `daemon`). A check carries its id, its status and its fix, never a detail:
+// no path of the machine and nothing secret (ADR-0013). The daemon checks at its start and every few minutes, and
+// again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
+// checked yet. Omit in a status report to keep what it reported before.
+type RunnerSetup struct {
+	Checks []RunnerSetupCheck `json:"checks"`
+
+	// Version The hub version the daemon runs, e.g. `0.4.36`; compare it with the hub's (`get_server_info`) to tell that the daemon is behind.
+	Version string `json:"version"`
+}
+
+// RunnerSetupCheck One check of a machine's setup for the hub, as the daemon found it (#798).
+type RunnerSetupCheck struct {
+	// Fix The command that fixes a failed check (`hub skill install`, `hub daemon restart`), or what to do when there is no
+	// command to run. Empty unless `status` is `fail`.
+	Fix string `json:"fix"`
+
+	// Id Which check: `skill` (the hub skill is installed and current for each harness found), `harness` (the harness the
+	// daemon runs is found and starts) or `daemon` (the daemon's service runs this hub binary). Clients tolerate other
+	// ids and show them as they are.
+	Id string `json:"id"`
+
+	// Status `skipped`: an earlier check makes this one moot. Clients tolerate other values.
+	Status RunnerSetupCheckStatus `json:"status"`
+}
+
+// RunnerSetupCheckStatus `skipped`: an earlier check makes this one moot. Clients tolerate other values.
+type RunnerSetupCheckStatus string
+
 // RunnerStatusRequest defines model for RunnerStatusRequest.
 type RunnerStatusRequest struct {
 	// CanOpenViews The viewers the daemon can open a session's live view in (#706): `rex` when it found Rex. Empty when it found
@@ -6077,6 +6142,13 @@ type RunnerStatusRequest struct {
 
 	// Repos The repos it has checked out, as normalised remotes. Omit to keep what it reported before.
 	Repos *[]string `json:"repos,omitempty"`
+
+	// Setup What the runner's daemon found when it checked this machine's setup for the hub (#798, `hub doctor`): the checks
+	// that need no hub (`skill`, `harness`, `daemon`). A check carries its id, its status and its fix, never a detail:
+	// no path of the machine and nothing secret (ADR-0013). The daemon checks at its start and every few minutes, and
+	// again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
+	// checked yet. Omit in a status report to keep what it reported before.
+	Setup *RunnerSetup `json:"setup,omitempty"`
 }
 
 // RunnerTokenRequest defines model for RunnerTokenRequest.
@@ -12892,7 +12964,8 @@ type ClientInterface interface {
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+	// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -12907,7 +12980,8 @@ type ClientInterface interface {
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+	// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -17678,7 +17752,8 @@ func (c *Client) ReportRunnerRepoPlacements(ctx context.Context, params *ReportR
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -17703,7 +17778,8 @@ func (c *Client) ReportRunnerStatusWithBody(ctx context.Context, params *ReportR
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -33516,7 +33592,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+	// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -33531,7 +33608,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+	// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -45978,7 +46056,8 @@ func (c *ClientWithResponses) ReportRunnerRepoPlacementsWithResponse(ctx context
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -45999,7 +46078,8 @@ func (c *ClientWithResponses) ReportRunnerStatusWithBodyWithResponse(ctx context
 //
 // The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
 // can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+// id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
 // create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
