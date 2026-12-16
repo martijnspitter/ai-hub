@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { useAgentUsage } from "../use-cases/use-agent-usage.use-case";
 
 /** Your agent's usage per day and for the last seven days: Settings → My agent. Tokens and cost, numbers only. */
@@ -7,15 +8,12 @@ export function AgentUsageView() {
 	const { viewModel, handlers } = useAgentUsage();
 	const { week } = viewModel;
 	return (
-		<section
-			aria-label={translate("usage.agent.title")}
-			className="flex flex-col gap-3"
+		<SettingsCard
+			wide
+			title={translate("usage.agent.title")}
+			description={translate("usage.agent.description")}
 			data-testid="agent-usage"
 		>
-			<header className="flex flex-col gap-1">
-				<h2 className="font-semibold text-lg">{translate("usage.agent.title")}</h2>
-				<p className="text-ink-muted text-sm">{translate("usage.agent.description")}</p>
-			</header>
 			{viewModel.status === "loading" && (
 				<p className="text-ink-muted text-sm">{translate("usage.loading")}</p>
 			)}
@@ -56,6 +54,6 @@ export function AgentUsageView() {
 					))}
 				</ul>
 			)}
-		</section>
+		</SettingsCard>
 	);
 }

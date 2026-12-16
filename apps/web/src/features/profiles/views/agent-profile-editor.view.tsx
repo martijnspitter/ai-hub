@@ -3,6 +3,7 @@ import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { Textarea } from "@/shared/ui/textarea";
 import { useAgentProfileEditor } from "../use-cases/use-agent-profile-editor.use-case";
 
@@ -11,19 +12,18 @@ export function AgentProfileEditorView() {
 	const { viewModel, handlers } = useAgentProfileEditor();
 	const { form } = viewModel;
 	return (
-		<section aria-labelledby="profile-edit" className="flex flex-col gap-3">
-			<h2 id="profile-edit" className="font-semibold text-lg">
-				{translate("profiles.edit")}
-			</h2>
-			<p className="text-ink-muted text-sm">{translate("profiles.editHint")}</p>
-			<p>
+		<SettingsCard
+			title={translate("profiles.edit")}
+			description={translate("profiles.editHint")}
+			actions={
 				<CommandLink
 					href={viewModel.publicHref}
 					className="text-accent-strong text-sm hover:underline"
 				>
 					{translate("profiles.publicPage")}
 				</CommandLink>
-			</p>
+			}
+		>
 			{viewModel.status === "loading" && (
 				<p className="text-ink-muted">{translate("profiles.loading")}</p>
 			)}
@@ -105,6 +105,6 @@ export function AgentProfileEditorView() {
 					</Button>
 				</form>
 			)}
-		</section>
+		</SettingsCard>
 	);
 }

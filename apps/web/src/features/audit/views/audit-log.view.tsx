@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Select } from "@/shared/ui/select";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import type { AuditEntryViewModel } from "../types/audit.types";
 import { useAuditLog } from "../use-cases/use-audit-log.use-case";
 
@@ -43,20 +44,22 @@ function EntryView({ entry }: { entry: AuditEntryViewModel }) {
 export function AuditLogView() {
 	const { viewModel, handlers } = useAuditLog();
 	return (
-		<section
-			aria-label={translate("audit.title")}
-			className="flex flex-col gap-3"
+		<SettingsCard
+			wide
+			title={translate("audit.title")}
 			data-testid="audit-log"
+			actions={
+				<div className="w-56 max-w-full">
+					<Select
+						aria-label={translate("audit.filter.label")}
+						placeholder={translate("audit.filter.all")}
+						options={viewModel.kinds}
+						value={viewModel.kind}
+						onValueChange={handlers.onKind}
+					/>
+				</div>
+			}
 		>
-			<div className="max-w-xs">
-				<Select
-					aria-label={translate("audit.filter.label")}
-					placeholder={translate("audit.filter.all")}
-					options={viewModel.kinds}
-					value={viewModel.kind}
-					onValueChange={handlers.onKind}
-				/>
-			</div>
 			{viewModel.status === "loading" && (
 				<p className="text-ink-muted text-sm" role="status">
 					{translate("audit.loading")}
@@ -88,6 +91,6 @@ export function AuditLogView() {
 					)}
 				</div>
 			)}
-		</section>
+		</SettingsCard>
 	);
 }

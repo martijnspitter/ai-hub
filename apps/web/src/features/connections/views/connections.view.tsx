@@ -1,8 +1,8 @@
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
-import { Card } from "@/shared/ui/card";
 import { Dialog } from "@/shared/ui/dialog";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { useConnections } from "../use-cases/use-connections.use-case";
 import { ConnectionDialogView } from "./connection-dialog.view";
 
@@ -14,11 +14,11 @@ import { ConnectionDialogView } from "./connection-dialog.view";
 export function ConnectionsView() {
 	const { viewModel, handlers } = useConnections();
 	return (
-		<div className="flex flex-col gap-4" data-testid="connections">
+		<div className="contents" data-testid="connections">
 			{viewModel.blocked && (
 				<div
 					role="alert"
-					className="flex flex-col gap-1 rounded-panel border border-warning bg-warning-soft p-4 text-sm"
+					className="col-span-full flex flex-col gap-1 rounded-panel border border-warning bg-warning-soft p-4 text-sm"
 				>
 					<p className="font-medium">{viewModel.blocked.title}</p>
 					<p>{viewModel.blocked.body}</p>
@@ -26,31 +26,27 @@ export function ConnectionsView() {
 				</div>
 			)}
 			{viewModel.status === "loading" && (
-				<p className="text-ink-muted text-sm" role="status">
+				<p className="col-span-full text-ink-muted text-sm" role="status">
 					{translate("connections.loading")}
 				</p>
 			)}
 			{viewModel.status === "failed" && (
-				<div className="flex items-center gap-3">
+				<div className="col-span-full flex items-center gap-3">
 					<p className="text-danger text-sm">{translate("connections.failed")}</p>
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
 			{viewModel.status === "ready" && (
-				<ul aria-label={translate("connections.list")} className="flex flex-col gap-4">
+				<ul
+					aria-label={translate("connections.list")}
+					className="col-span-full flex flex-col gap-4"
+				>
 					{viewModel.cards.map((card) => (
 						<li key={card.kind}>
-							<Card
-								aria-labelledby={`connection-card-${card.kind}`}
-								data-testid="connection-card"
-								data-kind={card.kind}
-								data-state={card.state}
-								className="flex flex-col gap-3"
-							>
-								<div className="flex flex-wrap items-center gap-2">
-									<h2 id={`connection-card-${card.kind}`} className="font-semibold text-lg">
-										{card.title}
-									</h2>
+							<SettingsCard
+								wide
+								title={card.title}
+								actions={
 									<Badge tone={card.state === "connected" ? "success" : "neutral"}>
 										{translate(
 											card.state === "connected"
@@ -58,7 +54,11 @@ export function ConnectionsView() {
 												: "connections.badge.none",
 										)}
 									</Badge>
-								</div>
+								}
+								data-testid="connection-card"
+								data-kind={card.kind}
+								data-state={card.state}
+							>
 								{card.state === "none" ? (
 									<p className="text-ink-muted text-sm">{card.gives}</p>
 								) : (
@@ -125,7 +125,7 @@ export function ConnectionsView() {
 										</ul>
 									</details>
 								)}
-							</Card>
+							</SettingsCard>
 						</li>
 					))}
 				</ul>
