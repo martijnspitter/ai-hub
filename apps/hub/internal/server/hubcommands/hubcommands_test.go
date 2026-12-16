@@ -14,8 +14,8 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest"
 )
 
-// The commands of ADR-0038 amendment 1 (nine), plus `show-me-branch` (round 12), in the manifest's order.
-var want = []string{"gate", "standup", "summarize", "review", "ci", "decide", "release-notes", "explain", "show-me", "show-me-branch"}
+// The commands of ADR-0038 amendment 1 (nine), plus `show-me-branch` (round 12) and `design` (#786), in the manifest's order.
+var want = []string{"gate", "standup", "summarize", "review", "ci", "decide", "release-notes", "explain", "show-me", "show-me-branch", "design"}
 
 // The source (packages/hub-commands) and the embedded copy pass everything a hub extension must: extmanifest, the rules of a
 // hub extension and the secret guard. Every command only reads, says so, and asks only for placeholders a run fills.
