@@ -4,7 +4,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useWaitingAnswersRepository } from "../repositories/use-pending-answers.repository";
-import { toPendingAnswerViewModel } from "../services/inbox.mapper";
+import { toPendingAnswerViewModel } from "../services/pending-answer.mapper";
 
 /**
  * The toasts of answers still inside their undo window (#292): "Answered: Approve · Undo" (", with a note" when one goes with it, #734). Undo (`mod+z`, which the

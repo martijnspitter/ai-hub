@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { InboxRecord } from "../../types/inbox.types";
 import type { InboxItemViewModel } from "../../types/inbox-item.types";
-import {
-	toAskSelection,
-	toInboxItemViewModel,
-	toItemSelection,
-	toPendingAnswerViewModel,
-} from "../inbox.mapper";
+import { toAskSelection, toInboxItemViewModel, toItemSelection } from "../inbox.mapper";
 
 const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItemViewModel => ({
 	id: "inb_1",
@@ -222,18 +217,6 @@ describe("the note of an ask (#406)", () => {
 		});
 		expect(toAskSelection(typed(""), "s1")).not.toHaveProperty("note");
 		expect(toAskSelection(open, "s1")).not.toHaveProperty("note");
-	});
-});
-
-describe("the toast of an answer that can still be undone", () => {
-	it("says the answer as on its button", () => {
-		expect(toPendingAnswerViewModel("approve", false)).toBe("Answered: Approve");
-		expect(toPendingAnswerViewModel("SQLite", false)).toBe("Answered: SQLite");
-	});
-
-	it("says a note goes with it, so a lost or wrong note can still be undone (#734)", () => {
-		expect(toPendingAnswerViewModel("approve", true)).toBe("Answered: Approve, with a note");
-		expect(toPendingAnswerViewModel("SQLite", true)).toBe("Answered: SQLite, with a note");
 	});
 });
 

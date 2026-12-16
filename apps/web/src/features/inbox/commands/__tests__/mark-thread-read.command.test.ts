@@ -18,7 +18,6 @@ describe("MarkThreadReadCommand handler", () => {
 		const calls: [string, number, string][] = [];
 		const adapter: IInboxAdapter = {
 			listInbox: () => Promise.reject(new Error("not used")),
-			answerAsk: () => Promise.reject(new Error("not used")),
 			completeInboxItem: () => Promise.reject(new Error("not used")),
 			markThreadRead: async (threadId, upToSeq, key) => {
 				calls.push([threadId, upToSeq, key]);

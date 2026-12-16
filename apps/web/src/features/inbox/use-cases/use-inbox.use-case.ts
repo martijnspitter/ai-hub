@@ -7,11 +7,14 @@ import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useAskContextsRepository } from "@/features/asks";
-import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
-import { useAskNotesRepository } from "../repositories/use-ask-notes.repository";
+import {
+	AsksServiceToken,
+	useAskConfirmationRepository,
+	useAskContextsRepository,
+	useAskNotesRepository,
+	usePendingAnswersByAskRepository,
+} from "@/features/asks";
 import { useInboxRepository } from "../repositories/use-inbox.repository";
-import { usePendingAnswersByAskRepository } from "../repositories/use-pending-answers.repository";
 import { toInboxItemViewModel, toInboxRows } from "../services/inbox.mapper";
 import { InboxServiceToken } from "../services/inbox.service";
 
@@ -21,6 +24,7 @@ import { InboxServiceToken } from "../services/inbox.service";
  */
 export function useInbox() {
 	const service = useInjected(InboxServiceToken);
+	const asks = useInjected(AsksServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
@@ -59,7 +63,7 @@ export function useInbox() {
 			onDone: (itemId: string) => void actions.runById("inbox.done", contextOf({ itemId })),
 			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean, note = "") => {
 				if (!confirm) {
-					void service.changeConfirmation(scope, null);
+					void asks.changeConfirmation(scope, null);
 				}
 				void actions.runById(
 					"ask.answer",
@@ -68,7 +72,7 @@ export function useInbox() {
 			},
 			onConfirmAnswer: () => {
 				if (confirming?.itemId) {
-					void service.changeConfirmation(scope, null);
+					void asks.changeConfirmation(scope, null);
 					void actions.runById(
 						"ask.answer",
 						contextOf({
@@ -85,14 +89,14 @@ export function useInbox() {
 			// "Add a note" (#406): the button is the `n` key's action; typing is a draft change.
 			onOpenNote: (askId: string) =>
 				void actions.runById("ask.note", contextOf({ askId, canNote: "true" })),
-			onChangeNote: (askId: string, text: string) => void service.changeNote(askId, { text }),
+			onChangeNote: (askId: string, text: string) => void asks.changeNote(askId, { text }),
 			// "Show context" (#621): the button is `space`'s action; `expanded` is how the ask's context is now.
 			onToggleContext: (askId: string, expanded: boolean) =>
 				void actions.runById(
 					"ask.context",
 					contextOf({ askId, hasContext: "true", expanded: String(expanded) }),
 				),
-			onCancelAnswer: () => void service.changeConfirmation(scope, null),
+			onCancelAnswer: () => void asks.changeConfirmation(scope, null),
 		},
 	};
 }
