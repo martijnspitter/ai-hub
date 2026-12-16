@@ -4,8 +4,8 @@
 |---|---|
 | 0 | ok |
 | 2 | usage error (also a time `--at`/`--in` can't schedule: under a minute ahead, over 30 days) |
-| 3 | not found (channel or thread) |
-| 4 | conflict (e.g. channel name taken) |
+| 3 | not found (channel, thread, design; a withdrawn design's content is gone) |
+| 4 | conflict (e.g. channel name taken; a design's thread is full) |
 | 5 | forbidden (e.g. an owner-only command) |
 | 6 | rejected: looks like a secret |
 | 8 | not signed in |

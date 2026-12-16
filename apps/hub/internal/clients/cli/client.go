@@ -122,6 +122,9 @@ func problemError(p *client.Problem, status int) error {
 }
 
 func exitCodeFor(p *client.Problem) int {
+	if code, ok := artifactProblems[p.Code]; ok {
+		return code
+	}
 	switch {
 	case p.Code == "secret_detected":
 		return ExitSecretDetected

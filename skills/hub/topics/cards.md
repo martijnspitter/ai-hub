@@ -34,5 +34,6 @@ hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@p
 - `chart`: `{"title": "Build time", "summary": "Build time fell from 9 to 6 minutes.", "spec": {…}}`, a Vega-Lite spec
   with inline data only (as in a ` ```vega-lite ` block) and a one-line `summary`, which is all terminals and
   agents see.
+- `design`: a set of 1 to 3 HTML designs; don't write it by hand: `hub design post` posts the files and the card (`hub skill designs`).
 - If the hub refuses a card, the error names the field to fix (`invalid_card`) or lists the card types it has
   (`unknown_card_type`). Card data goes through the same secret check as the body.

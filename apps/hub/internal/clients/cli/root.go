@@ -25,6 +25,7 @@ type options struct {
 	server string
 	sys    system
 	stderr io.Writer          // warnings that don't fail the command, e.g. a CLI older than the hub
+	raw    io.Writer          // the unsanitized stdout, for output that must stay byte for byte when redirected (hub artifact get)
 	status *termstatus.Writer // reports the command's state to the terminal (OSC 7501, #707); nil when stdout isn't one or it is off
 }
 
@@ -90,6 +91,7 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 	opts := &options{sys: sys}
 	safeStdout, stderr := termsafe.NewWriter(rawStdout), termsafe.NewWriter(rawStderr)
 	opts.stderr = stderr
+	opts.raw = rawStdout
 	opts.status = termstatus.New(rawStdout, sys.isTerminal, sys.env) // the raw stdout: termsafe would show its ESC bytes
 	defer func() { _, _ = safeStdout.Flush(), stderr.Flush() }()
 	stdout := terminalOutput{opts: opts, raw: rawStdout, safe: safeStdout}
@@ -147,6 +149,8 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newChannelsCmd(opts, stdout),
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),
+		newDesignCmd(opts, stdin, stdout),
+		newArtifactCmd(opts, stdout),
 		newDeleteCmd(opts, stdout),
 		newReactCmd(opts, stdout),
 		newCloseCmd(opts, stdout),

@@ -651,7 +651,7 @@ func readThread(cmd *cobra.Command, s *session, opts *options, stdout io.Writer,
 		if err := encode(stdout, resp.JSON200); err != nil {
 			return err
 		}
-	} else if err := renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, f.long, threadGap{resp.JSON200.Skipped, resp.JSON200.SkippedAfter, f.onlyNew}); err != nil {
+	} else if err := renderThread(stdout, s.server, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, f.long, threadGap{resp.JSON200.Skipped, resp.JSON200.SkippedAfter, f.onlyNew}); err != nil {
 		return err
 	}
 	if !f.markRead {

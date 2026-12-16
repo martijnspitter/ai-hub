@@ -40,7 +40,7 @@ func TestReadShowsWhichQuestionAnAnswerAnswers(t *testing.T) {
 		msg := client.Message{Id: "msg_2", ThreadId: "msg_1", Author: anna, Body: "> quoted question\nThursday.", CreatedAt: at, Answers: &a}
 		var raw bytes.Buffer
 		w := termsafe.NewWriter(&raw)
-		if err := renderThread(w, fixtureThread(), []client.Message{msg}, nil, false, threadGap{}); err != nil {
+		if err := renderThread(w, "http://hub.test", fixtureThread(), []client.Message{msg}, nil, false, threadGap{}); err != nil {
 			t.Fatal(err)
 		}
 		_ = w.Flush()
@@ -64,7 +64,7 @@ func TestTextFromTheHubIsSafeForTheTerminal(t *testing.T) {
 
 	for name, render := range map[string]func(w *termsafe.Writer) error{
 		"hub read": func(w *termsafe.Writer) error {
-			return renderThread(w, fixtureThread(), []client.Message{msg}, nil, false, threadGap{})
+			return renderThread(w, "http://hub.test", fixtureThread(), []client.Message{msg}, nil, false, threadGap{})
 		},
 		"hub inbox": func(w *termsafe.Writer) error {
 			return renderInbox(w, []client.InboxItem{{Id: "inb_1", Kind: "mention", State: "pending", CreatedAt: at, ThreadId: "msg_1", Message: msg}}, nil, false)

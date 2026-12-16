@@ -50,7 +50,7 @@ func TestReadShowsTheNoteUnderTheAnswer(t *testing.T) {
 	}
 	var raw bytes.Buffer
 	w := termsafe.NewWriter(&raw)
-	if err := renderThread(w, fixtureThread(), []client.Message{msg}, nil, false, threadGap{}); err != nil {
+	if err := renderThread(w, "http://hub.test", fixtureThread(), []client.Message{msg}, nil, false, threadGap{}); err != nil {
 		t.Fatal(err)
 	}
 	_ = w.Flush()
