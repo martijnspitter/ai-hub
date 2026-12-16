@@ -91,6 +91,7 @@ function machineStep(machine: MachineProof): MachineStepViewModel {
 			machine.done ? "done" : "todo",
 		),
 		command: machine.done ? null : machine.installCommand,
+		fromSource: !machine.done && machine.installCommand === null,
 		facts: [
 			factOf("cli", translate("onboarding.proof.machine.cli"), machine.cliSignedIn),
 			factOf("runner", translate("onboarding.proof.machine.runner"), machine.runnerRegistered),
@@ -234,6 +235,7 @@ function stallOf(test: TestProof): TestStallViewModel | null {
 				title,
 				body: translate("onboarding.proof.stall.limit.body"),
 				command: null,
+				// The ask (`test.stall.askId`) is in the inbox; the inbox has no link to one ask yet.
 				link: { href: paths.inbox, label: translate("onboarding.proof.stall.limit.link") },
 			};
 	}
@@ -278,11 +280,15 @@ export function allSetOf(proof: OnboardingProof): AllSetViewModel | null {
 				label: translate("onboarding.proof.allSet.runner"),
 				value: proof.allSet.runnerName,
 			},
-			{
-				key: "harness",
-				label: translate("onboarding.proof.allSet.harness"),
-				value: proof.allSet.harness,
-			},
+			...(proof.allSet.harness === null
+				? []
+				: [
+						{
+							key: "harness",
+							label: translate("onboarding.proof.allSet.harness"),
+							value: proof.allSet.harness,
+						},
+					]),
 		],
 	};
 }
@@ -295,7 +301,6 @@ export function proofViewModel(proof: OnboardingProof, context: ProofContext): P
 		test: testStep(proof.test, context),
 		allSet: allSetOf(proof),
 		done: [proof.machine.done, proof.agent.done, proof.test.done].filter(Boolean).length,
-		watching: proof.test.stage !== "not_started" && !proof.test.done,
 	};
 }
 

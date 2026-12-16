@@ -243,24 +243,25 @@ again; only the swarm writes). `/agent/settings`: models and the sub-agent limit
 "Get started" `/get-started` (`get_onboarding`, `dismiss_onboarding`). The hub derives it from events, so the client never
 predicts: an event that can tick an item, or returning to the tab (`hub login` leaves no event), reads it again. Other features
 embed its empty states (`SelfChatEmptyView`, `InboxEmptyView`, `RunnerCommandsView`). Commands come from the hub, never the app.
-Where `onboarding-proof` is on (below), the page shows its steps in place of the items they prove (`hub_login`, `runner`,
-`first_message`, `first_answer`) and All set after the list.
+The page shows the proof steps (below) in place of the items they prove (`hub_login`, `runner`, `first_message`, `first_answer`), and
+All set after the list; the card on the home page keeps counting the hub's items.
 
 ## onboarding-proof
-The checklist's proof steps (#800, part 1: web only): **Set up your machine** (the one `curl -fsSL <hub>/install | sh`, copyable; ✓ when the
-CLI signed in and a runner is registered), **Your agent is running** (live: online, last seen, the daemon's `setup` checks each ✓/✗ with
-its fix command; ✓ only online with every check passing, and it shows again if that breaks), **Test it** (a prefilled, editable first
-message to your agent, `onboarding.sendTest`; then four stages, waiting for your machine → picked up by `<runner>` → your agent is
+The checklist's proof steps (#800): **Set up your machine** (the one `curl -fsSL <hub>/install | sh`, copyable; ✓ when the
+CLI signed in and a runner is registered; a hub that isn't a release build has no installer, and the step says to build hub from a checkout),
+**Your agent is running** (live: online, last seen, the daemon's `setup` checks each ✓/✗ with its fix command, plus the `versions` check the
+hub derives; ✓ only online with every check passing, and it shows again if that breaks), **Test it** (a prefilled, editable first
+message to your agent; then four stages, waiting for your machine → picked up by `<runner>` → your agent is
 working → answered in `N` s; a stalled stage says why: machine offline → `hub daemon status`, session failed → its error and
-`hub doctor`, usage limit → a link to the inbox, where the wake ask is), then **All set** (hub version, runner, harness).
-The hub decides every ✓ (`OnboardingProof`, `types/proof.types.ts`); the web words it. **A stand-in answers until part 2**: the read model
-doesn't exist on the server, so `createInMemoryProofAdapter` keeps a person in one of five scenarios (`fresh`, `broken`, `offline`,
-`ready`, `done`) in the tab, moves a sent test one stage per read and posts nothing. It is offered only in the dev server and the e2e
-build (`VITE_ONBOARDING_PROOF=1`) **and** only when `localStorage["ai-hub:onboarding-proof"]` names a scenario, so no real build and
-no other spec sees it. Part 2 swaps `ProofAdapterToken` for the hub's API, projects the events instead of the one-second read while a
-test waits, and deletes the flag, the key and `proof-availability.adapter.ts`. The specimens are their own feature,
-`onboarding-specimens` (`OnboardingSpecimensView` in the workshop): each step ✓ and ✗, the stages, a stall for each reason, All set and
-a phone's width.
+`hub doctor`, usage limit → a link to the inbox, where the ask is), then **All set** (hub version, runner, harness).
+The hub decides every ✓ (`get_onboarding_proof`, mapped in `adapters/proof.adapter.ts` to `OnboardingProof`, `types/proof.types.ts`); the web
+words it. **The page reads the proof, it doesn't poll it**: when it opens, when an event that can change it arrives (`store/proof-events.ts`:
+the runner registers, goes offline or reports its setup; the test's session starts, works, fails or is released; a message or an ask is
+posted), when the person comes back to the tab (`hub login` leaves no event), and once right after sending the test. **Test it is a normal
+message**: the use case starts the conversation with your agent (`conversation.start`, which finds the one that exists) and posts into it
+(`message.send`), as the chat's composer does; there is no verb of its own. `me` (who the message is from and to) seeds from the bootstrap.
+The specimens are their own feature, `onboarding-specimens` (`OnboardingSpecimensView` in the workshop, drawn from
+`services/proof-samples.mapper.ts`): each step ✓ and ✗, the stages, a stall for each reason, All set and a phone's width.
 
 ## handoffs
 "Hand off" in a channel thread's header. `handoff.choose` (button, and "Hand off a thread…" in `⌘K` while a channel thread is

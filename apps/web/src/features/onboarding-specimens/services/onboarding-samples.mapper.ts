@@ -1,10 +1,6 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
-import {
-	type OnboardingProof,
-	proofViewModel,
-	sampleProof,
-	sampleRunner,
-} from "@/features/onboarding-proof";
+import { type OnboardingProof, proofViewModel } from "@/features/onboarding-proof";
+import { sampleProof, sampleRunner } from "./proof-samples.mapper";
 
 /** The moment the specimens are drawn at, so "last seen" reads the same on every machine. */
 const NOW = Date.UTC(2026, 11, 16, 10, 30);
@@ -35,7 +31,7 @@ const stalled = (
 		...ready.test,
 		stage,
 		runner: stage === "waiting_for_machine" ? null : sampleRunner,
-		stall: { reason, stage, error },
+		stall: { reason, stage, error, askId: reason === "usage_limit" ? "ask_01sample" : null },
 	},
 });
 

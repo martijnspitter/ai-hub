@@ -8,7 +8,6 @@ export const en = {
 	"onboarding.failed": "Couldn't load your checklist.",
 	"onboarding.progress": "{done} of {total} steps done",
 	"onboarding.progress.short": "{done}/{total}",
-	"onboarding.allDone": "You're all set: your agent answers you from your own machine.",
 	"onboarding.steps": "Steps",
 	"onboarding.more": "More",
 	"onboarding.moreSteps": "More steps",

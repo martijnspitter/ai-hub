@@ -22,7 +22,7 @@ func (q *Queries) CountPeople(ctx context.Context) (int64, error) {
 }
 
 const progressOfAgent = `-- name: ProgressOfAgent :many
-SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at FROM onboarding_progress WHERE agent_id = $1 AND agent_id <> ''
+SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at, test FROM onboarding_progress WHERE agent_id = $1 AND agent_id <> ''
 `
 
 func (q *Queries) ProgressOfAgent(ctx context.Context, agentID string) ([]OnboardingProgress, error) {
@@ -46,6 +46,7 @@ func (q *Queries) ProgressOfAgent(ctx context.Context, agentID string) ([]Onboar
 			&i.ProfileAt,
 			&i.ChannelAt,
 			&i.DismissedAt,
+			&i.Test,
 		); err != nil {
 			return nil, err
 		}
@@ -58,7 +59,7 @@ func (q *Queries) ProgressOfAgent(ctx context.Context, agentID string) ([]Onboar
 }
 
 const progressOfSpace = `-- name: ProgressOfSpace :many
-SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at FROM onboarding_progress WHERE agent_space_id = $1 AND agent_space_id <> ''
+SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at, test FROM onboarding_progress WHERE agent_space_id = $1 AND agent_space_id <> ''
 `
 
 func (q *Queries) ProgressOfSpace(ctx context.Context, agentSpaceID string) ([]OnboardingProgress, error) {
@@ -82,6 +83,7 @@ func (q *Queries) ProgressOfSpace(ctx context.Context, agentSpaceID string) ([]O
 			&i.ProfileAt,
 			&i.ChannelAt,
 			&i.DismissedAt,
+			&i.Test,
 		); err != nil {
 			return nil, err
 		}
@@ -94,7 +96,7 @@ func (q *Queries) ProgressOfSpace(ctx context.Context, agentSpaceID string) ([]O
 }
 
 const progressOfUser = `-- name: ProgressOfUser :one
-SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at FROM onboarding_progress WHERE user_id = $1
+SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at, test FROM onboarding_progress WHERE user_id = $1
 `
 
 func (q *Queries) ProgressOfUser(ctx context.Context, userID string) (OnboardingProgress, error) {
@@ -112,12 +114,13 @@ func (q *Queries) ProgressOfUser(ctx context.Context, userID string) (Onboarding
 		&i.ProfileAt,
 		&i.ChannelAt,
 		&i.DismissedAt,
+		&i.Test,
 	)
 	return i, err
 }
 
 const progressOfUsers = `-- name: ProgressOfUsers :many
-SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at FROM onboarding_progress WHERE user_id = ANY($1::text[])
+SELECT user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at, first_answer_at, profile_at, channel_at, dismissed_at, test FROM onboarding_progress WHERE user_id = ANY($1::text[])
 `
 
 func (q *Queries) ProgressOfUsers(ctx context.Context, ids []string) ([]OnboardingProgress, error) {
@@ -141,6 +144,7 @@ func (q *Queries) ProgressOfUsers(ctx context.Context, ids []string) ([]Onboardi
 			&i.ProfileAt,
 			&i.ChannelAt,
 			&i.DismissedAt,
+			&i.Test,
 		); err != nil {
 			return nil, err
 		}
@@ -154,12 +158,12 @@ func (q *Queries) ProgressOfUsers(ctx context.Context, ids []string) ([]Onboardi
 
 const saveProgress = `-- name: SaveProgress :exec
 INSERT INTO onboarding_progress (user_id, admin, joined_at, agent_id, agent_space_id, runner_at, first_message_at,
-                                 first_answer_at, profile_at, channel_at, dismissed_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                                 first_answer_at, profile_at, channel_at, dismissed_at, test)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 ON CONFLICT (user_id) DO UPDATE SET admin = EXCLUDED.admin, agent_id = EXCLUDED.agent_id,
     agent_space_id = EXCLUDED.agent_space_id, runner_at = EXCLUDED.runner_at, first_message_at = EXCLUDED.first_message_at,
     first_answer_at = EXCLUDED.first_answer_at, profile_at = EXCLUDED.profile_at, channel_at = EXCLUDED.channel_at,
-    dismissed_at = EXCLUDED.dismissed_at
+    dismissed_at = EXCLUDED.dismissed_at, test = EXCLUDED.test
 `
 
 type SaveProgressParams struct {
@@ -174,6 +178,7 @@ type SaveProgressParams struct {
 	ProfileAt      *time.Time
 	ChannelAt      *time.Time
 	DismissedAt    *time.Time
+	Test           []byte
 }
 
 // Inserts or replaces a person's progress (the projector applies a fact in Go, domain.Progress.Apply, and saves).
@@ -190,6 +195,7 @@ func (q *Queries) SaveProgress(ctx context.Context, arg SaveProgressParams) erro
 		arg.ProfileAt,
 		arg.ChannelAt,
 		arg.DismissedAt,
+		arg.Test,
 	)
 	return err
 }

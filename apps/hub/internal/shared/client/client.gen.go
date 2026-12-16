@@ -1229,6 +1229,96 @@ func (e OfferedCommandKind) Valid() bool {
 	}
 }
 
+// Defines values for OnboardingAgentProofPresence.
+const (
+	OnboardingPresenceNeverSeen OnboardingAgentProofPresence = "never_seen"
+	OnboardingPresenceOffline   OnboardingAgentProofPresence = "offline"
+	OnboardingPresenceOnline    OnboardingAgentProofPresence = "online"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingAgentProofPresence enum.
+func (e OnboardingAgentProofPresence) Valid() bool {
+	switch e {
+	case OnboardingPresenceNeverSeen:
+		return true
+	case OnboardingPresenceOffline:
+		return true
+	case OnboardingPresenceOnline:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OnboardingTestProofStage.
+const (
+	OnboardingTestAnswered          OnboardingTestProofStage = "answered"
+	OnboardingTestNotStarted        OnboardingTestProofStage = "not_started"
+	OnboardingTestPickedUp          OnboardingTestProofStage = "picked_up"
+	OnboardingTestWaitingForMachine OnboardingTestProofStage = "waiting_for_machine"
+	OnboardingTestWorking           OnboardingTestProofStage = "working"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingTestProofStage enum.
+func (e OnboardingTestProofStage) Valid() bool {
+	switch e {
+	case OnboardingTestAnswered:
+		return true
+	case OnboardingTestNotStarted:
+		return true
+	case OnboardingTestPickedUp:
+		return true
+	case OnboardingTestWaitingForMachine:
+		return true
+	case OnboardingTestWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OnboardingTestStallReason.
+const (
+	OnboardingStallMachineOffline OnboardingTestStallReason = "machine_offline"
+	OnboardingStallSessionFailed  OnboardingTestStallReason = "session_failed"
+	OnboardingStallUsageLimit     OnboardingTestStallReason = "usage_limit"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingTestStallReason enum.
+func (e OnboardingTestStallReason) Valid() bool {
+	switch e {
+	case OnboardingStallMachineOffline:
+		return true
+	case OnboardingStallSessionFailed:
+		return true
+	case OnboardingStallUsageLimit:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for OnboardingTestStallStage.
+const (
+	OnboardingStallStagePickedUp          OnboardingTestStallStage = "picked_up"
+	OnboardingStallStageWaitingForMachine OnboardingTestStallStage = "waiting_for_machine"
+	OnboardingStallStageWorking           OnboardingTestStallStage = "working"
+)
+
+// Valid indicates whether the value is a known member of the OnboardingTestStallStage enum.
+func (e OnboardingTestStallStage) Valid() bool {
+	switch e {
+	case OnboardingStallStagePickedUp:
+		return true
+	case OnboardingStallStageWaitingForMachine:
+		return true
+	case OnboardingStallStageWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for OverviewOpenPointState.
 const (
 	OverviewOpenPointStateDone       OverviewOpenPointState = "done"
@@ -5319,6 +5409,51 @@ type Onboarding struct {
 	Visible bool `json:"visible"`
 }
 
+// OnboardingAgentProof Your agent is running. Live, from the runner's presence and its setup checks; done only while the runner is online and every
+// check passes. `runner` is the runner of the person's agent that is online, else the one seen last; absent before one registered.
+type OnboardingAgentProof struct {
+	// Checks Versions first, then the daemon's checks in the order it reported them. Empty before a runner registered.
+	Checks []OnboardingCheck `json:"checks"`
+	Done   bool              `json:"done"`
+
+	// Harness The harness the runner's daemon uses (`pi`, `claude-code`), when it reported one.
+	Harness *string `json:"harness"`
+
+	// LastSeenAt When the runner last used one of its tokens; null if never.
+	LastSeenAt *time.Time `json:"last_seen_at"`
+
+	// Presence `never_seen`: no runner registered, or none ever used its token.
+	Presence OnboardingAgentProofPresence `json:"presence"`
+	Runner   *OnboardingRunnerRef         `json:"runner,omitempty"`
+}
+
+// OnboardingAgentProofPresence `never_seen`: no runner registered, or none ever used its token.
+type OnboardingAgentProofPresence string
+
+// OnboardingAllSet What is running, once the machine, the agent and the test are all done.
+type OnboardingAllSet struct {
+	Harness *string `json:"harness"`
+
+	// HubVersion The hub's release version (`dev` for builds that aren't a release).
+	HubVersion string `json:"hub_version"`
+	RunnerName string `json:"runner_name"`
+}
+
+// OnboardingCheck defines model for OnboardingCheck.
+type OnboardingCheck struct {
+	// Detail What is wrong, in the hub's own words; null when ok. Never a path or anything the machine said.
+	Detail *string `json:"detail"`
+
+	// Fix The command that fixes a failing check, as the daemon reported it; null when ok or none was given.
+	Fix *string `json:"fix"`
+
+	// Key Open set, clients tolerate new keys: `versions` (derived by the hub), then the daemon's `skill`, `harness`, `daemon`.
+	Key string `json:"key"`
+
+	// Ok Passing. A check that was skipped (an earlier one failed) or never reported isn't.
+	Ok bool `json:"ok"`
+}
+
 // OnboardingCommand defines model for OnboardingCommand.
 type OnboardingCommand struct {
 	// Command A shell command line, safe to copy as shown.
@@ -5348,6 +5483,90 @@ type OnboardingItem struct {
 	// Required Required items finish the checklist; the others are optional extras.
 	Required bool `json:"required"`
 }
+
+// OnboardingMachineProof Set up your machine. Done when the person's CLI has signed in and a runner is registered for their agent.
+type OnboardingMachineProof struct {
+	// CliSignedIn The person signed in with `hub login`.
+	CliSignedIn bool `json:"cli_signed_in"`
+	Done        bool `json:"done"`
+
+	// InstallCommand `curl -fsSL <hub>/install | sh`, to run on the machine. Null when this hub is not a release build: there is no release to install, and `hub` is built from a checkout.
+	InstallCommand *string `json:"install_command"`
+
+	// RunnerRegistered A runner that isn't revoked is registered for their agent.
+	RunnerRegistered bool `json:"runner_registered"`
+}
+
+// OnboardingProof What the hub knows about the proof steps of a person's "Get started" checklist (glossary: Onboarding checklist).
+// `all_set` is absent until the machine, the agent and the test are all done.
+type OnboardingProof struct {
+	// Agent Your agent is running. Live, from the runner's presence and its setup checks; done only while the runner is online and every
+	// check passes. `runner` is the runner of the person's agent that is online, else the one seen last; absent before one registered.
+	Agent OnboardingAgentProof `json:"agent"`
+
+	// AllSet What is running, once the machine, the agent and the test are all done.
+	AllSet *OnboardingAllSet `json:"all_set,omitempty"`
+
+	// Machine Set up your machine. Done when the person's CLI has signed in and a runner is registered for their agent.
+	Machine OnboardingMachineProof `json:"machine"`
+
+	// Test Test it: the stages of the first message the person sent their own agent. Done when the agent answered.
+	// `stall` is absent while the stage moves, and once answered. `runner` is the runner that picked the message up, present from
+	// `picked_up` on while that runner still exists.
+	Test OnboardingTestProof `json:"test"`
+}
+
+// OnboardingRunnerRef defines model for OnboardingRunnerRef.
+type OnboardingRunnerRef struct {
+	// Id `run_…`
+	Id string `json:"id"`
+
+	// Name What the person called the machine.
+	Name string `json:"name"`
+}
+
+// OnboardingTestProof Test it: the stages of the first message the person sent their own agent. Done when the agent answered.
+// `stall` is absent while the stage moves, and once answered. `runner` is the runner that picked the message up, present from
+// `picked_up` on while that runner still exists.
+type OnboardingTestProof struct {
+	// AnsweredInSeconds From the person's message to the agent's answer; set when `stage` is `answered`.
+	AnsweredInSeconds *int                 `json:"answered_in_seconds"`
+	Done              bool                 `json:"done"`
+	Runner            *OnboardingRunnerRef `json:"runner,omitempty"`
+
+	// Stage `not_started`: no message to the agent yet. `waiting_for_machine`: sent, no session picked it up. `picked_up`: a
+	// runner started the agent's session for it (`thread_session.started`). `working`: the session reported its turn
+	// running. `answered`: the agent replied.
+	Stage OnboardingTestProofStage `json:"stage"`
+	Stall *OnboardingTestStall     `json:"stall,omitempty"`
+
+	// SuggestedBody The message to prefill, in the hub's words; the person may edit it.
+	SuggestedBody string `json:"suggested_body"`
+}
+
+// OnboardingTestProofStage `not_started`: no message to the agent yet. `waiting_for_machine`: sent, no session picked it up. `picked_up`: a
+// runner started the agent's session for it (`thread_session.started`). `working`: the session reported its turn
+// running. `answered`: the agent replied.
+type OnboardingTestProofStage string
+
+// OnboardingTestStall defines model for OnboardingTestStall.
+type OnboardingTestStall struct {
+	// AskId The ask the owner was given (`usage_limit`), to answer in the inbox (`ask_…`); null otherwise.
+	AskId *string `json:"ask_id"`
+
+	// Error What the harness said when the session failed (`session_failed`), when it said anything; the hub's secret guard has read it. Null otherwise.
+	Error  *string                   `json:"error"`
+	Reason OnboardingTestStallReason `json:"reason"`
+
+	// Stage The stage it is stuck in.
+	Stage OnboardingTestStallStage `json:"stage"`
+}
+
+// OnboardingTestStallReason defines model for OnboardingTestStall.Reason.
+type OnboardingTestStallReason string
+
+// OnboardingTestStallStage The stage it is stuck in.
+type OnboardingTestStallStage string
 
 // Org defines model for Org.
 type Org struct {
@@ -12570,6 +12789,30 @@ type ClientInterface interface {
 	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
 	DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetOnboardingProof Get the proof steps of my "Get started" checklist
+	//
+	// What the hub knows about the three steps that prove a setup works (#800, docs/design/onboarding.md): **machine**
+	// (this person's CLI signed in and a runner registered), **agent** (the runner is online and every one of its setup
+	// checks passes: it is live, so it un-ticks when something breaks) and **test** (the stages of the first message
+	// the person sent their own agent, from events the hub already has). The server decides every `done`; a client
+	// only draws it. `all_set` is present once all three are done. Only the person's own: an agent token gets 403
+	// `person_only` (ADR-0027).
+	//
+	// `agent.checks` are the daemon's setup checks (`runner.setup`, #798: `skill`, `harness`, `daemon`) plus `versions`,
+	// which the hub derives by comparing the daemon's version with its own. `detail` is the hub's own words, never a
+	// path or anything the machine said. `machine.install_command` is `curl -fsSL <hub>/install | sh` (#799) for a hub
+	// that is a release build and absent for any other, which has no release to install.
+	//
+	// The test is **a normal message from the person to their agent** (`post_direct_message` to their direct
+	// conversation with it; there is no verb for it). The test is that person's latest message to their agent
+	// until one of them is answered; the answer, once there, stays. A stage that stalls says why in `test.stall`:
+	// `machine_offline` (the runner isn't connected), `session_failed` (the turn failed; `error` is what the harness said,
+	// when it did) or `usage_limit` (the turn waits for a usage limit; `ask_id` is the ask the owner was given).
+	// Clients tolerate new checks, stall reasons and stages.
+	//
+	// Corresponds with GET /me/onboarding/proof (the `GetOnboardingProof` operationId).
+	GetOnboardingProof(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetMeWithBody Change my display name
 	//
 	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
@@ -17098,6 +17341,40 @@ func (c *Client) GetOnboarding(ctx context.Context, reqEditors ...RequestEditorF
 // Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
 func (c *Client) DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDismissOnboardingRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOnboardingProof Get the proof steps of my "Get started" checklist
+//
+// What the hub knows about the three steps that prove a setup works (#800, docs/design/onboarding.md): **machine**
+// (this person's CLI signed in and a runner registered), **agent** (the runner is online and every one of its setup
+// checks passes: it is live, so it un-ticks when something breaks) and **test** (the stages of the first message
+// the person sent their own agent, from events the hub already has). The server decides every `done`; a client
+// only draws it. `all_set` is present once all three are done. Only the person's own: an agent token gets 403
+// `person_only` (ADR-0027).
+//
+// `agent.checks` are the daemon's setup checks (`runner.setup`, #798: `skill`, `harness`, `daemon`) plus `versions`,
+// which the hub derives by comparing the daemon's version with its own. `detail` is the hub's own words, never a
+// path or anything the machine said. `machine.install_command` is `curl -fsSL <hub>/install | sh` (#799) for a hub
+// that is a release build and absent for any other, which has no release to install.
+//
+// The test is **a normal message from the person to their agent** (`post_direct_message` to their direct
+// conversation with it; there is no verb for it). The test is that person's latest message to their agent
+// until one of them is answered; the answer, once there, stays. A stage that stalls says why in `test.stall`:
+// `machine_offline` (the runner isn't connected), `session_failed` (the turn failed; `error` is what the harness said,
+// when it did) or `usage_limit` (the turn waits for a usage limit; `ask_id` is the ask the owner was given).
+// Clients tolerate new checks, stall reasons and stages.
+//
+// Corresponds with GET /me/onboarding/proof (the `GetOnboardingProof` operationId).
+func (c *Client) GetOnboardingProof(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOnboardingProofRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -26183,6 +26460,33 @@ func NewDismissOnboardingRequest(server string, params *DismissOnboardingParams)
 	return req, nil
 }
 
+// NewGetOnboardingProofRequest constructs an http.Request for the GetOnboardingProof method
+func NewGetOnboardingProofRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/onboarding/proof"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewSetMeRequest calls the generic SetMe builder with application/json body
 func NewSetMeRequest(server string, params *SetMeParams, body SetMeJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -33176,6 +33480,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
 	DismissOnboardingWithResponse(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*DismissOnboardingResponse, error)
 
+	// GetOnboardingProofWithResponse Get the proof steps of my "Get started" checklist
+	//
+	// What the hub knows about the three steps that prove a setup works (#800, docs/design/onboarding.md): **machine**
+	// (this person's CLI signed in and a runner registered), **agent** (the runner is online and every one of its setup
+	// checks passes: it is live, so it un-ticks when something breaks) and **test** (the stages of the first message
+	// the person sent their own agent, from events the hub already has). The server decides every `done`; a client
+	// only draws it. `all_set` is present once all three are done. Only the person's own: an agent token gets 403
+	// `person_only` (ADR-0027).
+	//
+	// `agent.checks` are the daemon's setup checks (`runner.setup`, #798: `skill`, `harness`, `daemon`) plus `versions`,
+	// which the hub derives by comparing the daemon's version with its own. `detail` is the hub's own words, never a
+	// path or anything the machine said. `machine.install_command` is `curl -fsSL <hub>/install | sh` (#799) for a hub
+	// that is a release build and absent for any other, which has no release to install.
+	//
+	// The test is **a normal message from the person to their agent** (`post_direct_message` to their direct
+	// conversation with it; there is no verb for it). The test is that person's latest message to their agent
+	// until one of them is answered; the answer, once there, stays. A stage that stalls says why in `test.stall`:
+	// `machine_offline` (the runner isn't connected), `session_failed` (the turn failed; `error` is what the harness said,
+	// when it did) or `usage_limit` (the turn waits for a usage limit; `ask_id` is the ask the owner was given).
+	// Clients tolerate new checks, stall reasons and stages.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/onboarding/proof (the `GetOnboardingProof` operationId).
+	GetOnboardingProofWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOnboardingProofResponse, error)
+
 	// SetMeWithBodyWithResponse Change my display name
 	//
 	// Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
@@ -39534,6 +39864,54 @@ func (r DismissOnboardingResponse) ContentType() string {
 	return ""
 }
 
+type GetOnboardingProofResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OnboardingProof
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOnboardingProofResponse) GetJSON200() *OnboardingProof {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOnboardingProofResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOnboardingProofResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOnboardingProofResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOnboardingProofResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOnboardingProofResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SetMeResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -45490,6 +45868,38 @@ func (c *ClientWithResponses) DismissOnboardingWithResponse(ctx context.Context,
 	return ParseDismissOnboardingResponse(rsp)
 }
 
+// GetOnboardingProofWithResponse Get the proof steps of my "Get started" checklist
+//
+// What the hub knows about the three steps that prove a setup works (#800, docs/design/onboarding.md): **machine**
+// (this person's CLI signed in and a runner registered), **agent** (the runner is online and every one of its setup
+// checks passes: it is live, so it un-ticks when something breaks) and **test** (the stages of the first message
+// the person sent their own agent, from events the hub already has). The server decides every `done`; a client
+// only draws it. `all_set` is present once all three are done. Only the person's own: an agent token gets 403
+// `person_only` (ADR-0027).
+//
+// `agent.checks` are the daemon's setup checks (`runner.setup`, #798: `skill`, `harness`, `daemon`) plus `versions`,
+// which the hub derives by comparing the daemon's version with its own. `detail` is the hub's own words, never a
+// path or anything the machine said. `machine.install_command` is `curl -fsSL <hub>/install | sh` (#799) for a hub
+// that is a release build and absent for any other, which has no release to install.
+//
+// The test is **a normal message from the person to their agent** (`post_direct_message` to their direct
+// conversation with it; there is no verb for it). The test is that person's latest message to their agent
+// until one of them is answered; the answer, once there, stays. A stage that stalls says why in `test.stall`:
+// `machine_offline` (the runner isn't connected), `session_failed` (the turn failed; `error` is what the harness said,
+// when it did) or `usage_limit` (the turn waits for a usage limit; `ask_id` is the ask the owner was given).
+// Clients tolerate new checks, stall reasons and stages.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/onboarding/proof (the `GetOnboardingProof` operationId).
+func (c *ClientWithResponses) GetOnboardingProofWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOnboardingProofResponse, error) {
+	rsp, err := c.GetOnboardingProof(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOnboardingProofResponse(rsp)
+}
+
 // SetMeWithBodyWithResponse Change my display name
 //
 // Changes your own display name (1 to 80 characters, through the secret guard). Your handle never changes, so
@@ -51068,6 +51478,39 @@ func ParseDismissOnboardingResponse(rsp *http.Response) (*DismissOnboardingRespo
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Onboarding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOnboardingProofResponse parses an HTTP response from a GetOnboardingProofWithResponse call
+func ParseGetOnboardingProofResponse(rsp *http.Response) (*GetOnboardingProofResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOnboardingProofResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OnboardingProof
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

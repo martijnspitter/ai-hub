@@ -21,6 +21,7 @@ import {
 	mockLiveEventStream,
 	mockMarkThreadRead,
 	mockOnboarding,
+	mockOnboardingProof,
 	mockPost,
 	mockRunCommand,
 	mockServerInfo,
@@ -33,6 +34,7 @@ import {
 	overviewOf,
 	thread,
 } from "./hub-mocks";
+import { brokenProof } from "./proof-mocks";
 import { mockScheduledHub } from "./scheduled-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone, nextFrames } from "./settle";
@@ -1057,11 +1059,11 @@ test.describe("New thread on the phone (#769)", () => {
 test("Get started, the proof steps on a phone: controls of 44px, nothing sideways (#800)", async ({
 	page,
 }) => {
-	await page.addInitScript(() => localStorage.setItem("ai-hub:onboarding-proof", "broken"));
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockLiveEventStream(page);
 	await mockOnboarding(page, () => onboardingOf(["signed_in"]));
+	await mockOnboardingProof(page, () => brokenProof);
 	await page.goto("/get-started");
 	const agent = page.locator('[data-step="agent"]');
 	await expect(agent).toContainText("hub skill install");

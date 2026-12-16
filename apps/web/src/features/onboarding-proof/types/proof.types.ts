@@ -1,8 +1,16 @@
 // The proof half of the "Get started" checklist (#800): the three steps after Sign in, each ticked by what the hub
 // knows is true (the CLI signed in, the runner online and healthy, an answer that came), not by what was registered.
 //
-// `OnboardingProof` is the read model the hub will send (part 2 of #800; until then a stand-in answers: see
-// `adapters/in-memory-proof.adapter.ts`). The server decides every `done`: the web only shows it.
+// `OnboardingProof` is the read model of `get_onboarding_proof` (`adapters/proof.adapter.ts` maps it). The server decides
+// every `done`: the web only shows it.
+
+import type { Actor } from "@/features/channels";
+
+/** You and your agent: who the test message is from, and the handle of who it goes to. */
+export interface ProofMe {
+	readonly actor: Actor;
+	readonly agentHandle: string;
+}
 
 /** The runner's presence on the hub. */
 type ProofPresence = "online" | "offline" | "never_seen";
@@ -27,8 +35,8 @@ export interface ProofCheck {
 /** Set up your machine: the one command, ticked when this person's CLI has signed in and a runner is registered. */
 export interface MachineProof {
 	readonly done: boolean;
-	/** `curl -fsSL <hub>/install | sh`, from the hub. */
-	readonly installCommand: string;
+	/** `curl -fsSL <hub>/install | sh`, from the hub; null when the hub isn't a release build and has nothing to install. */
+	readonly installCommand: string | null;
 	readonly cliSignedIn: boolean;
 	readonly runnerRegistered: boolean;
 }
@@ -63,6 +71,8 @@ interface TestStall {
 	readonly stage: Exclude<TestStage, "not_started" | "answered">;
 	/** The failed session's error, in its own words (`session_failed`). */
 	readonly error: string | null;
+	/** The ask the owner was given (`usage_limit`). */
+	readonly askId: string | null;
 }
 
 /** Test it: a normal first message from the person in My agent, and its stages. */
@@ -83,7 +93,7 @@ export interface TestProof {
 interface AllSetProof {
 	readonly hubVersion: string;
 	readonly runnerName: string;
-	readonly harness: string;
+	readonly harness: string | null;
 }
 
 /** What the hub says about the three proof steps. */
@@ -119,8 +129,10 @@ export interface ProofFactViewModel {
 }
 
 export interface MachineStepViewModel extends ProofStepFrameViewModel {
-	/** Shown until the step is done. */
+	/** Shown until the step is done; null when the hub has nothing to install (`fromSource` says what to do then). */
 	readonly command: string | null;
+	/** The hub isn't a release build: hub is built from a checkout, and this says so. */
+	readonly fromSource: boolean;
 	readonly facts: readonly ProofFactViewModel[];
 }
 
@@ -189,6 +201,4 @@ export interface ProofViewModel {
 	readonly allSet: AllSetViewModel | null;
 	/** Steps done of the three. */
 	readonly done: number;
-	/** The test is waiting for an answer: the page reads again soon. */
-	readonly watching: boolean;
 }

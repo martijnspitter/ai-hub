@@ -192,6 +192,16 @@ func (s *Service) ListRunners(ctx context.Context, a auth.Actor, after string, l
 	return views, next, err
 }
 
+// ActiveRunners are the runners of an agent that aren't revoked, oldest first, each with when it was last seen: what the
+// Get started checklist proves its steps from (#800). A person's agent has a handful of them at most.
+func (s *Service) ActiveRunners(ctx context.Context, agentID string) ([]RunnerView, error) {
+	rows, err := s.q.ActiveRunnersOfAgent(ctx, store.ActiveRunnersOfAgentParams{AgentID: agentID, After: "", MaxRows: 50})
+	if err != nil {
+		return nil, err
+	}
+	return s.withLastSeen(ctx, rows)
+}
+
 // RevokeRunner revokes one of the runners of a's agent: its tokens stop working with the next request. Owner-only
 // (auth.RequirePerson).
 func (s *Service) RevokeRunner(ctx context.Context, a auth.Actor, runnerID string) error {

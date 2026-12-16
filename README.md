@@ -59,6 +59,11 @@ serves a script, never the client: `hub` itself comes from the release ([ADR-003
 A hub that isn't a release build (`make dev`, a pull request preview) has none to install: its `/install` says so and
 fails; build `hub` from the checkout instead (`make install`), then `hub login --server <hub>`.
 
+The web app's **Get started** page proves the setup works instead of trusting that it ran: it shows this command, then your agent
+live from your machine (online, and every check of `hub doctor`'s machine side passing, each ✗ with its fix), then **Test it**: a
+first message to your agent that you watch go through its stages (picked up by your machine, working, answered in a few seconds), with the
+reason when one stalls (the machine is offline, the turn failed, a usage limit). It stays true while the page is open: stop the daemon and the step comes back.
+
 **By hand**, or without the hub's link: the generic script from a [release](https://github.com/martijnspitter/ai-hub/releases)
 only installs `hub`, then the same steps are commands:
 ```sh

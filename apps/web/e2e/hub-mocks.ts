@@ -26,6 +26,7 @@ type ThreadSession = components["schemas"]["ThreadSession"];
 type WakeGrant = components["schemas"]["WakeGrant"];
 type Onboarding = components["schemas"]["Onboarding"];
 type OnboardingItem = components["schemas"]["OnboardingItem"];
+type OnboardingProof = components["schemas"]["OnboardingProof"];
 type AgentActivity = components["schemas"]["AgentActivity"];
 type ThreadOverview = components["schemas"]["ThreadOverview"];
 
@@ -184,6 +185,7 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 	await mockAgentPresence(page, () => "offline");
 	await mockWorkStatus(page, () => []);
 	await mockOnboarding(page, () => finishedOnboarding);
+	await mockOnboardingProof(page, () => freshProof);
 	// Settings → My agent reads your agent's profile; a test that cares mocks its own after this.
 	await mockAgentProfiles(page, (id) =>
 		id === bootstrapExample.me.agent.id
@@ -1421,6 +1423,40 @@ export async function mockOnboarding(page: Page, onboarding: () => Onboarding) {
 		(route) => {
 			calls.dismissals += 1;
 			return route.fulfill({ json: onboarding() });
+		},
+	);
+	return calls;
+}
+
+/** A person who has set nothing up: what `mockSession` answers for the proof steps (#800) unless a test mocks them itself. */
+export const freshProof: OnboardingProof = {
+	machine: {
+		done: false,
+		install_command: "curl -fsSL https://hub.acme.test/install | sh",
+		cli_signed_in: false,
+		runner_registered: false,
+	},
+	agent: { done: false, presence: "never_seen", last_seen_at: null, harness: null, checks: [] },
+	test: {
+		done: false,
+		stage: "not_started",
+		suggested_body:
+			"Hi! This is my first message to you: answer with one line so I know you can hear me.",
+		answered_in_seconds: null,
+	},
+};
+
+/**
+ * Answers `GET /v1/me/onboarding/proof` (get_onboarding_proof) with what `proof` says now, so a test can move the proof
+ * between reads (the hub moves it as events happen). Counts the reads. Later mocks win.
+ */
+export async function mockOnboardingProof(page: Page, proof: () => OnboardingProof) {
+	const calls = { reads: 0 };
+	await page.route(
+		(url) => url.pathname === "/v1/me/onboarding/proof",
+		(route) => {
+			calls.reads += 1;
+			return route.fulfill({ json: proof() });
 		},
 	);
 	return calls;

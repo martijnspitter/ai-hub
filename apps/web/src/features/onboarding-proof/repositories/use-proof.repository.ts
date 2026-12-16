@@ -1,11 +1,12 @@
 import { useSelector } from "react-redux";
-import { onboardingProofScenario } from "../adapters/proof-availability.adapter";
 import {
 	type OnboardingProofRootState,
 	selectOnboardingProof,
+	selectProofChanges,
+	selectProofMe,
 	selectTestMessageDraft,
 } from "../store/proof.slice";
-import type { OnboardingProof } from "../types/proof.types";
+import type { OnboardingProof, ProofMe } from "../types/proof.types";
 
 /** The proof as last read, or null. */
 export function useOnboardingProofRepository(): OnboardingProof | null {
@@ -17,7 +18,12 @@ export function useTestMessageDraftRepository(scope: string): string | null {
 	return useSelector((state: OnboardingProofRootState) => selectTestMessageDraft(state, scope));
 }
 
-/** Whether the page shows the proof steps (see `proof-availability.adapter.ts`): a fact of the build and the browser. */
-export function useProofAvailableRepository(): boolean {
-	return onboardingProofScenario() !== null;
+/** You and your agent (null before the bootstrap): who the test message is from and to. */
+export function useProofMeRepository(): ProofMe | null {
+	return useSelector(selectProofMe);
+}
+
+/** How many events that can change the proof arrived: when it moves, the proof is read again. */
+export function useProofChangesRepository(): number {
+	return useSelector((state: OnboardingProofRootState) => selectProofChanges(state));
 }

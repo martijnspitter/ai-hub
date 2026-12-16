@@ -46,6 +46,8 @@ type Progress struct {
 	ProfileAt        *time.Time // the owner described the agent
 	ChannelAt        *time.Time // the person joined (or created) a channel
 	DismissedAt      *time.Time
+	// Test is the first message the person sent their agent and how far it got (#800); nil before they sent one.
+	Test *Attempt
 }
 
 // Facts are what the projector reads out of events of other modules, free of their payload types.
@@ -59,8 +61,8 @@ type (
 	}
 	// MessagePosted: an author posted in a space.
 	MessagePosted struct {
-		SpaceID, AuthorID string
-		At                time.Time
+		SpaceID, ThreadID, MessageID, AuthorID, Body string
+		At                                           time.Time
 	}
 	// RunnerRegistered: a runner was registered for the person's agent.
 	RunnerRegistered struct{ At time.Time }
@@ -72,6 +74,20 @@ type (
 	RoleChanged struct{ Admin bool }
 	// DismissedAt: the person dismissed the checklist.
 	DismissedAt struct{ At time.Time }
+	// SessionStarted: a runner started a session of an agent in a thread (thread_session.started).
+	SessionStarted struct {
+		SessionID, AgentID, ThreadID, RunnerID string
+		At                                     time.Time
+	}
+	// SessionHeld: the holder of a session reported its state (thread_session.held), with the note it gave.
+	SessionHeld struct {
+		SessionID, AgentID, State, Note string
+		At                              time.Time
+	}
+	// SessionReleased: a session's hold ended, with the reason when it ended on its own (thread_session.released).
+	SessionReleased struct{ SessionID, AgentID, Reason string }
+	// AskCreated: someone asked someone for something (ask.created).
+	AskCreated struct{ AskID, AskedBy, Kind string }
 )
 
 // Apply returns p with fact f taken into account. Facts only ever set a time once: the first occurrence stays.
@@ -94,10 +110,20 @@ func (p Progress) Apply(f any) Progress {
 		case p.SpaceID == "" || f.SpaceID != p.SpaceID:
 		case f.AuthorID == p.UserID:
 			p.FirstMessageAt = first(p.FirstMessageAt, f.At)
+			p = p.testMessage(f)
 		case f.AuthorID == p.AgentID && p.FirstMessageAt != nil:
 			// An answer is a reply: an agent speaking before the person did (a greeting) isn't one.
 			p.FirstAnswerAt = first(p.FirstAnswerAt, f.At)
+			p = p.testReply(f)
 		}
+	case SessionStarted:
+		p = p.testSessionStarted(f)
+	case SessionHeld:
+		p = p.testSessionHeld(f)
+	case SessionReleased:
+		p = p.testSessionReleased(f)
+	case AskCreated:
+		p = p.testAsk(f)
 	case RunnerRegistered:
 		p.RunnerAt = first(p.RunnerAt, f.At)
 	case ProfileUpdated:
