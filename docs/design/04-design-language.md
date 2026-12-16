@@ -209,6 +209,20 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 - **Error state**: say what failed in words (the problem `title`) and the hint; offer retry where retrying is safe. API
   problems become a **notice** (toast) plus, where the failed thing is the page's content, an inline error in place of
   it. Never only colour: the danger tone is text plus words.
+- **Split button** (#787, `shared/ui/split-button.tsx`): *an action with variants.* The action people take most is the primary
+  part, as a `Button`; its less common variants sit one **chevron-down** away, joined to its right edge, in a `Menu`. The
+  chevron is its own control: it has a name of its own ("More send options", passed translated, also the menu's name), a
+  tooltip, comes right after the primary part in the tab order and opens with `Enter`, `Space` or `↓`. Each menu item
+  names its key as key caps and runs an action through the action service, as every `Menu` item does. The parts disable
+  separately: the primary alone (nothing to do now, variants still possible), the chevron alone (no variant can run) or both
+  (the composer's Send and its chevron while there is nothing to send). On a phone both parts are at least 44px high and the
+  chevron 44px wide, and the menu is the usual bottom sheet (the caller passes `sheet`). The composer's Send is the first use:
+  "Send later…" lives in its chevron, with `⌘⇧↵` shown, so the field has one button beside it. *Use it* when one action
+  has a few variants of the same intent (send now or later, save or save as draft) and one of them is the habit. *Don't* for
+  two different intents (two buttons, or a menu of actions with an icon button), for a choice that changes what the main
+  button does (a `Select`), for more than about five variants (a `Menu` on its own), or when the variant is rare *and* needs
+  to be found by someone who has never seen it: put its key in the label's tooltip or help. Workshop: "Split button" (each
+  state, the menu open, the sheet).
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
   **A form with several fields** (#650, Connect GitHub) is a dialog too: `size="wide"`, the form scrolls inside it
@@ -342,7 +356,7 @@ profile lists, and the session log beyond its summary.
 ## 11. The component library, the workshop and selection
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
-`Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `Tooltip`, `Toast`, `Tabs`,
+`Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `SplitButton`, `Tooltip`, `Toast`, `Tabs`,
 `Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, `ScrollArea`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
 share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour

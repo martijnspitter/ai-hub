@@ -1,6 +1,3 @@
-import { Button } from "@/shared/ui/button";
-import { Icon } from "@/shared/ui/icon";
-import { Tooltip } from "@/shared/ui/tooltip";
 import type { ConfirmSchedule } from "../types/scheduled-message.types";
 import {
 	type ScheduleLaterProps,
@@ -9,7 +6,8 @@ import {
 import { SchedulePickerDialogView } from "./schedule-picker-dialog.view";
 
 /**
- * "Send later" beside a composer's Send button, and its time picker (#309).
+ * The time picker of Send later (#309) and the key that opens it (`⌘⇧Enter`); it draws no button: the composer's split
+ * Send button has "Send later…" in its menu (#787).
  * `onConfirm` posts nothing itself: the composer, which knows its draft and its space, runs the action with the chosen time.
  */
 export function ScheduleLaterView({
@@ -18,21 +16,6 @@ export function ScheduleLaterView({
 }: ScheduleLaterProps & {
 	readonly onConfirm: ConfirmSchedule;
 }) {
-	const { viewModel, handlers } = useScheduleLater(props);
-	return (
-		<>
-			<Tooltip label={viewModel.hint}>
-				<Button
-					type="button"
-					variant="ghost"
-					disabled={!viewModel.enabled}
-					onClick={handlers.onOpen}
-				>
-					<Icon name="waiting" />
-					{viewModel.label}
-				</Button>
-			</Tooltip>
-			<SchedulePickerDialogView scope={props.scope} onConfirm={onConfirm} />
-		</>
-	);
+	useScheduleLater(props);
+	return <SchedulePickerDialogView scope={props.scope} onConfirm={onConfirm} />;
 }

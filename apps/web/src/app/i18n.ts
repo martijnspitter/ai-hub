@@ -37,6 +37,7 @@ import { en as serverInfo } from "@/features/server-info/i18n/en";
 import { en as session } from "@/features/session/i18n/en";
 import { en as settings } from "@/features/settings/i18n/en";
 import { en as shell } from "@/features/shell/i18n/en";
+import { en as splitButtonSpecimens } from "@/features/split-button-specimens/i18n/en";
 import { en as stars } from "@/features/stars/i18n/en";
 import { en as swarms } from "@/features/swarms/i18n/en";
 import { en as theme } from "@/features/theme/i18n/en";
@@ -78,6 +79,7 @@ export const translations = mergeTranslations(
 	scheduledList,
 	scheduledMessages,
 	scheduledMessagesSpecimens,
+	splitButtonSpecimens,
 	search,
 	serverInfo,
 	session,

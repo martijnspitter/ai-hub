@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { ScheduledLineView, ScheduleLaterView } from "@/features/scheduled-messages";
 import { Button } from "@/shared/ui/button";
+import { SplitButton } from "@/shared/ui/split-button";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
 import { SuggestionsView } from "./suggestions.view";
@@ -43,9 +44,14 @@ export function ComposerView(props: ComposerProps) {
 				canSchedule={viewModel.later.canSchedule}
 				onConfirm={handlers.onSchedule}
 			/>
-			<Button type="submit" variant="primary" disabled={!viewModel.canSend}>
+			<SplitButton
+				type="submit"
+				variant="primary"
+				disabled={!viewModel.canSend}
+				menu={viewModel.sendMenu}
+			>
 				{translate("chat.send")}
-			</Button>
+			</SplitButton>
 			<ScheduledLineView spaceId={viewModel.later.spaceId} threadId={viewModel.later.threadId} />
 			{viewModel.answers && (
 				<p className="flex basis-full items-center gap-2 text-ink-muted text-xs">

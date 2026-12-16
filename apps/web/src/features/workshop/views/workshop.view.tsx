@@ -5,6 +5,7 @@ import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
 import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
 import { ScheduledMessagesSpecimensView } from "@/features/scheduled-messages-specimens";
+import { SplitButtonSpecimensView } from "@/features/split-button-specimens";
 import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { visualizationViewerLabels } from "@/features/visualization";
 import { Avatar } from "@/shared/ui/avatar";
@@ -818,6 +819,7 @@ export function WorkshopView() {
 				<CommandResultSpecimensView />
 				<NewThreadSpecimensView />
 				<ScheduledMessagesSpecimensView />
+				<SplitButtonSpecimensView />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div

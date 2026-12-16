@@ -4,7 +4,7 @@
 // carries `scheduled_id`) is all that changes the list. Checked here: the composer's action and key, the time picker and its
 // limits, the "Scheduled (n)" line, the sidebar row, the list (edit, reschedule, send now, cancel with its question),
 // what is said when the hub refuses, a message the hub could not post, and one posted at its time.
-import { expect, type Page, test } from "./fixtures";
+import { expect, type Page, type Request, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,
@@ -51,15 +51,18 @@ async function hubWith(page: Page, ...initial: ReturnType<typeof scheduledFixtur
 }
 
 const composer = (page: Page) => page.getByRole("combobox", { name: "Reply in thread" });
+const sendOptions = (page: Page) => page.getByRole("button", { name: "More send options" });
+const sendLaterItem = (page: Page) => page.getByRole("menuitem", { name: /^Send later…/ });
 const picker = (page: Page) => page.getByRole("dialog", { name: "Send later" });
 const line = (page: Page) => page.getByTestId("scheduled-line");
 const rowsOf = (page: Page) => page.getByRole("list", { name: "Scheduled" }).getByRole("listitem");
 const asking = (page: Page) => page.getByRole("dialog", { name: "Cancel this scheduled message?" });
 
-/** Writes a reply, opens the picker with the button and chooses `choice`; the dialog stays open. */
+/** Writes a reply, opens the picker from the Send button's menu and chooses `choice`; the dialog stays open. */
 async function pick(page: Page, text: string, choice: string) {
 	await composer(page).fill(text);
-	await page.getByRole("button", { name: "Send later" }).click();
+	await sendOptions(page).click();
+	await sendLaterItem(page).click();
 	await expect(picker(page)).toBeVisible();
 	await picker(page).getByRole("button", { name: choice }).click();
 }
@@ -69,7 +72,10 @@ test("Send later: pick a time, edit it under Scheduled, and the hub posts it at 
 }) => {
 	const hub = await hubWith(page);
 	await page.goto("/channels/dev/threads/msg_root");
-	await expect(page.getByRole("button", { name: "Send later" })).toBeDisabled();
+	// Nothing to send: Send and its chevron are disabled together, and there is no second button beside them.
+	await expect(page.getByRole("button", { name: "Send", exact: true })).toBeDisabled();
+	await expect(sendOptions(page)).toBeDisabled();
+	await expect(page.getByRole("button", { name: "Send later" })).toHaveCount(0);
 	await expect(line(page)).toHaveCount(0);
 
 	await pick(page, "Restart the swarm once the limit resets.", "In 3 hours");
@@ -136,6 +142,84 @@ test("Send later: pick a time, edit it under Scheduled, and the hub posts it at 
 		page.getByRole("list", { name: "Messages" }).getByText(/scheduled for .*4:45 PM/),
 	).toBeVisible();
 });
+
+// The split Send button (#787): Send, and a chevron after it whose menu holds "Send later…" with its keys.
+test("the chevron after Send opens with Enter, Space and ↓, and 'Send later…' opens the picker", async ({
+	page,
+}) => {
+	const hub = await hubWith(page);
+	await page.goto("/channels/dev/threads/msg_root");
+	await composer(page).fill("Restart the swarm once the limit resets.");
+	const send = page.getByRole("button", { name: "Send", exact: true });
+	await expect(send).toBeEnabled();
+	await expect(sendOptions(page)).toBeEnabled();
+
+	// The chevron is the next stop after Send in the tab order, and it opens three ways.
+	await composer(page).press("Tab");
+	await expect(send).toBeFocused();
+	await page.keyboard.press("Tab");
+	await expect(sendOptions(page)).toBeFocused();
+	const menu = page.getByRole("menu", { name: "More send options" });
+	for (const key of ["Enter", "Space", "ArrowDown"]) {
+		await page.keyboard.press(key);
+		await expect(menu).toBeVisible();
+		await expect(sendOptions(page)).toHaveAttribute("aria-expanded", "true");
+		await page.keyboard.press("Escape");
+		await expect(menu).toBeHidden();
+		await expect(sendOptions(page)).toBeFocused();
+	}
+
+	// The item names its keys and runs `composer.sendLater`: the picker opens, nothing is sent yet.
+	await page.keyboard.press("Enter");
+	await expect(sendLaterItem(page).locator("kbd")).toHaveText(/(⇧|Shift).*Enter$/);
+	// The menu is open a frame or two before Base UI moves the focus into it (~30ms): Enter before that lands on the
+	// chevron, not on the item. Wait for the focus, the signal that the menu takes keys.
+	await expect(sendLaterItem(page)).toBeFocused();
+	await page.keyboard.press("Enter");
+	await expect(picker(page)).toBeVisible();
+	await expect(menu).toBeHidden();
+	await picker(page).getByRole("button", { name: "In 1 hour" }).click();
+	await picker(page).getByRole("button", { name: "Schedule" }).click();
+	await expect(picker(page)).toBeHidden();
+	expect(hub.scheduled).toHaveLength(1);
+	await expect(composer(page)).toHaveValue("");
+	// The empty composer disables both parts again.
+	await expect(send).toBeDisabled();
+	await expect(sendOptions(page)).toBeDisabled();
+});
+
+test("Enter still sends from the field, and the chevron's tooltip names it", async ({ page }) => {
+	const replies: Request[] = [];
+	await page.route("**/v1/threads/msg_root/replies", async (route) => {
+		replies.push(route.request());
+		await route.fulfill({ status: 202, json: {} });
+	});
+	await hubWith(page);
+	await page.goto("/channels/dev/threads/msg_root");
+	await composer(page).fill("Now, not later.");
+	await sendOptions(page).hover();
+	await expect(page.getByText("More send options", { exact: true })).toBeVisible();
+	await composer(page).press("Enter");
+	await expect.poll(() => replies.length).toBe(1);
+	expect(replies[0]?.postDataJSON()).toEqual({ body: "Now, not later." });
+});
+
+// The composer with its menu open, in each theme (review material in apps/web/screenshots/; the component's baselines are
+// the workshop's).
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the split Send button with its menu open in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await hubWith(page);
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+		await composer(page).fill("Restart the swarm once the limit resets.");
+		await sendOptions(page).click();
+		await expect(sendLaterItem(page)).toBeVisible();
+		await page.mouse.move(0, 0);
+		await animationsDone(page);
+		await page.screenshot({ path: screenshotPath(`787-split-send-${theme}.png`) });
+	});
+}
 
 test("⌘⇧↵ opens the picker from the composer, and the picker keeps the 1 minute to 30 days limits", async ({
 	page,
