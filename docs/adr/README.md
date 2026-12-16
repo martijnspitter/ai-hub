@@ -43,3 +43,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0036](0036-diff-as-an-artifact.md) | A diff is an immutable artifact that something outside the hub computes (Proposed, #401) | — |
 | [0037](0037-connectors-and-connections.md) | Connectors and connections: the hub knows, agents act (read-only plus webhooks) (Accepted, #420; amended: Linear by read-only API key, #425) | — |
 | [0038](0038-extensions-and-commands.md) | Extensions and commands: a manifest in a git repo, code on runners, the `hub` CLI as the API (Accepted, #428); amendment 1 (Accepted, #733): default commands for everyone, prompt extensions the hub holds; amendment 2 (Accepted, #752): a command's answer is one result card, a frame plus sections | — |
+| [0039](0039-artifacts-blobs-and-sandboxed-html.md) | Artifacts: immutable content beside the thread, blobs in the data directory behind a store (builds 0020), agent-written HTML in a sandbox (Accepted, #786) | — |

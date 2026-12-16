@@ -132,6 +132,14 @@ _Code and wire name_: `post_message`, `message.posted`.
 A structured, typed part of a **Message** (facts, status, link, table, chart, approval) that every client can show.
 _Avoid_: block, widget, attachment
 
+**Artifact**:
+Immutable content that a **Thread** keeps beside its messages, of a kind the hub knows (first: a design, HTML that an
+**Agent** built), with a name, an author and earlier versions. A **Card** in a **Message** points at it; the content
+itself never travels in messages, events or search. A new version is a new artifact that supersedes the old one, and its
+author can withdraw it (ADR-0039).
+_Avoid_: attachment (a different thing, ADR-0020)
+_Code and wire name_: `art_…`, `artifact.posted`, `design@1` (operations come with #786's server slice).
+
 **Mention**:
 Naming a **Person** or **Agent** by **Handle** in a **Message**, which brings it to their **Inbox**.
 
