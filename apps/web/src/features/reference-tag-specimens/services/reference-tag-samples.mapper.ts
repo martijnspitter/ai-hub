@@ -31,10 +31,10 @@ const base: OverviewReference = {
 };
 
 const titles: Record<SampleKind, TranslationKey> = {
-	pull: "workshop.referenceTag.title.pull",
-	issue: "workshop.referenceTag.title.issue",
-	linear: "workshop.referenceTag.title.linear",
-	either: "workshop.referenceTag.title.pull",
+	pull: "referenceTag.specimens.title.pull",
+	issue: "referenceTag.specimens.title.issue",
+	linear: "referenceTag.specimens.title.linear",
+	either: "referenceTag.specimens.title.pull",
 };
 
 /** CI: passed, failed (2 of 5), running (3 of 5 done) and no check at all. */
@@ -57,7 +57,7 @@ const openKinds = new Set<string>(["backlog", "planned", "unstarted", "started"]
 const statusFields = (kind: (typeof kindsOn)[keyof typeof kindsOn][number]) => ({
 	state: openKinds.has(kind) ? "open" : "closed",
 	stateType: kind,
-	status: translate(`workshop.referenceTag.status.${kind}`),
+	status: translate(`referenceTag.specimens.status.${kind}`),
 });
 
 /** The item as the Overview has it, and the link a message has for it. */
@@ -146,7 +146,7 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 		},
 		{
 			key: "long",
-			label: translate("workshop.referenceTag.longRepo"),
+			label: translate("referenceTag.specimens.longRepo"),
 			samples: [
 				sample("pull", id++, {
 					repo: "acme/web-app-with-a-long-name",
@@ -157,14 +157,14 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 		},
 	];
 	return {
-		description: translate("workshop.referenceTag.description"),
+		description: translate("referenceTag.specimens.description"),
 		groups,
 		prose: {
 			parts: [
-				translate("workshop.referenceTag.prose.before"),
-				translate("workshop.referenceTag.prose.middle"),
-				translate("workshop.referenceTag.prose.and"),
-				translate("workshop.referenceTag.prose.after"),
+				translate("referenceTag.specimens.prose.before"),
+				translate("referenceTag.specimens.prose.middle"),
+				translate("referenceTag.specimens.prose.and"),
+				translate("referenceTag.specimens.prose.after"),
 			],
 			tags: [
 				sample("pull", 900, { state: "merged", ci: ciResults[0] ?? null }),

@@ -1,9 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { LinkedReferenceTag } from "@/shared/ui/reference-link";
-import type {
-	ReferenceTagSample,
-	ReferenceTagSpecimens,
-} from "../types/reference-tag-samples.types";
+import type { ReferenceTagSample } from "../types/reference-tag-samples.types";
+import { useReferenceTagSpecimens } from "../use-cases/use-reference-tag-specimens.use-case";
 
 function Tag({ sample }: { sample: ReferenceTagSample }) {
 	return <LinkedReferenceTag tag={sample.tag} reference={sample.reference} />;
@@ -13,8 +11,9 @@ function Tag({ sample }: { sample: ReferenceTagSample }) {
  * The reference tag (#729): a pull request split, an issue a rail, in a message (a sentence, then every state with
  * every CI result, one line per state) and in the Overview's "Pull requests and issues" (one row per item).
  */
-export function WorkshopReferenceTagsView({ specimens }: { specimens: ReferenceTagSpecimens }) {
-	const { description, groups, prose } = specimens;
+export function ReferenceTagSpecimensView() {
+	const { viewModel } = useReferenceTagSpecimens();
+	const { description, groups, prose } = viewModel;
 	const samples = groups.flatMap((group) => group.samples);
 	return (
 		<section
@@ -24,14 +23,14 @@ export function WorkshopReferenceTagsView({ specimens }: { specimens: ReferenceT
 		>
 			<header className="flex flex-col gap-0.5 border-line border-b pb-1">
 				<h2 id="ws-reference-tag" className="font-semibold text-lg">
-					{translate("workshop.referenceTag")}
+					{translate("referenceTag.specimens")}
 				</h2>
 				<p className="text-ink-muted text-sm">{description}</p>
 			</header>
 			<div className="flex flex-wrap items-start gap-6">
 				<div className="flex w-full max-w-xl flex-col gap-1.5">
 					<span className="text-ink-muted text-xs">
-						{translate("workshop.referenceTag.inMessage")}
+						{translate("referenceTag.specimens.inMessage")}
 					</span>
 					<div className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3 text-ink text-sm leading-6">
 						<p data-reference-tag-prose="">
@@ -57,7 +56,7 @@ export function WorkshopReferenceTagsView({ specimens }: { specimens: ReferenceT
 				</div>
 				<div data-reference-tag-overview="" className="flex w-(--size-side-panel) flex-col gap-1.5">
 					<span className="text-ink-muted text-xs">
-						{translate("workshop.referenceTag.inOverview")}
+						{translate("referenceTag.specimens.inOverview")}
 					</span>
 					<div className="flex flex-col gap-2 rounded-panel border border-line bg-panel p-3">
 						<h3 className="font-medium text-ink-muted text-xs">

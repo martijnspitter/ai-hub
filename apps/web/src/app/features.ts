@@ -34,6 +34,7 @@ import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
 import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
+import { referenceTagSpecimensFeature } from "@/features/reference-tag-specimens";
 import { referencesFeature } from "@/features/references";
 import { reposFeature } from "@/features/repos";
 import { scheduledListFeature } from "@/features/scheduled-list";
@@ -65,6 +66,7 @@ export const features = [
 	inboxFeature,
 	scheduledMessagesFeature,
 	scheduledListFeature,
+	referenceTagSpecimensFeature,
 	scheduledMessagesSpecimensFeature,
 	splitButtonSpecimensFeature,
 	asksFeature,
