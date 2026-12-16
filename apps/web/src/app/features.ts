@@ -32,6 +32,8 @@ import { newThreadSpecimensFeature } from "@/features/new-thread-specimens";
 import { noticesFeature } from "@/features/notices";
 import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
+import { onboardingProofFeature } from "@/features/onboarding-proof";
+import { onboardingSpecimensFeature } from "@/features/onboarding-specimens";
 import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
 import { referenceTagSpecimensFeature } from "@/features/reference-tag-specimens";
@@ -73,6 +75,8 @@ export const features = [
 	cardsFeature,
 	designsFeature,
 	designsSpecimensFeature,
+	onboardingProofFeature,
+	onboardingSpecimensFeature,
 	chatFeature,
 	commandResultsFeature,
 	newThreadFeature,

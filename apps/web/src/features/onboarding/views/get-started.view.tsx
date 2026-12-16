@@ -1,5 +1,6 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { ProofAllSetView, ProofStepsView } from "@/features/onboarding-proof";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CodeBlock } from "@/shared/ui/code-block";
@@ -75,14 +76,18 @@ export function GetStartedView() {
 			)}
 			{viewModel.status === "ready" && (
 				<>
-					<p className="font-medium" role="status">
-						{viewModel.allDone ? translate("onboarding.allDone") : viewModel.progress}
-					</p>
+					{!viewModel.proofOn && (
+						<p className="font-medium" role="status">
+							{viewModel.allDone ? translate("onboarding.allDone") : viewModel.progress}
+						</p>
+					)}
 					<ol aria-label={translate("onboarding.steps")} className="flex flex-col gap-2">
 						{viewModel.required.map((step) => (
 							<StepView key={step.key} step={step} onRunAction={handlers.onRunAction} />
 						))}
+						{viewModel.proofOn && <ProofStepsView />}
 					</ol>
+					{viewModel.proofOn && <ProofAllSetView />}
 					{viewModel.more.length > 0 && (
 						<section className="flex flex-col gap-2">
 							<h2 className="font-semibold text-lg">{translate("onboarding.more")}</h2>

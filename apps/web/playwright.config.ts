@@ -38,7 +38,7 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `VITE_COMMAND_SPY=1 VITE_WORKSHOP=1 pnpm build && pnpm preview --port ${port} --strictPort`,
+		command: `VITE_COMMAND_SPY=1 VITE_WORKSHOP=1 VITE_ONBOARDING_PROOF=1 pnpm build && pnpm preview --port ${port} --strictPort`,
 		port,
 		reuseExistingServer: !process.env.CI,
 	},

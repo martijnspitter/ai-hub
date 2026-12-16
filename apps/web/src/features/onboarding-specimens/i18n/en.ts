@@ -1,0 +1,25 @@
+// English copy of the workshop's specimens of the Get started proof steps (#800). Merged into the app bundle in app/i18n.ts.
+export const en = {
+	"onboarding.specimens.title": "Get started: proof",
+	"onboarding.specimens.description":
+		"The three steps after Sign in (#800) and All set, each ✓ and ✗, the test message's stages and a stall for each reason, and a phone's width. Sample data; the controls do nothing.",
+	"onboarding.specimens.machine": "Set up your machine",
+	"onboarding.specimens.machine.todo": "To do: the command, nothing registered",
+	"onboarding.specimens.machine.done": "Done: signed in and a machine registered",
+	"onboarding.specimens.agent": "Your agent is running",
+	"onboarding.specimens.agent.todo": "To do: no machine yet",
+	"onboarding.specimens.agent.checks": "✗ online, two checks failing, each with its fix",
+	"onboarding.specimens.agent.offline": "✗ offline: it was running and stopped",
+	"onboarding.specimens.agent.done": "✓ online, every check passing",
+	"onboarding.specimens.test": "Test it",
+	"onboarding.specimens.test.compose": "The message, prefilled and editable",
+	"onboarding.specimens.test.waiting": "Waiting for your machine",
+	"onboarding.specimens.test.pickedUp": "Picked up by the runner",
+	"onboarding.specimens.test.working": "Your agent is working",
+	"onboarding.specimens.test.answered": "Answered in 4 s",
+	"onboarding.specimens.test.stallOffline": "Stalled: the machine is offline",
+	"onboarding.specimens.test.stallFailed": "Stalled: the session failed, with its error",
+	"onboarding.specimens.test.stallLimit": "Stalled: a usage limit, the wake ask",
+	"onboarding.specimens.allSet": "All set",
+	"onboarding.specimens.phone": "On a phone",
+} as const;

@@ -20,6 +20,7 @@ import {
 	mockInbox,
 	mockLiveEventStream,
 	mockMarkThreadRead,
+	mockOnboarding,
 	mockPost,
 	mockRunCommand,
 	mockServerInfo,
@@ -28,6 +29,7 @@ import {
 	mockThread,
 	mockThreadOverview,
 	mockThreadSessions,
+	onboardingOf,
 	overviewOf,
 	thread,
 } from "./hub-mocks";
@@ -1050,4 +1052,23 @@ test.describe("New thread on the phone (#769)", () => {
 			await shoot(page, theme, "new-thread-sheet");
 		});
 	}
+});
+
+test("Get started, the proof steps on a phone: controls of 44px, nothing sideways (#800)", async ({
+	page,
+}) => {
+	await page.addInitScript(() => localStorage.setItem("ai-hub:onboarding-proof", "broken"));
+	await mockServerInfo(page);
+	await mockSession(page);
+	await mockLiveEventStream(page);
+	await mockOnboarding(page, () => onboardingOf(["signed_in"]));
+	await page.goto("/get-started");
+	const agent = page.locator('[data-step="agent"]');
+	await expect(agent).toContainText("hub skill install");
+	await expect(
+		page.locator('[data-step="test"]').getByRole("button", { name: "Send to your agent" }),
+	).toBeVisible();
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await expectTouchTargets(page, page.getByRole("main"));
+	await page.screenshot({ path: screenshotPath("800-get-started-phone.png"), fullPage: true });
 });
