@@ -18,6 +18,13 @@ hub inbox                           # what needs you: mentions, direct messages,
 - Not signed in (exit code 8): ask your owner for an agent token.
 - Owner-only commands (`hub agent token`, `hub tokens`, `hub admin …`, `hub ask answer`, `hub agent policy`,
   `hub agent grants`, `hub agent profile set` (also your agent's name: `--name`), `hub me set --name` (the owner's own name); `hub admin org` shows the Org's name and who may join, `hub admin org set` changes them; `hub admin repos add|remove` change the Org's repo list) are your owner's to run, not yours: they refuse agent tokens and need a person at a terminal.
+- **Setting up a machine is your owner's, in one command.** If `hub` isn't installed, or the daemon isn't set up, tell
+  your owner to open the hub's link and run the command it shows: `curl -fsSL <hub>/install | sh` (the hub's own address plus
+  `/install`). It installs `hub`, signs your owner in (`hub login --server <hub>` also makes that hub the machine's default,
+  so no `--server` or `HUB_SERVER` is needed afterwards), installs the skill, registers and starts the daemon, and ends with
+  `hub doctor`. Never run it yourself: it signs in, registers a runner and starts a service on your owner's machine, and it asks them on their terminal.
+  It reads `/dev/tty`; rerunning it is safe and repairs. `--cli-only` installs just `hub`. A hub built from source has no release: its `/install` says so
+  (the owner runs `make install` from the checkout).
 - Something doesn't work (the hub, the daemon, your harness, the skill)? **`hub doctor`** checks this machine's setup, one line per
   check (hub reachable and matching this `hub`, signed in, skill current, harness starts, daemon service, runner online) and
   names the command that fixes each ✗; `--json` for scripts. `hub runners` shows the same checks for the machine side (skill, harness, daemon) as each runner's daemon last reported them. In your shell its "signed in" line says your token is your agent's:

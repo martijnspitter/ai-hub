@@ -26,6 +26,7 @@ apps/hub/internal/server/webembed/dist/
 apps/hub/internal/shared/apispec/openapi.yaml
 apps/hub/internal/clients/skills/hub/
 apps/hub/internal/server/hubcommands/hub/
+apps/hub/internal/server/installscript/install.sh
 .vite/
 playwright-report/
 test-results/

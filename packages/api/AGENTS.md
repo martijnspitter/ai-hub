@@ -133,5 +133,8 @@ The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCa
 - **Quote YAML strings that contain `: `** (e.g. a description containing `Authorization: Bearer <token>` must be in double quotes).
 - Property names and `operationId`s must be snake_case; Redocly enforces it (`/redocly.yaml`).
 - Never edit `*.gen.*` files; `make gen-check` fails CI on drift.
+- **Not everything the hub serves is an operation.** `/` (the web app), `/healthz`, `/readyz` and `GET /install` (the setup script, #799: `deploy/install.sh` with this hub's URL
+  and release version filled in, `apps/hub/internal/server/installscript`) are for browsers, probes and `curl | sh`, so they are plain `net/http` handlers on the server's
+  mux (`wire_http.go`), not in the spec: there is no client to generate and nothing to version. A new route like that says so in its package, and has its own test.
 - The hub embeds a copy of the document (`apps/hub/internal/shared/apispec`, written by `make assets`, gitignored; a Go module can't embed files
   outside it) and serves it at `GET /v1/openapi.json`. Edit `openapi.yaml` here, never the copy.

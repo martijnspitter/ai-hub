@@ -14,7 +14,7 @@ COPY apps/web ./apps/web
 RUN pnpm --dir apps/web build
 
 # 2. hub-server (module apps/hub) with apps/web/dist embedded by package webembed (build tag webembed), and the spec and
-# hub skill copied in by `make assets` (gitignored build output, #142)
+# hub skill, hub commands and install script copied in by `make assets` (gitignored build output, #142)
 FROM --platform=$BUILDPLATFORM golang:1.27 AS build
 WORKDIR /src/apps/hub
 COPY apps/hub/go.mod apps/hub/go.sum ./
@@ -27,6 +27,7 @@ COPY Makefile ./
 COPY packages/api/openapi.yaml packages/api/
 COPY skills/hub skills/hub/
 COPY packages/hub-commands packages/hub-commands/
+COPY deploy/install.sh deploy/
 RUN make assets
 WORKDIR /src/apps/hub
 ARG TARGETOS TARGETARCH
