@@ -11262,7 +11262,8 @@ type ClientInterface interface {
 	// Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
 	// the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
 	// owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
-	// withdrawn artifact changes nothing and returns it. A session token can't withdraw. Events: `artifact.withdrawn`.
+	// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+	// closing a thread. Events: `artifact.withdrawn`.
 	//
 	// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
 	WithdrawArtifact(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -14847,7 +14848,8 @@ func (c *Client) GetArtifactContent(ctx context.Context, artifactId ArtifactId, 
 // Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
 // the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
 // owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
-// withdrawn artifact changes nothing and returns it. A session token can't withdraw. Events: `artifact.withdrawn`.
+// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+// closing a thread. Events: `artifact.withdrawn`.
 //
 // Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
 func (c *Client) WithdrawArtifact(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -31776,7 +31778,8 @@ type ClientWithResponsesInterface interface {
 	// Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
 	// the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
 	// owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
-	// withdrawn artifact changes nothing and returns it. A session token can't withdraw. Events: `artifact.withdrawn`.
+	// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+	// closing a thread. Events: `artifact.withdrawn`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -43517,7 +43520,8 @@ func (c *ClientWithResponses) GetArtifactContentWithResponse(ctx context.Context
 // Its **content is erased** from the data directory once no other live artifact has the same sha256 (a reactor does it, after
 // the commit); its metadata and the cards that name it stay, saying "withdrawn". Allowed to its author, the author's agent or
 // owner (the author's unit), and an org admin; anyone else who can see it gets 403 `not_artifact_author`. Withdrawing a
-// withdrawn artifact changes nothing and returns it. A session token can't withdraw. Events: `artifact.withdrawn`.
+// withdrawn artifact changes nothing and returns it. A session token needs the `agent` scope (the owner's own turn), as for
+// closing a thread. Events: `artifact.withdrawn`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
