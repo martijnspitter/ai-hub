@@ -108,7 +108,7 @@ func handles(as []client.Actor) string {
 
 // renderThread prints a thread. A sub-agent's brief thread starts with its whole brief, signed by the lead: a title
 // line and a hint show it folded, long shows all of it (#219).
-func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *string, long bool, gap threadGap) error {
+func renderThread(w io.Writer, server string, t client.Thread, msgs []client.Message, next *string, long bool, gap threadGap) error {
 	where := "#" + t.ChannelName
 	if t.Kind == client.ThreadKindDirect && t.Participants != nil {
 		where = "Direct conversation with " + actors(*t.Participants)
@@ -139,6 +139,7 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}
 		writeCards(w, m.Cards)
+		writeDesignLinks(w, server, m.Cards)
 		writeReactions(w, m)
 	}
 	return footer(w, next, "hub read "+t.Id+" --after %s", "hub reply "+t.Id+" \"…\" to reply")

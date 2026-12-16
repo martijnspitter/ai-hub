@@ -65,6 +65,15 @@
   it (a marker line); a hub skill folder with no marker, or that is a link, is never written or removed. `hub login` and `hub daemon login`
   offer the stub on a terminal (best effort, one question), `hub update` runs the new binary's `hub skill install --refresh`
   (`updateSystem.refreshSkill`), and `hub daemon` warns once at start when it is missing or stale.
+- **`hub design post` and `hub artifact get|withdraw`** (`design.go`, `artifact.go`, ADR-0039, #786): `design post` reads and checks **every file
+  before it sends anything** (1 MiB, UTF-8, name and rationale lengths, one `--name` per file: the hub's limits, named by file), takes
+  the thread from `--thread` or `HUB_TRIGGER` (either may be any message in it), posts each file with `post_artifact` and then replies once
+  with the `design@1` card (a thread root can't carry it). Each request has its own Idempotency-Key, `<base>-<n>`; when one fails after others
+  were posted the error lists their ids and says to run the same command again with `--idempotency-key <base>`, which posts nothing twice.
+  **The web route that opens a design (`/designs/<art_id>`) is in `designURL`, one place**; `hub read` prints a link per design under the card
+  (`writeDesignLinks`; the card's text version itself comes from the hub). `artifact get` writes the content **byte for byte** when stdout is
+  redirected (`options.raw`, `contentOut`) and through termsafe only on a terminal: sanitizing a redirect would corrupt the file the next
+  version starts from. The artifact problem codes map to exit codes in `artifactProblems` (`client.go` `exitCodeFor`).
 - **`hub extension` and `hub command`** (`extension.go`, `command.go`, `internal/shared/extmanifest`, ADR-0038, #430): `link` reads
   `hub-extension.toml` on this machine (`extmanifest.Load`: unknown keys, link handlers, hooks, schedules, connectors and script commands are
   refused) and sends the hub the declared catalog only. **A prompt's text and its path never leave the machine**: the request type has no field

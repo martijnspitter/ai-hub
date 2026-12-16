@@ -49,6 +49,7 @@ func WithCredentials(c Credentials) ClientOption {
 
 // Problem categories, so callers can branch without importing net/http.
 const (
+	StatusOK                 = http.StatusOK
 	StatusNoContent          = http.StatusNoContent
 	StatusUnauthorized       = http.StatusUnauthorized
 	StatusForbidden          = http.StatusForbidden
