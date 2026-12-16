@@ -172,6 +172,9 @@ test("the chevron after Send opens with Enter, Space and ↓, and 'Send later…
 	// The item names its keys and runs `composer.sendLater`: the picker opens, nothing is sent yet.
 	await page.keyboard.press("Enter");
 	await expect(sendLaterItem(page).locator("kbd")).toHaveText(/(⇧|Shift).*Enter$/);
+	// The menu is open a frame or two before Base UI moves the focus into it (~30ms): Enter before that lands on the
+	// chevron, not on the item. Wait for the focus, the signal that the menu takes keys.
+	await expect(sendLaterItem(page)).toBeFocused();
 	await page.keyboard.press("Enter");
 	await expect(picker(page)).toBeVisible();
 	await expect(menu).toBeHidden();

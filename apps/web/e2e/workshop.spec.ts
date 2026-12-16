@@ -63,8 +63,10 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 		writeFileSync(info.snapshotPath(name), body);
 	}
 	// Under CI a missing baseline fails (#477): the comparison is the point, and skipping it would pass unchecked.
+	// Soft, so one run still goes on and records every missing baseline above (a test with several shots needs one
+	// CI run to name them all, not one per shot); the test fails at its end all the same.
 	if (process.env.CI || existsSync(info.snapshotPath(name))) {
-		await expect(target).toHaveScreenshot(name, {
+		await expect.soft(target).toHaveScreenshot(name, {
 			animations: "disabled",
 			maxDiffPixelRatio: 0.01,
 		});
