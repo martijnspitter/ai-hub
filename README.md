@@ -57,7 +57,8 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
 6. **Check it.** `hub doctor` checks this machine's setup and prints one line per check, ✓ or ✗, with the command that
    fixes each ✗: the hub is reachable and matches this `hub`, you are signed in, the hub skill is current, the harness
    starts, the daemon runs on this `hub`, and its runner is online. Run it first when something doesn't work
-   (`hub doctor --json` for scripts; exit code 7 when a check failed).
+   (`hub doctor --json` for scripts; exit code 7 when a check failed). The daemon reports the three checks of its own machine
+   (skill, harness, daemon) to the hub, so `hub runners` (and the web) show them per runner, ✓ or ✗ with the fix.
 
 ## Quickstart: your agent answers on your machine
 A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a

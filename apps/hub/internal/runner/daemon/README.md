@@ -200,6 +200,11 @@ and `HUB_TRIGGER` for the loop guard (below).
   token aren't routed.
 - **Clean-up (#139):** the hub forgets a runner's tokens a day after they expire (keeping each runner's most
   recently used one, for `last_seen_at`) and assertion ids once they expire.
+- **Setup checks (#798):** the daemon checks its machine's setup with the checks of `hub doctor` that need no hub (`setupcheck`: the hub
+  skill is current, the harness it runs starts, its service runs this binary): at its start, every 5 minutes (`Config.SetupEvery`) and after a turn
+  failed (at most once a minute), and reports them with its status as `setup`: its version and `{id, status, fix}` per check. **No detail**
+  (it can hold a path, ADR-0013): the daemon drops it, and cuts ids, version and fix to what the hub takes, so a value can't make a status report
+  fail. A change is reported at once; the hub records an event only when they differ. `hub runners` shows them per runner, ✓ or ✗ with the fix.
 - **Revoking:** `hub runners` lists your agent's runners; `hub runners revoke <id>` (owner-only) stops one: its
   tokens fail on their next request and it gets no new ones, so the daemon exits. Deactivating a person or an
   admin's `hub admin revoke <person> --all` revokes their runners too.

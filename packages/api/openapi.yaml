@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.35
+  version: 0.4.36
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -6969,6 +6969,12 @@ paths:
                     isolation: {name: nono, version: 0.83.0}
                     keep_awake: true
                     keeping_awake: true
+                    setup:
+                      version: 0.4.36
+                      checks:
+                        - {id: skill, status: ok, fix: ""}
+                        - {id: harness, status: fail, fix: "hub daemon start --harness pi"}
+                        - {id: daemon, status: ok, fix: ""}
                     registered_at: "2026-12-01T10:00:00Z"
                     last_seen_at: "2026-12-01T10:31:00Z"
                 next_cursor: null
@@ -7015,6 +7021,7 @@ paths:
                 isolation: {name: none, version: ""}
                 keep_awake: false
                 keeping_awake: false
+                setup: {version: "", checks: []}
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: null
         default:
@@ -7093,6 +7100,12 @@ paths:
                 isolation: {name: nono, version: 0.83.0}
                 keep_awake: true
                 keeping_awake: false
+                setup:
+                  version: 0.4.36
+                  checks:
+                    - {id: skill, status: ok, fix: ""}
+                    - {id: harness, status: fail, fix: "hub daemon start --harness pi"}
+                    - {id: daemon, status: ok, fix: ""}
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: "2026-12-01T10:31:00Z"
         default:
@@ -7370,7 +7383,8 @@ paths:
       description: |
         The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
         can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-        (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+        (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+        id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
         changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
         a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
         create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -7391,6 +7405,12 @@ paths:
               can_open_views: [rex]
               managed_clones_bytes: 482344960
               isolation: {name: nono, version: 0.83.0}
+              setup:
+                version: 0.4.36
+                checks:
+                  - {id: skill, status: ok, fix: ""}
+                  - {id: harness, status: fail, fix: "hub daemon start --harness pi"}
+                  - {id: daemon, status: ok, fix: ""}
               keeping_awake: true
       responses:
         "200":
@@ -7413,6 +7433,12 @@ paths:
                 isolation: {name: nono, version: 0.83.0}
                 keep_awake: true
                 keeping_awake: true
+                setup:
+                  version: 0.4.36
+                  checks:
+                    - {id: skill, status: ok, fix: ""}
+                    - {id: harness, status: fail, fix: "hub daemon start --harness pi"}
+                    - {id: daemon, status: ok, fix: ""}
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: "2026-12-01T10:30:00Z"
         default:
@@ -12925,6 +12951,8 @@ components:
           items:
             type: string
           description: "The viewers the runner's daemon can open a session's live view in (#706): `rex`. Absent when none and before #706."
+        setup:
+          $ref: "#/components/schemas/RunnerSetup"
     RepoPlacementMode:
       type: string
       enum: [automatic, folder]
@@ -15123,7 +15151,7 @@ components:
       type: object
       description: A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
       additionalProperties: false
-      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, can_serve, can_open_views, managed_clones_bytes, isolation, keep_awake, keeping_awake, registered_at, last_seen_at]
+      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, can_serve, can_open_views, managed_clones_bytes, isolation, setup, keep_awake, keeping_awake, registered_at, last_seen_at]
       properties:
         id:
           type: string
@@ -15179,6 +15207,8 @@ components:
             minutes. 0 when it has none or predates this field.
         isolation:
           $ref: "#/components/schemas/RunnerIsolation"
+        setup:
+          $ref: "#/components/schemas/RunnerSetup"
         keep_awake:
           type: boolean
           description: |
@@ -15218,6 +15248,51 @@ components:
           type: string
           maxLength: 2048
           description: The signed assertion (a compact JWT, see create_runner_token).
+    RunnerSetupCheck:
+      type: object
+      description: One check of a machine's setup for the hub, as the daemon found it (#798).
+      additionalProperties: false
+      required: [id, status, fix]
+      properties:
+        id:
+          type: string
+          pattern: "^[a-z][a-z0-9_-]{0,19}$"
+          description: |
+            Which check: `skill` (the hub skill is installed and current for each harness found), `harness` (the harness the
+            daemon runs is found and starts) or `daemon` (the daemon's service runs this hub binary). Clients tolerate other
+            ids and show them as they are.
+        status:
+          type: string
+          enum: [ok, fail, skipped]
+          x-enum-varnames: [RunnerSetupOk, RunnerSetupFail, RunnerSetupSkipped]
+          description: "`skipped`: an earlier check makes this one moot. Clients tolerate other values."
+        fix:
+          type: string
+          maxLength: 200
+          description: |
+            The command that fixes a failed check (`hub skill install`, `hub daemon restart`), or what to do when there is no
+            command to run. Empty unless `status` is `fail`.
+    RunnerSetup:
+      type: object
+      description: |
+        What the runner's daemon found when it checked this machine's setup for the hub (#798, `hub doctor`): the checks
+        that need no hub (`skill`, `harness`, `daemon`). A check carries its id, its status and its fix, never a detail:
+        no path of the machine and nothing secret (ADR-0013). The daemon checks at its start and every few minutes, and
+        again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
+        checked yet. Omit in a status report to keep what it reported before.
+      additionalProperties: false
+      required: [version, checks]
+      properties:
+        version:
+          type: string
+          maxLength: 50
+          pattern: "^[0-9A-Za-z.+_-]*$"
+          description: The hub version the daemon runs, e.g. `0.4.36`; compare it with the hub's (`get_server_info`) to tell that the daemon is behind.
+        checks:
+          type: array
+          maxItems: 10
+          items:
+            $ref: "#/components/schemas/RunnerSetupCheck"
     RunnerStatusRequest:
       type: object
       additionalProperties: false
@@ -15261,6 +15336,8 @@ components:
             none. The daemon looks again with every report. Omit to keep what it reported before.
         isolation:
           $ref: "#/components/schemas/RunnerIsolation"
+        setup:
+          $ref: "#/components/schemas/RunnerSetup"
         keeping_awake:
           type: boolean
           description: Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before.

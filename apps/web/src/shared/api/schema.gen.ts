@@ -3621,7 +3621,8 @@ export interface paths {
          * Report this runner's presence and inventory
          * @description The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
          *     can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
-         *     (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+         *     (ADR-0013); 422 `invalid_repo` otherwise. With `setup` it says what its check of this machine's setup found (#798):
+         *     id, status and fix per check, no paths; 422 `invalid_setup` when one is malformed. Omitted inventory fields keep what was reported before. Only
          *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`, `runner.keeping_awake_changed`); report every 30 seconds:
          *     a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
          *     create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
@@ -6999,6 +7000,7 @@ export interface components {
             managed_clones_bytes?: number;
             /** @description The viewers the runner's daemon can open a session's live view in (#706): `rex`. Absent when none and before #706. */
             can_open_views?: string[] | null;
+            setup?: components["schemas"]["RunnerSetup"];
         };
         /**
          * @description `automatic`: the runner's own folders (today's behaviour). `folder`: the folder the owner chose.
@@ -8317,6 +8319,7 @@ export interface components {
              */
             managed_clones_bytes: number;
             isolation: components["schemas"]["RunnerIsolation"];
+            setup: components["schemas"]["RunnerSetup"];
             /**
              * @description The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
              *     default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
@@ -8346,6 +8349,37 @@ export interface components {
             /** @description The signed assertion (a compact JWT, see create_runner_token). */
             assertion: string;
         };
+        /** @description One check of a machine's setup for the hub, as the daemon found it (#798). */
+        RunnerSetupCheck: {
+            /**
+             * @description Which check: `skill` (the hub skill is installed and current for each harness found), `harness` (the harness the
+             *     daemon runs is found and starts) or `daemon` (the daemon's service runs this hub binary). Clients tolerate other
+             *     ids and show them as they are.
+             */
+            id: string;
+            /**
+             * @description `skipped`: an earlier check makes this one moot. Clients tolerate other values.
+             * @enum {string}
+             */
+            status: "ok" | "fail" | "skipped";
+            /**
+             * @description The command that fixes a failed check (`hub skill install`, `hub daemon restart`), or what to do when there is no
+             *     command to run. Empty unless `status` is `fail`.
+             */
+            fix: string;
+        };
+        /**
+         * @description What the runner's daemon found when it checked this machine's setup for the hub (#798, `hub doctor`): the checks
+         *     that need no hub (`skill`, `harness`, `daemon`). A check carries its id, its status and its fix, never a detail:
+         *     no path of the machine and nothing secret (ADR-0013). The daemon checks at its start and every few minutes, and
+         *     again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
+         *     checked yet. Omit in a status report to keep what it reported before.
+         */
+        RunnerSetup: {
+            /** @description The hub version the daemon runs, e.g. `0.4.36`; compare it with the hub's (`get_server_info`) to tell that the daemon is behind. */
+            version: string;
+            checks: components["schemas"]["RunnerSetupCheck"][];
+        };
         RunnerStatusRequest: {
             presence: components["schemas"]["RunnerPresence"];
             /** @description The harnesses it can run. Omit to keep what it reported before. */
@@ -8368,6 +8402,7 @@ export interface components {
              */
             can_open_views?: string[];
             isolation?: components["schemas"]["RunnerIsolation"];
+            setup?: components["schemas"]["RunnerSetup"];
             /** @description Whether the daemon holds an idle-sleep assertion now. Omit to keep what it reported before. */
             keeping_awake?: boolean;
         };
@@ -16228,6 +16263,26 @@ export interface operations {
                      *           },
                      *           "keep_awake": true,
                      *           "keeping_awake": true,
+                     *           "setup": {
+                     *             "version": "0.4.36",
+                     *             "checks": [
+                     *               {
+                     *                 "id": "skill",
+                     *                 "status": "ok",
+                     *                 "fix": ""
+                     *               },
+                     *               {
+                     *                 "id": "harness",
+                     *                 "status": "fail",
+                     *                 "fix": "hub daemon start --harness pi"
+                     *               },
+                     *               {
+                     *                 "id": "daemon",
+                     *                 "status": "ok",
+                     *                 "fix": ""
+                     *               }
+                     *             ]
+                     *           },
                      *           "registered_at": "2026-12-01T10:00:00Z",
                      *           "last_seen_at": "2026-12-01T10:31:00Z"
                      *         }
@@ -16292,6 +16347,10 @@ export interface operations {
                      *       },
                      *       "keep_awake": false,
                      *       "keeping_awake": false,
+                     *       "setup": {
+                     *         "version": "",
+                     *         "checks": []
+                     *       },
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": null
                      *     }
@@ -16392,6 +16451,26 @@ export interface operations {
                      *       },
                      *       "keep_awake": true,
                      *       "keeping_awake": false,
+                     *       "setup": {
+                     *         "version": "0.4.36",
+                     *         "checks": [
+                     *           {
+                     *             "id": "skill",
+                     *             "status": "ok",
+                     *             "fix": ""
+                     *           },
+                     *           {
+                     *             "id": "harness",
+                     *             "status": "fail",
+                     *             "fix": "hub daemon start --harness pi"
+                     *           },
+                     *           {
+                     *             "id": "daemon",
+                     *             "status": "ok",
+                     *             "fix": ""
+                     *           }
+                     *         ]
+                     *       },
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": "2026-12-01T10:31:00Z"
                      *     }
@@ -16720,6 +16799,26 @@ export interface operations {
                  *         "name": "nono",
                  *         "version": "0.83.0"
                  *       },
+                 *       "setup": {
+                 *         "version": "0.4.36",
+                 *         "checks": [
+                 *           {
+                 *             "id": "skill",
+                 *             "status": "ok",
+                 *             "fix": ""
+                 *           },
+                 *           {
+                 *             "id": "harness",
+                 *             "status": "fail",
+                 *             "fix": "hub daemon start --harness pi"
+                 *           },
+                 *           {
+                 *             "id": "daemon",
+                 *             "status": "ok",
+                 *             "fix": ""
+                 *           }
+                 *         ]
+                 *       },
                  *       "keeping_awake": true
                  *     }
                  */
@@ -16761,6 +16860,26 @@ export interface operations {
                      *       },
                      *       "keep_awake": true,
                      *       "keeping_awake": true,
+                     *       "setup": {
+                     *         "version": "0.4.36",
+                     *         "checks": [
+                     *           {
+                     *             "id": "skill",
+                     *             "status": "ok",
+                     *             "fix": ""
+                     *           },
+                     *           {
+                     *             "id": "harness",
+                     *             "status": "fail",
+                     *             "fix": "hub daemon start --harness pi"
+                     *           },
+                     *           {
+                     *             "id": "daemon",
+                     *             "status": "ok",
+                     *             "fix": ""
+                     *           }
+                     *         ]
+                     *       },
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": "2026-12-01T10:30:00Z"
                      *     }

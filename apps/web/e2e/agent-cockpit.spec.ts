@@ -48,6 +48,7 @@ const laptop: Runner = {
 	isolation: { name: "nono", version: "0.83.0" },
 	keep_awake: false,
 	keeping_awake: false,
+	setup: { version: "", checks: [] },
 	can_serve: [],
 	can_open_views: [],
 	managed_clones_bytes: 0,

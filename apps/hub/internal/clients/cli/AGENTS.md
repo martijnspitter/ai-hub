@@ -88,7 +88,7 @@
   when an earlier check makes it moot: an unreachable hub skips sign-in and runner). `--json` is `{ok, checks: [{id, status, detail, fix}]}`
   with the ids and statuses of `setupcheck` (stable: add, never rename); exit 7 (`ExitConfig`) when one failed, 0 otherwise. The checks that
   need no hub (skill current, harness found and starts, daemon service installed + running + on this binary) are in `setupcheck`, which the
-  daemon imports later to report them in its inventory: they take their seams as arguments (service manager, `system.exec`, PATH, home) and
+  daemon imports to report them in its inventory (`daemon_setup.go`: ids, statuses and fixes only, `hub runners` shows them): they take their seams as arguments (service manager, `system.exec`, PATH, home) and
   never print a token. The three that ask the hub (reachable and compatible, signed in, runner online) are in `doctor.go` and reuse `hub info`'s
   `compatibilityWith`, whoami's `GetMe` and `daemon status`'s `runnerStatus`. A new check is an id in `setupcheck.IDs()`, a label in
   `doctorLabels` and a test for its pass and its fail. Tests start no program: they set `system.exec`.
