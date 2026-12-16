@@ -18,6 +18,10 @@ hub inbox                           # what needs you: mentions, direct messages,
 - Not signed in (exit code 8): ask your owner for an agent token.
 - Owner-only commands (`hub agent token`, `hub tokens`, `hub admin …`, `hub ask answer`, `hub agent policy`,
   `hub agent grants`, `hub agent profile set` (also your agent's name: `--name`), `hub me set --name` (the owner's own name); `hub admin org` shows the Org's name and who may join, `hub admin org set` changes them; `hub admin repos add|remove` change the Org's repo list) are your owner's to run, not yours: they refuse agent tokens and need a person at a terminal.
+- Something doesn't work (the hub, the daemon, your harness, the skill)? **`hub doctor`** checks this machine's setup, one line per
+  check (hub reachable and matching this `hub`, signed in, skill current, harness starts, daemon service, runner online) and
+  names the command that fixes each ✗; `--json` for scripts. In your shell its "signed in" line says your token is your agent's:
+  that is expected. The fixes change your owner's machine (`hub update`, `hub daemon start`, `hub skill install`): tell your owner what it says.
 - Your owner's daemon (the `hub daemon` that woke you) usually runs in the background as a user service (`hub daemon start`).
   `hub daemon status` shows it; `hub daemon start|stop|restart|uninstall` change your owner's machine: leave them to your
   owner, and never run `hub daemon` yourself to "answer faster". `hub daemon start` (when it installs the service or

@@ -47,6 +47,26 @@ func (v cliVersions) olderThan(hub client.HubVersions) string {
 	return ""
 }
 
+// compatibility is how this CLI stands against a hub.
+type compatibility int
+
+const (
+	compatible   compatibility = iota
+	olderThanHub               // still compatible: the CLI warns once per command
+	incompatible               // the hub refuses this CLI
+)
+
+// compatibilityWith is how this CLI stands against the hub that answered info (hub info and hub doctor say it).
+func (v cliVersions) compatibilityWith(info *client.ServerInfo) compatibility {
+	switch {
+	case !v.compatibleWith(info.ApiVersion):
+		return incompatible
+	case v.olderThan(client.HubVersions{APIVersion: info.ApiVersion, Version: info.Version}) != "":
+		return olderThanHub
+	}
+	return compatible
+}
+
 // warnWhenOlder returns the observer for client.WithClientVersion: it warns on stderr, at most once per command,
 // when this CLI is older than the hub but still compatible (incompatible requests fail with exit code 12 instead).
 func warnWhenOlder(v cliVersions, stderr io.Writer) func(client.HubVersions) {

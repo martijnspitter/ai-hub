@@ -161,11 +161,7 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, conf
 	if err != nil {
 		return &exitError{code: ExitError, msg: "can't tell which hub binary is running: " + err.Error()}
 	}
-	env := map[string]string{service.MarkerEnv: "1"} // nothing from the shell: the login shell supplies it at run time
-	if dir := base.sys.env("HUB_CONFIG_DIR"); dir != "" {
-		env["HUB_CONFIG_DIR"] = absPath(dir)
-	}
-	spec := loginShellSpec(base.sys.env("SHELL"), exe, env)
+	spec := daemonServiceSpec(base, exe)
 	if !confirmed {
 		if err := confirmDaemonStart(base, m, spec, saved, settings, stdin, stderr); err != nil {
 			return err
@@ -194,6 +190,16 @@ func startDaemonService(ctx context.Context, base *options, f *daemonFlags, conf
 		return encode(stdout, res)
 	}
 	return renderDaemonStart(stdout, res)
+}
+
+// daemonServiceSpec is the service start installs for the hub binary exe (hub doctor asks the service manager whether
+// its file is this one).
+func daemonServiceSpec(base *options, exe string) service.Spec {
+	env := map[string]string{service.MarkerEnv: "1"} // nothing from the shell: the login shell supplies it at run time
+	if dir := base.sys.env("HUB_CONFIG_DIR"); dir != "" {
+		env["HUB_CONFIG_DIR"] = absPath(dir)
+	}
+	return loginShellSpec(base.sys.env("SHELL"), exe, env)
 }
 
 // confirmDaemonStart asks the owner on a terminal before start installs the service (or rewrites its file) or changes
