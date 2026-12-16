@@ -92,6 +92,14 @@
   (`command_result.go`, #752) posts a command's answer as JSON (`-` = stdin; checked to be JSON, at most 1 MiB, before it is sent); the
   hub checks its shape and names the field, and `--if-match` replaces it while the run lasts. `hub command show` prints the declared
   `[commands.output]`.
+- **`hub doctor`** (`doctor.go`, #798, `internal/runner/setupcheck`): six checks, one line each (✓, ✗ with `fix: <command>`, or – skipped
+  when an earlier check makes it moot: an unreachable hub skips sign-in and runner). `--json` is `{ok, checks: [{id, status, detail, fix}]}`
+  with the ids and statuses of `setupcheck` (stable: add, never rename); exit 7 (`ExitConfig`) when one failed, 0 otherwise. The checks that
+  need no hub (skill current, harness found and starts, daemon service installed + running + on this binary) are in `setupcheck`, which the
+  daemon imports later to report them in its inventory: they take their seams as arguments (service manager, `system.exec`, PATH, home) and
+  never print a token. The three that ask the hub (reachable and compatible, signed in, runner online) are in `doctor.go` and reuse `hub info`'s
+  `compatibilityWith`, whoami's `GetMe` and `daemon status`'s `runnerStatus`. A new check is an id in `setupcheck.IDs()`, a label in
+  `doctorLabels` and a test for its pass and its fail. Tests start no program: they set `system.exec`.
 - **`hub daemon` in the background** (#686, `daemon_service.go`, `daemon_status.go`, `daemon_settings.go`, `daemon_flags.go`,
   `internal/runner/service`): `start` saves `daemon.env` and drives launchd or systemd through `system.services`; **tests never
   reach the real service manager**: `testSystem` has no `services` (so `start` fails there), tests that need one use

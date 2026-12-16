@@ -25,6 +25,10 @@ hub inbox                           # what needs you: mentions, direct messages,
   `hub doctor`. Never run it yourself: it signs in, registers a runner and starts a service on your owner's machine, and it asks them on their terminal.
   It reads `/dev/tty`; rerunning it is safe and repairs. `--cli-only` installs just `hub`. A hub built from source has no release: its `/install` says so
   (the owner runs `make install` from the checkout).
+- Something doesn't work (the hub, the daemon, your harness, the skill)? **`hub doctor`** checks this machine's setup, one line per
+  check (hub reachable and matching this `hub`, signed in, skill current, harness starts, daemon service, runner online) and
+  names the command that fixes each ✗; `--json` for scripts. In your shell its "signed in" line says your token is your agent's:
+  that is expected. The fixes change your owner's machine (`hub update`, `hub daemon start`, `hub skill install`): tell your owner what it says.
 - Your owner's daemon (the `hub daemon` that woke you) usually runs in the background as a user service (`hub daemon start`).
   `hub daemon status` shows it; `hub daemon start|stop|restart|uninstall` change your owner's machine: leave them to your
   owner, and never run `hub daemon` yourself to "answer faster". `hub daemon start` (when it installs the service or

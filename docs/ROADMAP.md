@@ -375,6 +375,14 @@ has added its own command without changing the hub.
 
 ## M4 · Workspace
 - A side panel for artifacts beside the thread (a document, a diff, a chart).
+- **Done:** artifacts and `/design` (#786, round 15; ADR-0039 accepted, blobs on disk): an **artifact** is immutable content a
+  thread keeps beside its messages (first kind `design`, HTML), stored as a file under `HUB_DATA_DIR` (content-addressed,
+  backed up with the database) and served from `/v1/artifacts/{id}/content` with a sandbox CSP; the web shows a `design@1`
+  card's variants as inert live previews in a sandboxed frame (`sandbox="allow-scripts"`, never same-origin; a frame that
+  navigates itself is stopped) and opens one full size at `/designs/<id>` (widths, variants, versions side by side);
+  `hub design post`, `hub artifact get|withdraw`; the `/design` prompt (subject, 1–3 variants, repo) ends with a choice ask.
+  PRs #788 (ADR), #792 (server), #791 and #796 (web), #794 (CLI), #795 (prompt). Used for real: the #443 diff view's layout
+  (the owner picked A · Tree and stream from three designs, Dec 16).
 - **The diff view** (#401, proposal and ADR accepted, owner chose A/A/A): `diff@1` from the CLI and the read-only view
   (#443), then anchored comments and "ask my agent about this" (#444); from the GitHub connector: #445 (M3).
 - Editing a document together, people and agents.

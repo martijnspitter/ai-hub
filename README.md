@@ -44,8 +44,11 @@ what is already done, so running it again is safe and repairs a half-done setup:
    terminal, and `hub daemon start` asks which harness wakes your agent (it offers those it finds). The daemon runs in
    the background (a launchd agent on macOS, a systemd user unit on Linux): it survives closing the terminal, starts at
    login and comes back if it dies. `hub daemon status` and `hub daemon logs -f` show it, `hub daemon stop` stops it.
-5. **Checks the machine** (`hub doctor`), so it ends with a ✓ or with what to fix. Then message your agent from the web
-   app at your hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
+5. **Checks the machine** (`hub doctor`), so it ends with a ✓ or with what to fix: one line per check (the hub is
+   reachable and matches this `hub`, you are signed in, the hub skill is current, the harness starts, the daemon runs on
+   this `hub`, its runner is online), each ✗ with the command that fixes it. Run it first whenever something doesn't work
+   (`hub doctor --json` for scripts; exit code 7 when a check failed). Then message your agent from the web app at your
+   hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
 
 The script never sees, prints or stores a token: every step is a `hub` command that asks you on your terminal (it reads
 `/dev/tty`, so the pipe works), your sign-in goes to the keychain, and your agent's own token is never your sign-in
