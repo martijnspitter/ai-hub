@@ -4,6 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Markdown } from "@/shared/ui/markdown";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { Switch } from "@/shared/ui/switch";
 import type { HubCommandRowViewModel, HubExtensionViewModel } from "../types/hub-commands.types";
 import { useHubCommandsSettings } from "../use-cases/use-hub-commands-settings.use-case";
@@ -73,39 +74,37 @@ function ExtensionSection({
 	viewModel: Settings["viewModel"];
 	handlers: Settings["handlers"];
 }) {
-	const headingId = `hub-extension-${extension.id}`;
 	return (
-		<section
-			aria-labelledby={headingId}
+		<SettingsCard
+			wide
 			data-testid="hub-extension"
 			data-extension={extension.id}
-			className="flex flex-col gap-2"
-		>
-			<header className="flex flex-wrap items-start gap-x-4 gap-y-2">
-				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
-					<h2 id={headingId} className="flex flex-wrap items-center gap-2 font-semibold text-lg">
-						<span>{extension.name}</span>
-						{extension.badge !== "" && <Badge tone="accent">{extension.badge}</Badge>}
-						{extension.version !== "" && (
-							<span className="font-normal text-ink-muted text-sm">{extension.version}</span>
-						)}
-					</h2>
-					{extension.offered !== "" && extension.offeredAt && (
-						<time dateTime={extension.offeredAt} className="text-ink-muted text-xs">
-							{extension.offered}
-						</time>
+			title={
+				<span className="flex flex-wrap items-center gap-2">
+					<span>{extension.name}</span>
+					{extension.badge !== "" && <Badge tone="accent">{extension.badge}</Badge>}
+					{extension.version !== "" && (
+						<span className="font-normal text-ink-muted text-sm">{extension.version}</span>
 					)}
-				</div>
-				{viewModel.isAdmin && extension.canWithdraw && (
+				</span>
+			}
+			description={
+				extension.offered !== "" && extension.offeredAt ? (
+					<time dateTime={extension.offeredAt}>{extension.offered}</time>
+				) : undefined
+			}
+			actions={
+				viewModel.isAdmin && extension.canWithdraw ? (
 					<Button
 						aria-label={extension.withdrawLabel}
 						onClick={() => handlers.onAskWithdraw(extension.id, extension.name)}
 					>
 						{translate("hubCommands.withdraw")}
 					</Button>
-				)}
-			</header>
-			<ul aria-labelledby={headingId} className="flex flex-col gap-2">
+				) : undefined
+			}
+		>
+			<ul aria-label={extension.name} className="flex flex-col gap-2">
 				{extension.commands.map((command) => (
 					<CommandRow
 						key={command.key}
@@ -116,7 +115,7 @@ function ExtensionSection({
 					/>
 				))}
 			</ul>
-		</section>
+		</SettingsCard>
 	);
 }
 
@@ -128,23 +127,23 @@ function ExtensionSection({
 export function HubCommandsSettingsView() {
 	const { viewModel, handlers } = useHubCommandsSettings();
 	return (
-		<div className="flex flex-col gap-8" data-testid="hub-commands">
-			<p className="text-ink-muted text-sm">
+		<div className="contents" data-testid="hub-commands">
+			<p className="col-span-full text-ink-muted text-sm">
 				{translate(viewModel.isAdmin ? "hubCommands.offerHint" : "hubCommands.memberHint")}
 			</p>
 			{viewModel.status === "loading" && (
-				<p className="text-ink-muted text-sm" role="status">
+				<p className="col-span-full text-ink-muted text-sm" role="status">
 					{translate("hubCommands.loading")}
 				</p>
 			)}
 			{viewModel.status === "failed" && (
-				<div className="flex items-center gap-3">
+				<div className="col-span-full flex items-center gap-3">
 					<p className="text-danger text-sm">{translate("hubCommands.failed")}</p>
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
 			{viewModel.empty && (
-				<p className="rounded-panel border border-line border-dashed p-4 text-ink-muted text-sm">
+				<p className="col-span-full rounded-panel border border-line border-dashed p-4 text-ink-muted text-sm">
 					{translate("hubCommands.emptyMember")}
 				</p>
 			)}
@@ -158,7 +157,7 @@ export function HubCommandsSettingsView() {
 					/>
 				))}
 			{viewModel.noOffers && (
-				<p className="rounded-panel border border-line border-dashed p-4 text-ink-muted text-sm">
+				<p className="col-span-full rounded-panel border border-line border-dashed p-4 text-ink-muted text-sm">
 					{translate("hubCommands.noOffers")}
 				</p>
 			)}

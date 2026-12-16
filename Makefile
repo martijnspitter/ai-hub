@@ -38,9 +38,10 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
 # A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/shared/apispec), the hub
-# skill (internal/clients/skills) and the hub extension, the commands every hub has (internal/server/hubcommands, #737).
+# skill (internal/clients/skills), the hub extension, the commands every hub has (internal/server/hubcommands, #737), and the
+# install script the hub serves at /install (internal/server/installscript, #799).
 # They are gitignored build output: every target that builds, tests, lints or generates Go depends on assets.
-assets: ## Copy the files the hub embeds (spec, hub skill, hub commands) into apps/hub (cheap: copies only)
+assets: ## Copy the files the hub embeds (spec, hub skill, hub commands, install script) into apps/hub (cheap: copies only)
 	cp $(API_SPEC) $(HUB_DIR)/internal/shared/apispec/openapi.yaml
 	rm -rf $(HUB_DIR)/internal/clients/skills/hub
 	mkdir -p $(HUB_DIR)/internal/clients/skills/hub
@@ -48,6 +49,7 @@ assets: ## Copy the files the hub embeds (spec, hub skill, hub commands) into ap
 	rm -rf $(HUB_DIR)/internal/server/hubcommands/hub
 	mkdir -p $(HUB_DIR)/internal/server/hubcommands/hub
 	cp -R packages/hub-commands/. $(HUB_DIR)/internal/server/hubcommands/hub/
+	cp deploy/install.sh $(HUB_DIR)/internal/server/installscript/install.sh
 
 # What CI's required jobs run, minus what needs a PR or a browser: the roadmap check (needs PR_BODY), e2e (make e2e)
 # and the docker image (make docker). gen-check runs last: it rewrites the generated files, then fails on drift.
@@ -145,9 +147,10 @@ golden-events: assets ## Write the missing golden payload schemas of new event t
 bench: assets ## Benchmarks (SSE fan-out, Rebuild; Docker, minutes, not part of check): BENCH=regexp, BENCHTIME=1x
 	$(GO) test -run='^$$' -bench=$(or $(BENCH),.) -benchtime=$(or $(BENCHTIME),1x) -timeout=60m $(or $(PKG),./internal/server/)
 
-test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.sh) and preview.sh
+test-release: ## Tests of the release scripts (deploy/changelog.sh, install.sh, api-compat.sh) and preview.sh
 	sh deploy/changelog_test.sh
 	sh deploy/check-ci_test.sh
+	sh deploy/install_test.sh
 	$(HUB_DIR)/scripts/api-compat_test.sh $(GO_TOOL) oasdiff
 	bash $(HUB_DIR)/scripts/preview_test.sh
 

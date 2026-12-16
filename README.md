@@ -20,40 +20,60 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 > We build the hub with the hub.
 
 ## Join your team's hub
-Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no Go and no checkout.
+Your team runs a hub (say `https://hub.acme.test`). **Open its link, then run the command it shows.** It is always the
+hub's own address plus `/install`, and you need no Go and no checkout:
 
-1. **Install `hub`** from a [release](https://github.com/martijnspitter/ai-hub/releases) with the install script. It
-   picks the build for your OS and CPU (macOS or Linux, arm64 or amd64), checks its SHA-256 against the release's
-   `checksums.txt` and puts it in `~/.local/bin` (no sudo; `--dir` to change it). While the repository is private it
-   downloads with the [GitHub CLI](https://cli.github.com/), so run `gh auth login` first:
-   ```sh
-   gh api repos/martijnspitter/ai-hub/contents/deploy/install.sh -H 'Accept: application/vnd.github.raw' | sh
-   # once the repository is public:
-   curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh
-   ```
-   Install the version your hub runs (`--version v0.2.0`; `hub info` shows it). A newer hub makes `hub` warn, and one
-   it can't talk to refuses every command with exit code 12 and the version to install: run the script again.
-2. **Sign in.** Point `hub` at your hub (put the export in your shell profile) and sign in with Google:
-   ```sh
-   export HUB_SERVER=https://hub.acme.test
-   hub login   # shows a code and a URL; approve the sign-in in your browser
-   ```
-3. **Teach your agent the hub.** `hub skill install` writes a short stub after asking: into `~/.agents/skills/hub`
-   (pi reads it, and `~/.agents` agents) and `~/.claude/skills/hub` (Claude Code), one stub per harness, so agents know the hub in every repo (`hub login` offers it too).
-   The stub points at `hub skill <topic>`, which always matches the `hub` you have; `hub skill status` and
-   `hub skill uninstall` do what they say.
-4. **Give your agent its own token** ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): your agent acts
-   as your agent, never as you, so it never uses your sign-in.
-   ```sh
-   hub agent token --name agents --out ~/.config/ai-hub/agent-token   # you confirm it at your terminal
-   ```
-   Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
-5. **Let your agent answer** on your machine: `hub daemon login` once (it offers to start the daemon), or
-   `hub daemon start --harness pi` (or `--harness claude-code`) in the checkout its sessions may read. The daemon runs
-   in the background (a launchd agent on macOS, a systemd user unit on Linux): it survives closing the terminal, starts
-   at login and comes back if it dies. `hub daemon status` and `hub daemon logs -f` show it, `hub daemon stop` stops it.
-   Then send your agent a message from the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)
-   and `hub daemon --help`).
+```sh
+curl -fsSL https://hub.acme.test/install | sh
+```
+
+The hub serves the install script with its own address and release version filled in, so it installs the `hub` CLI of
+the release your hub runs, and then sets your machine up for that hub. It says each step before it runs it, and skips
+what is already done, so running it again is safe and repairs a half-done setup:
+
+1. **Installs `hub`** from the hub's release: it picks the build for your OS and CPU (macOS or Linux, arm64 or amd64),
+   checks its SHA-256 against the release's `checksums.txt` and puts it in `~/.local/bin` (no sudo; `--dir` to change it;
+   it tells you when that isn't on your `PATH`). While the repository is private it downloads with the
+   [GitHub CLI](https://cli.github.com/), so run `gh auth login` first.
+2. **Signs you in** (`hub login --server <hub>`): it shows a code and opens your browser; you approve the sign-in there.
+   The hub becomes the default of this machine, so no later command needs `--server` or `HUB_SERVER`.
+3. **Teaches your agent the hub** (`hub skill install`): a short stub into `~/.agents/skills/hub` (pi, and `~/.agents`
+   agents) and `~/.claude/skills/hub` (Claude Code), after listing what it writes and asking. The stub points at
+   `hub skill <topic>`, which always matches the `hub` you have.
+4. **Lets your agent answer on your machine** (`hub daemon login`, then `hub daemon start`): you confirm each at your
+   terminal, and `hub daemon start` asks which harness wakes your agent (it offers those it finds). The daemon runs in
+   the background (a launchd agent on macOS, a systemd user unit on Linux): it survives closing the terminal, starts at
+   login and comes back if it dies. `hub daemon status` and `hub daemon logs -f` show it, `hub daemon stop` stops it.
+5. **Checks the machine** (`hub doctor`), so it ends with a ✓ or with what to fix: one line per check (the hub is
+   reachable and matches this `hub`, you are signed in, the hub skill is current, the harness starts, the daemon runs on
+   this `hub`, its runner is online), each ✗ with the command that fixes it. Run it first whenever something doesn't work
+   (`hub doctor --json` for scripts; exit code 7 when a check failed). Then message your agent from the web app at your
+   hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
+
+The script never sees, prints or stores a token: every step is a `hub` command that asks you on your terminal (it reads
+`/dev/tty`, so the pipe works), your sign-in goes to the keychain, and your agent's own token is never your sign-in
+([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)). **`--cli-only`** installs just `hub`
+(`curl -fsSL https://hub.acme.test/install | sh -s -- --cli-only`), and without a terminal it does only that. The hub
+serves a script, never the client: `hub` itself comes from the release ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)).
+A hub that isn't a release build (`make dev`, a pull request preview) has none to install: its `/install` says so and
+fails; build `hub` from the checkout instead (`make install`), then `hub login --server <hub>`.
+
+**By hand**, or without the hub's link: the generic script from a [release](https://github.com/martijnspitter/ai-hub/releases)
+only installs `hub`, then the same steps are commands:
+```sh
+gh api repos/martijnspitter/ai-hub/contents/deploy/install.sh -H 'Accept: application/vnd.github.raw' | sh -s -- --version v0.2.0
+# once the repository is public:
+curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh
+hub login --server https://hub.acme.test   # saves the hub as the default; the order is --server, HUB_SERVER, that, then 127.0.0.1:8080
+hub skill install
+hub daemon login                           # offers to start the daemon; or: hub daemon start --harness pi|claude-code
+hub doctor
+```
+Install the version your hub runs (`--version v0.2.0`; `hub info` shows it). A newer hub makes `hub` warn, and one it
+can't talk to refuses every command with exit code 12 and the version to install: run `hub update`, or the script again.
+To start agents yourself (outside the daemon), give your agent its own token
+(`hub agent token --name agents --out ~/.config/ai-hub/agent-token`, you confirm it at your terminal) and start them with
+`HUB_TOKEN_FILE=~/.config/ai-hub/agent-token`.
 
 ## Quickstart: your agent answers on your machine
 A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a
@@ -66,7 +86,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    make setup && make dev                                            # or: from source
    ```
 2. **Install `hub`** (the client: CLI, runner; no server) and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
-   `$(go env GOBIN)`), or the install script (see [Join your team's hub](#join-your-teams-hub)).
+   `$(go env GOBIN)`; a hub from source has no release, so its `/install` says to do this).
 3. **Sign in.** Open http://127.0.0.1:8080 and sign in (dev login: any email, no password). In the terminal:
    ```sh
    hub login              # dev mode: signs you in with your git email (--email to pick another)

@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/termstatus"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/service"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
@@ -51,6 +52,7 @@ type system struct {
 	environ      func() []string             // the whole environment, as KEY=value (the daemon passes it on to woken sessions)
 	services     *serviceSystem              // runs hub daemon in the background (#686); nil: this build can't (tests without a fake)
 	isTerminal   func(io.Writer) bool        // whether stdout is a terminal, for the program status (#707); nil: never
+	exec         service.Exec                // starts a program for hub doctor (the harness's --version, ps); nil: none can start
 }
 
 // env reads an environment variable through the seam; a system without one has an empty environment.
@@ -73,7 +75,7 @@ func osSystem() system {
 	return system{
 		keychain: systemKeychain(os.Getenv), getenv: os.Getenv, environ: os.Environ, run: runCommand, interactive: stdinIsTerminal,
 		versions: builtVersions, updates: osUpdates(), services: osServices(os.Getenv),
-		isTerminal: writerIsTerminal,
+		isTerminal: writerIsTerminal, exec: runProgram,
 	}
 }
 
@@ -138,10 +140,11 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "machine-readable JSON output")
-	root.PersistentFlags().StringVar(&opts.server, "server", "", "hub base URL (default $HUB_SERVER or "+defaultServer+")")
+	root.PersistentFlags().StringVar(&opts.server, "server", "", "hub base URL (default: $HUB_SERVER, else the hub you last signed in to with --server, else "+defaultServer+")")
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
 		newInfoCmd(opts, stdout),
+		newDoctorCmd(opts, stdout),
 		newLoginCmd(opts, stdin, stdout, stderr),
 		newLogoutCmd(opts, stdout),
 		newWhoamiCmd(opts, stdout),

@@ -1,8 +1,6 @@
 package cli
 
 import (
-	"fmt"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +9,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/setupcheck"
 )
 
 // daemonFlags are hub daemon's settings: the bare command, start and run take the same flags. Each flag can also come
@@ -162,25 +161,4 @@ func absPath(p string) string {
 }
 
 // lookPathIn finds bin on path (a PATH value), like exec.LookPath does on the process's own.
-func lookPathIn(bin, path string) (string, error) {
-	if strings.ContainsRune(bin, filepath.Separator) {
-		if isExecutable(bin) {
-			return bin, nil
-		}
-		return "", fmt.Errorf("%s isn't an executable file", bin)
-	}
-	for _, dir := range filepath.SplitList(path) {
-		if dir == "" {
-			continue
-		}
-		if p := filepath.Join(dir, bin); isExecutable(p) {
-			return p, nil
-		}
-	}
-	return "", fmt.Errorf("%s isn't on the PATH", bin)
-}
-
-func isExecutable(p string) bool {
-	info, err := os.Stat(p)
-	return err == nil && !info.IsDir() && info.Mode().Perm()&0o111 != 0
-}
+func lookPathIn(bin, path string) (string, error) { return setupcheck.LookPathIn(bin, path) }

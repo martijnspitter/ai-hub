@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Avatar } from "@/shared/ui/avatar";
 import { Button } from "@/shared/ui/button";
 import { Input } from "@/shared/ui/input";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { useProfileSettings } from "../use-cases/use-profile-settings.use-case";
 
 /** Settings → Profile: your display name (editable), your handle (fixed), email and avatar. */
@@ -11,7 +12,7 @@ export function ProfileSettingsView() {
 		return null;
 	}
 	return (
-		<section aria-label={translate("session.profile")} className="flex flex-col gap-4">
+		<SettingsCard title={translate("session.profile")}>
 			<div className="flex items-center gap-4">
 				<Avatar shape="round" initials={viewModel.initials} className="size-12 text-lg" />
 				<dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
@@ -23,7 +24,7 @@ export function ProfileSettingsView() {
 					<dd>{viewModel.email}</dd>
 				</dl>
 			</div>
-			<form className="flex max-w-md flex-col gap-3" onSubmit={handlers.onSubmit}>
+			<form className="flex flex-col gap-3" onSubmit={handlers.onSubmit}>
 				<label className="flex flex-col gap-1 text-sm">
 					<span className="font-medium">{translate("session.profile.nameLabel")}</span>
 					<Input
@@ -49,6 +50,6 @@ export function ProfileSettingsView() {
 						: translate("session.profile.save")}
 				</Button>
 			</form>
-		</section>
+		</SettingsCard>
 	);
 }

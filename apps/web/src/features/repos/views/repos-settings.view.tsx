@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { Input } from "@/shared/ui/input";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { useReposSettings } from "../use-cases/use-repos-settings.use-case";
 
 function Field({
@@ -36,8 +37,8 @@ export function ReposSettingsView() {
 	const { viewModel, handlers } = useReposSettings();
 	const { form } = viewModel;
 	return (
-		<div className="flex flex-col gap-8" data-testid="repos-settings">
-			<section aria-label={translate("repos.settings.list")} className="flex flex-col gap-3">
+		<div className="contents" data-testid="repos-settings">
+			<SettingsCard wide title={translate("repos.settings.list")}>
 				{viewModel.status === "loading" && (
 					<p className="text-ink-muted text-sm" role="status">
 						{translate("repos.settings.loading")}
@@ -92,82 +93,79 @@ export function ReposSettingsView() {
 						))}
 					</ul>
 				)}
-			</section>
+			</SettingsCard>
 
 			{viewModel.canManage && (
-				<form
-					aria-label={translate("repos.settings.addTitle")}
-					onSubmit={handlers.onSubmit}
-					className="flex flex-col gap-3"
-				>
-					<h2 className="font-semibold text-lg">{translate("repos.settings.addTitle")}</h2>
-					<Field
-						id="repo-remote"
-						label={translate("repos.settings.remote")}
-						hint={translate("repos.settings.remoteHint")}
+				<SettingsCard title={translate("repos.settings.addTitle")}>
+					<form
+						aria-label={translate("repos.settings.addTitle")}
+						onSubmit={handlers.onSubmit}
+						className="flex flex-col gap-3"
 					>
-						<Input
-							type="text"
+						<Field
 							id="repo-remote"
-							name="remote"
-							maxLength={300}
-							autoComplete="off"
-							spellCheck={false}
-							placeholder={translate("repos.settings.remotePlaceholder")}
-							value={form.remote}
-							onChange={handlers.onRemoteChange}
-						/>
-					</Field>
-					<div className="grid gap-3 sm:grid-cols-2">
-						<Field
-							id="repo-name"
-							label={translate("repos.settings.name")}
-							hint={translate("repos.settings.nameHint")}
+							label={translate("repos.settings.remote")}
+							hint={translate("repos.settings.remoteHint")}
 						>
 							<Input
 								type="text"
-								id="repo-name"
-								name="name"
-								maxLength={100}
-								autoComplete="off"
-								value={form.name}
-								onChange={handlers.onNameChange}
-							/>
-						</Field>
-						<Field
-							id="repo-branch"
-							label={translate("repos.settings.branch")}
-							hint={translate("repos.settings.branchHint")}
-						>
-							<Input
-								type="text"
-								id="repo-branch"
-								name="default_branch"
-								maxLength={100}
+								id="repo-remote"
+								name="remote"
+								maxLength={300}
 								autoComplete="off"
 								spellCheck={false}
-								value={form.defaultBranch}
-								onChange={handlers.onBranchChange}
+								placeholder={translate("repos.settings.remotePlaceholder")}
+								value={form.remote}
+								onChange={handlers.onRemoteChange}
 							/>
 						</Field>
-					</div>
-					<div>
-						<Button type="submit" variant="primary" disabled={!viewModel.canAdd}>
-							{translate(viewModel.adding ? "repos.settings.adding" : "repos.settings.add")}
-						</Button>
-					</div>
-				</form>
+						<div className="grid gap-3 sm:grid-cols-2">
+							<Field
+								id="repo-name"
+								label={translate("repos.settings.name")}
+								hint={translate("repos.settings.nameHint")}
+							>
+								<Input
+									type="text"
+									id="repo-name"
+									name="name"
+									maxLength={100}
+									autoComplete="off"
+									value={form.name}
+									onChange={handlers.onNameChange}
+								/>
+							</Field>
+							<Field
+								id="repo-branch"
+								label={translate("repos.settings.branch")}
+								hint={translate("repos.settings.branchHint")}
+							>
+								<Input
+									type="text"
+									id="repo-branch"
+									name="default_branch"
+									maxLength={100}
+									autoComplete="off"
+									spellCheck={false}
+									value={form.defaultBranch}
+									onChange={handlers.onBranchChange}
+								/>
+							</Field>
+						</div>
+						<div>
+							<Button type="submit" variant="primary" disabled={!viewModel.canAdd}>
+								{translate(viewModel.adding ? "repos.settings.adding" : "repos.settings.add")}
+							</Button>
+						</div>
+					</form>
+				</SettingsCard>
 			)}
 
-			<section
-				aria-label={translate("repos.settings.suggestions")}
-				className="flex flex-col gap-3"
+			<SettingsCard
+				title={translate("repos.settings.suggestions")}
+				description={translate("repos.settings.suggestionsHint")}
 				data-testid="repo-suggestions"
 			>
-				<div className="flex flex-col gap-1">
-					<h2 className="font-semibold text-lg">{translate("repos.settings.suggestions")}</h2>
-					<p className="text-ink-muted text-sm">{translate("repos.settings.suggestionsHint")}</p>
-				</div>
 				{viewModel.suggestionsStatus === "loading" && (
 					<p className="text-ink-muted text-sm" role="status">
 						{translate("repos.settings.suggestionsLoading")}
@@ -209,7 +207,7 @@ export function ReposSettingsView() {
 						))}
 					</ul>
 				)}
-			</section>
+			</SettingsCard>
 
 			<Dialog
 				open={viewModel.removalOpen}

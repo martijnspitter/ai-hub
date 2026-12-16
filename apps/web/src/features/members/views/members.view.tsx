@@ -8,6 +8,7 @@ import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { Menu } from "@/shared/ui/menu";
 import { Selectable } from "@/shared/ui/selectable";
+import { SettingsCard } from "@/shared/ui/settings-card";
 import { useMembers } from "../use-cases/use-members.use-case";
 
 type Members = ReturnType<typeof useMembers>;
@@ -80,22 +81,52 @@ function RowView({
 export function MembersView() {
 	const { viewModel, handlers } = useMembers();
 	return (
-		<div className="flex flex-col gap-6" data-testid="members">
-			{viewModel.status === "loading" && (
-				<p className="text-ink-muted text-sm" role="status">
-					{translate("members.loading")}
-				</p>
-			)}
-			{viewModel.status === "failed" && (
-				<div className="flex items-center gap-3">
-					<p className="text-danger text-sm">{translate("members.failed")}</p>
-					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
-				</div>
-			)}
-			{viewModel.status === "ready" && (
-				<>
-					<ul aria-label={translate("members.list")} className="flex flex-col gap-2">
-						{viewModel.active.map((row) => (
+		<div className="contents" data-testid="members">
+			<SettingsCard wide title={translate("members.list")}>
+				{viewModel.status === "loading" && (
+					<p className="text-ink-muted text-sm" role="status">
+						{translate("members.loading")}
+					</p>
+				)}
+				{viewModel.status === "failed" && (
+					<div className="flex items-center gap-3">
+						<p className="text-danger text-sm">{translate("members.failed")}</p>
+						<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
+					</div>
+				)}
+				{viewModel.status === "ready" && (
+					<>
+						<ul aria-label={translate("members.list")} className="flex flex-col gap-2">
+							{viewModel.active.map((row) => (
+								<RowView
+									key={row.id}
+									row={row}
+									selected={row.id === viewModel.selectedId}
+									narrow={viewModel.narrow}
+									handlers={handlers}
+								/>
+							))}
+						</ul>
+						{viewModel.alone && (
+							<div className="flex flex-col gap-1 rounded-panel border border-line border-dashed p-4 text-sm">
+								<p className="font-medium">{translate("members.alone.title")}</p>
+								<p className="text-ink-muted">{translate("members.alone.body")}</p>
+								<CommandLink href={paths.getStarted} className="text-accent-strong hover:underline">
+									{translate("members.alone.link")}
+								</CommandLink>
+							</div>
+						)}
+					</>
+				)}
+			</SettingsCard>
+			{viewModel.status === "ready" && viewModel.deactivated.length > 0 && (
+				<SettingsCard
+					wide
+					title={translate("members.deactivatedSection")}
+					description={translate("members.deactivatedHint")}
+				>
+					<ul aria-label={translate("members.deactivatedSection")} className="flex flex-col gap-2">
+						{viewModel.deactivated.map((row) => (
 							<RowView
 								key={row.id}
 								row={row}
@@ -105,37 +136,7 @@ export function MembersView() {
 							/>
 						))}
 					</ul>
-					{viewModel.alone && (
-						<div className="flex flex-col gap-1 rounded-panel border border-line border-dashed p-4 text-sm">
-							<p className="font-medium">{translate("members.alone.title")}</p>
-							<p className="text-ink-muted">{translate("members.alone.body")}</p>
-							<CommandLink href={paths.getStarted} className="text-accent-strong hover:underline">
-								{translate("members.alone.link")}
-							</CommandLink>
-						</div>
-					)}
-					{viewModel.deactivated.length > 0 && (
-						<section aria-labelledby="members-deactivated" className="flex flex-col gap-2">
-							<div className="flex flex-col gap-1">
-								<h2 id="members-deactivated" className="font-semibold text-lg">
-									{translate("members.deactivatedSection")}
-								</h2>
-								<p className="text-ink-muted text-sm">{translate("members.deactivatedHint")}</p>
-							</div>
-							<ul aria-labelledby="members-deactivated" className="flex flex-col gap-2">
-								{viewModel.deactivated.map((row) => (
-									<RowView
-										key={row.id}
-										row={row}
-										selected={row.id === viewModel.selectedId}
-										narrow={viewModel.narrow}
-										handlers={handlers}
-									/>
-								))}
-							</ul>
-						</section>
-					)}
-				</>
+				</SettingsCard>
 			)}
 			<Dialog
 				open={viewModel.confirmationOpen}

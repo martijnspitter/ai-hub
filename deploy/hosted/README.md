@@ -69,11 +69,12 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
   with the same webhook secrets. Changes and CI then arrive in seconds instead of every five minutes. **Check the
   Connections page** afterwards: each card says "Live events" once a delivery arrived, or "Deliveries refused: wrong
   signature" when a secret doesn't match (a stray refused delivery while verified ones arrive is only a note, #691).
-- **People join** as the [README](../../README.md#join-your-teams-hub) says: `hub` installed, `HUB_SERVER=https://<domain>`,
-  `hub login`, `hub skill install`, `hub agent token`, then `hub daemon login`, which offers to start the daemon in the
-  background (or `hub daemon start --harness pi|claude-code` in the checkout it may read): a launchd agent or systemd
-  user unit that starts at login and comes back if it dies, so nobody's agent goes silently offline when a terminal
-  closes. Anyone on the allowed domain gets in with Google; admins manage people in Settings → Hub → Members.
+- **People join** as the [README](../../README.md#join-your-teams-hub) says: they open the hub's link and run the command
+  it shows, `curl -fsSL https://<domain>/install | sh` (the hub serves the script, so it needs a release build: the image of
+  a `v*` tag). It installs `hub`, signs them in (the hub becomes the machine's default), installs the skill, registers the
+  machine as their agent's runner and starts the daemon in the background (a launchd agent or systemd user unit that
+  starts at login and comes back if it dies, so nobody's agent goes silently offline when a terminal closes), then runs
+  `hub doctor`. Anyone on the allowed domain gets in with Google; admins manage people in Settings → Hub → Members.
 
 ## Backups
 - `./backups` holds, from every start and every night, a pair under one timestamp: `ai-hub-<time>.data.tar.gz` (the data directory) and

@@ -41,6 +41,7 @@ import { Toast } from "@/shared/ui/toast";
 import { Tooltip, TooltipProvider } from "@/shared/ui/tooltip";
 import { VisualizationViewer } from "@/shared/ui/visualization-viewer";
 import { useWorkshop } from "../use-cases/use-workshop.use-case";
+import { SettingsPageSpecimensView } from "./settings-page-specimens.view";
 
 const noOverviewHandlers = {
 	onToggleFold: () => undefined,
@@ -824,6 +825,7 @@ export function WorkshopView() {
 				<SplitButtonSpecimensView />
 				<DesignsSpecimensView />
 				<OnboardingSpecimensView />
+				<SettingsPageSpecimensView />
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
 			<div
