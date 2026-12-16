@@ -3,8 +3,6 @@ import { AnswerAskCommand } from "../commands/answer-ask.command";
 import { ChangeAskConfirmationCommand } from "../commands/change-ask-confirmation.command";
 import { ChangeAskNoteCommand } from "../commands/change-ask-note.command";
 import { QueueAnswerAskCommand } from "../commands/queue-answer-ask.command";
-import { SendAnswerAskNowCommand } from "../commands/send-answer-ask-now.command";
-import { UndoAnswerAskCommand } from "../commands/undo-answer-ask.command";
 
 /**
  * `answer` is a button's way (an answer that waits a few seconds for Undo, #292, or its confirmation first when it
@@ -102,22 +100,5 @@ export const askActions = [
 						...noteOf(data.note),
 					})
 				: null,
-	}),
-	// The toast's Undo, and `mod+z` while a toast shows (the toast publishes the `pending-answer` context).
-	defineAction({
-		id: "ask.undo",
-		group: "inbox",
-		label: "actions.ask.undo",
-		where: "pending-answer",
-		keybinding: "mod+z",
-		command: ({ data }) => UndoAnswerAskCommand({ askId: data.undoAskId || null }),
-	}),
-	// Closing the toast sends the waiting answer now.
-	defineAction({
-		id: "ask.sendNow",
-		group: "inbox",
-		label: "actions.ask.sendNow",
-		where: "global",
-		command: ({ data }) => (data.askId ? SendAnswerAskNowCommand({ askId: data.askId }) : null),
 	}),
 ];

@@ -14,6 +14,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
@@ -27,6 +28,7 @@ import (
 type scopeWorld struct {
 	base        string
 	databaseURL string
+	dataDir     string // the hub's data directory (HUB_DATA_DIR)
 
 	anna, bob, carol         *client.ClientWithResponses
 	annaMe, bobMe, carolMe   client.Me
@@ -43,8 +45,9 @@ func newScopeWorld(t *testing.T) *scopeWorld {
 	t.Helper()
 	ctx := context.Background()
 	databaseURL := testpg.Database(t)
-	base, _ := startServerOn(t, true, databaseURL)
-	w := &scopeWorld{base: base, databaseURL: databaseURL}
+	dataDir := t.TempDir()
+	base, _ := startServerWith(t, true, databaseURL, func(c *config.Config) { c.DataDir = dataDir })
+	w := &scopeWorld{base: base, databaseURL: databaseURL, dataDir: dataDir}
 	var annaToken, bobToken, carolToken string
 	annaToken, w.annaMe = devUser(t, base, "anna@acme.test", "Anna")
 	bobToken, w.bobMe = devUser(t, base, "bob@acme.test", "Bob")

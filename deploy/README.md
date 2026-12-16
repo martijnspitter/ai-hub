@@ -6,9 +6,9 @@
 |---|---|
 | `Dockerfile` | Minimal non-root image with the `hub-server` binary, web app embedded (distroless; ADR-0031). Build with `make docker`. |
 | `smoke.sh` | The smoke test of the image (`make smoke`, run by CI's `docker` job): see "Smoke test". |
-| `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres, published on localhost only. |
-| `hosted/` | **A hosted hub on one machine with Docker** (a Hetzner VM, say): Caddy for HTTPS, the hub, Postgres and nightly backups. Steps in [`hosted/README.md`](hosted/README.md). |
-| `backup-cronjob.yaml` | A Kubernetes CronJob that backs up the hub's database nightly (`pg_dump`). See "Backups and restore". |
+| `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres + the hub's data volume, published on localhost only. |
+| `hosted/` | **A hosted hub on one machine with Docker** (a Hetzner VM, say): Caddy for HTTPS, the hub, Postgres and nightly backups of both. Steps in [`hosted/README.md`](hosted/README.md). |
+| `backup-cronjob.yaml` | A Kubernetes CronJob that backs up the hub's database nightly (`pg_dump`); the data directory needs its own backup. See "The data directory" and "Backups and restore". |
 | `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin`. See the README, "Join your team's hub". |
 
 ```sh
@@ -42,35 +42,75 @@ changes themselves (`packages/api/AGENTS.md`); clients send it as `Hub-Client-Ve
 previous one, so clients one version behind keep working while people upgrade (`hub` warns that it is older); a client
 newer than the hub, or two versions behind, is refused (`client_incompatible`, exit code 12). See `RELEASING.md`.
 
+## The data directory (ADR-0039, #786)
+
+Not everything belongs in Postgres: the **content of artifacts** (a design an agent built as HTML, `/design`) is kept as files in the
+hub's **data directory**, `HUB_DATA_DIR`, at `blobs/sha256/<first two hex>/<sha256>` (content-addressed: the same bytes are stored once).
+The database holds only each artifact's metadata. The hub **refuses to start**, and `/readyz` fails, when the directory is missing or not
+writable for the hub's user; the message names the setting.
+
+- **Docker:** the image sets `HUB_DATA_DIR=/var/lib/ai-hub`, owned by its non-root user (65532), and declares it a volume. Mount a **named
+  volume** on it (both compose files here do: `hubdata`), or designs vanish with the container. A bind mount must be writable for
+  uid 65532 (`chown 65532 <dir>`).
+- **Kubernetes:** a `PersistentVolumeClaim` mounted at `/var/lib/ai-hub`, and `securityContext.fsGroup: 65532` so the non-root user can write it:
+
+  ```yaml
+  # in the hub's Deployment (or StatefulSet) pod spec
+  securityContext: {fsGroup: 65532}
+  containers:
+    - name: hub
+      env: [{name: HUB_DATA_DIR, value: /var/lib/ai-hub}]
+      volumeMounts: [{name: data, mountPath: /var/lib/ai-hub}]
+  volumes:
+    - name: data
+      persistentVolumeClaim: {claimName: ai-hub-data}
+  ```
+
+  One hub process per directory: a `ReadWriteOnce` claim and one replica (two replicas would need a shared volume, or the S3 backend that
+  ADR-0020 leaves room for).
+- **`make dev`:** a folder under your data directory (`~/.local/share/ai-hub/dev`, `DEV_DATA_DIR`); `make db-reset` deletes it with the database.
+- **From a binary:** a directory you own, e.g. `HUB_DATA_DIR=/var/lib/ai-hub` (`hub-server init` asks and writes it).
+- **Not a projection:** `hub admin rebuild` replays the log into the database and never touches the directory. Withdrawing an artifact
+  erases its file once no other live artifact has the same content; a sweep every hour deletes files nothing names that are older than an
+  hour (what a failed post left behind).
+- **A file that is missing** (a restore that left the directory behind) answers that artifact's content with 410 `artifact_content_missing`
+  and a hint; the rest of the hub keeps working.
+
 ## Backups and restore
 
-The hub's data is **one Postgres database** (the event log and the read models, ADR-0015) plus, once attachments land,
-the attachments folder in the data directory (ADR-0020; today the hub stores none). A backup is both, taken together.
-Nothing is deleted automatically: not old backups, not old data, not by an upgrade. Retention is yours.
+The hub's data is **one Postgres database** (the event log and the read models, ADR-0015) **plus the data directory** (`HUB_DATA_DIR`, above:
+artifact content today, attachments later, ADR-0020). **A backup is both, taken together**, and a restore needs both: a dump without the
+directory restores artifacts whose content answers 410. Nothing is deleted automatically: not old backups, not old data, not by an upgrade.
+Retention is yours.
 
-**Back up** with `pg_dump` in its custom format; `backup-cronjob.yaml` does it nightly on Kubernetes. By hand:
+**Back up** the directory first, then the database, so that every artifact the dump knows has its content in the copy (a file is written
+before the event that names it). The directory's files never change once written, so a plain copy of a running hub is consistent:
 
 ```sh
+tar -C /var/lib/ai-hub -czf ai-hub-$(date -u +%Y%m%dT%H%M%SZ).data.tar.gz .      # or rsync -a; on Kubernetes a volume snapshot
 export PGHOST=… PGPORT=5432 PGUSER=hub PGDATABASE=hub PGPASSFILE=~/.pgpass   # or PGPASSWORD in the environment
 pg_dump --format=custom --file=ai-hub-$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
 
+`backup-cronjob.yaml` runs the `pg_dump` nightly on Kubernetes; give the data volume its own snapshot schedule (or add a second job that
+mounts the claim read-only and tars it). The hosted compose file ([`hosted/`](hosted/README.md)) does both under one timestamp.
 Credentials go through `PGPASSFILE` or the environment, never into command-line arguments or logs (ADR-0012). Use a
 `pg_dump` at least as new as the server. (`hub-server` itself ships no `pg_dump`: the image is distroless.)
 
-**Restore** onto an **empty** database, then start a hub on it and rebuild the read models:
+**Restore** onto an **empty** database and an **empty** data directory, then start a hub on them and rebuild the read models:
 
 ```sh
 createdb hub-restored
 pg_restore --no-owner --exit-on-error --dbname=hub-restored ai-hub-….dump
-HUB_DATABASE_URL=postgres://…/hub-restored hub-server serve      # migrates forward if the dump is from an older hub
+mkdir -p /var/lib/ai-hub && tar -C /var/lib/ai-hub -xzf ai-hub-….data.tar.gz   # owned by the hub's user (65532 in the image)
+HUB_DATABASE_URL=postgres://…/hub-restored HUB_DATA_DIR=/var/lib/ai-hub hub-server serve   # migrates forward if the dump is from an older hub
 hub admin rebuild all                                              # optional: replay the event log into the read models
 ```
 
 The rebuild is a safety net, not a step the restore needs: the dump holds the read models too. `TestBackupRestoreAndRebuild`
 (`apps/hub/internal/server/backup_test.go`, part of `make test`) runs exactly these steps against a real Postgres: write
-events, `pg_dump`, `pg_restore` into a new database, compare every table, start a hub, rebuild, compare again. Restore
-the attachments folder next to it. **Practise a restore before you rely on the backups.**
+events, `pg_dump`, `pg_restore` into a new database, compare every table, start a hub, rebuild, compare again. **Practise a restore before
+you rely on the backups.**
 
 ## Web Push (#104)
 Push notifications reach a person's browser when no tab is open (a mention, a direct message, an ask, a followed thread:

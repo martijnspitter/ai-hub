@@ -1,8 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import { eventsReceived } from "@/core/store/events";
+import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
-import type { AskNoteDraft } from "../types/inbox.types";
-import { isAskClosedEvent } from "./inbox-events";
+import type { AskNoteDraft } from "../types/ask.types";
 import { answerQueued, askAnswering } from "./pending-answers.slice";
 
 export interface AskNoteChange {
@@ -29,7 +28,11 @@ const askNotesSlice = createSlice({
 			.addCase(askAnswering, (state, action) => void delete state[action.payload.askId])
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
-					if (isAskClosedEvent(event)) {
+					if (
+						isEventOfType(event, "ask.answered") ||
+						isEventOfType(event, "ask.expired") ||
+						isEventOfType(event, "ask.cancelled")
+					) {
 						delete state[event.payload.ask_id];
 					}
 				}

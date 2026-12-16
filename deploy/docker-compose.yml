@@ -34,6 +34,10 @@ services:
       HUB_HTTP_ADDR: 0.0.0.0:8080
       HUB_PUBLIC_URL: http://127.0.0.1:8080
       HUB_DATABASE_URL: postgres://hub:hub@postgres:5432/hub?sslmode=disable
+      # Artifact content (designs) is kept as files here, on the volume below (the image sets the same path).
+      HUB_DATA_DIR: /var/lib/ai-hub
+    volumes:
+      - hubdata:/var/lib/ai-hub
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
@@ -44,3 +48,4 @@ services:
 
 volumes:
   pgdata:
+  hubdata:

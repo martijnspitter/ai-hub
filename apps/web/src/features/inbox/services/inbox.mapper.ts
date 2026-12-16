@@ -1,17 +1,16 @@
 import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
-import { toAskContextViewModel } from "@/features/asks";
-import { failureWords } from "@/features/scheduled-messages";
-import { paths } from "@/shared/lib/paths";
 import {
 	type AskConfirmation,
 	type AskNoteDraft,
+	answerLabelKey,
 	askNoteMaxLength,
-	type InboxAsk,
-	type InboxItemKind,
-	type InboxRecord,
-} from "../types/inbox.types";
+	toAskContextViewModel,
+} from "@/features/asks";
+import { failureWords } from "@/features/scheduled-messages";
+import { paths } from "@/shared/lib/paths";
+import type { InboxAsk, InboxItemKind, InboxRecord } from "../types/inbox.types";
 import type { InboxAskViewModel, InboxItemViewModel } from "../types/inbox-item.types";
 
 const kinds: Record<InboxItemKind, TranslationKey> = {
@@ -26,14 +25,6 @@ const kinds: Record<InboxItemKind, TranslationKey> = {
 
 /** How much of the scheduled text the row shows. */
 const snippetLength = 200;
-
-/** How the fixed answers of approve and wake asks read; a choice's options are shown as they are. */
-const answerLabels: Record<string, TranslationKey> = {
-	approve: "inbox.ask.approve",
-	approve_talk: "inbox.ask.approveTalk",
-	approve_thread: "inbox.ask.approveThread",
-	deny: "inbox.ask.deny",
-};
 
 /** An item as the inbox shows it; `confirming`: the answer waiting for confirmation in the inbox, if any. */
 export function toInboxItemViewModel(
@@ -141,7 +132,7 @@ function toAskViewModel(
 ): InboxAskViewModel {
 	const fixed = ask.kind === "approve" || ask.kind === "wake";
 	const label = (answer: string) => {
-		const key = answerLabels[answer];
+		const key = answerLabelKey(answer);
 		return fixed && key ? translate(key) : answer;
 	};
 	return {
@@ -215,15 +206,4 @@ export function toInboxRows(items: readonly InboxItemViewModel[], scope: string)
 		itemContexts: item.ask ? ["inbox-item", "ask"] : ["inbox-item"],
 		itemData: { ...toItemSelection(item), ...toAskSelection(item, scope) },
 	}));
-}
-
-/**
- * An answer in words for the toast that offers Undo (#292): the fixed answers read as on the buttons, and whether a
- * note goes with it (#734), so a note that was lost or wrong can still be undone.
- */
-export function toPendingAnswerViewModel(answer: string, withNote: boolean): string {
-	const key = answerLabels[answer];
-	return translate(withNote ? "pendingAnswer.titleWithNote" : "pendingAnswer.title", {
-		answer: key ? translate(key) : answer,
-	});
 }

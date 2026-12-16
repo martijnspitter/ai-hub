@@ -33,9 +33,17 @@ ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags webembed \
       -ldflags "-s -w -X github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo.version=${VERSION}" \
       -o /out/hub-server ./cmd/hub-server
+# The data directory (HUB_DATA_DIR, ADR-0039): the image has no shell, so it is made here and copied in owned by the non-root user.
+RUN mkdir -p /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /out/hub-server /usr/local/bin/hub-server
+# Artifact content lives here, as files. Mount a persistent volume on it, or designs vanish with the container; a new named
+# volume takes this directory's owner (nonroot, 65532), a bind mount or a Kubernetes volume must be writable for that user
+# (fsGroup: 65532). Back it up together with the database (deploy/README.md).
+COPY --from=build --chown=65532:65532 /out/data /var/lib/ai-hub
+ENV HUB_DATA_DIR=/var/lib/ai-hub
+VOLUME /var/lib/ai-hub
 USER nonroot:nonroot
 EXPOSE 8080
 ENTRYPOINT ["/usr/local/bin/hub-server"]

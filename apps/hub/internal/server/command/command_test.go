@@ -40,6 +40,7 @@ func startGoogleHub(t *testing.T, fake *googletest.Fake) string {
 	}
 	cfg := config.Defaults()
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	cfg.HTTP.PublicURL = "http://" + ln.Addr().String()
 	cfg.Auth = config.Auth{
 		Google: config.Google{
@@ -70,6 +71,7 @@ func startHub(t *testing.T) string {
 	cfg := config.Defaults()
 	cfg.Dev = true
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

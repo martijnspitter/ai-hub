@@ -1,5 +1,6 @@
 # A hosted hub on one machine with Docker (#29): Caddy (HTTPS from Let's Encrypt), hub-server, Postgres and a nightly
-# backup. Only Caddy is reachable from outside (80 and 443); the hub and Postgres are on the compose network only.
+# backup of both of the hub's data: the database and the data directory (artifact content). Only Caddy is reachable from
+# outside (80 and 443); the hub and Postgres are on the compose network only.
 # Steps: deploy/hosted/README.md. Start and upgrade with ./up.sh (it sets HUB_VERSION to the checkout's commit).
 name: ai-hub
 
@@ -37,6 +38,11 @@ services:
     environment:
       # Inside the container the hub listens on all interfaces; only Caddy reaches it.
       HUB_HTTP_ADDR: 0.0.0.0:8080
+      # Artifact content (designs) is kept as files here, on a volume: without it designs vanish when the container is replaced
+      # (ADR-0039). The same path as the image's; `hub-server init` writes it too.
+      HUB_DATA_DIR: /var/lib/ai-hub
+    volumes:
+      - hubdata:/var/lib/ai-hub
     healthcheck:
       test: ["CMD", "/usr/local/bin/hub-server", "healthcheck"]
       interval: 10s
@@ -60,8 +66,10 @@ services:
       - caddy-data:/data
       - caddy-config:/config
 
-  # pg_dump every night (custom format), keeping the last BACKUP_KEEP_DAYS days in ./backups. Copy that folder off the
-  # machine too (README: backups): a backup on the same disk doesn't survive the disk.
+  # Every night: the data directory as a tarball, then pg_dump (custom format), under one timestamp, keeping the last
+  # BACKUP_KEEP_DAYS days in ./backups. The pair is one backup: restore both. The directory goes first, so every artifact
+  # the dump knows has its content in the tarball (a blob is written before the event that names it). Copy that folder off
+  # the machine too (README: backups): a backup on the same disk doesn't survive the disk.
   backup:
     image: postgres:18-alpine
     restart: unless-stopped
@@ -76,19 +84,21 @@ services:
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:
       - ./backups:/backups
+      - hubdata:/data:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         while true; do
           now=$$(date -u +%H%M)
           if [ "$$now" = "0300" ] || [ ! -e /backups/.first ]; then
-            f=/backups/ai-hub-$$(date -u +%Y%m%dT%H%M%SZ).dump
-            if pg_dump --format=custom --file="$$f.part" && mv "$$f.part" "$$f"; then
-              echo "backup: wrote $$f"; touch /backups/.first
+            f=/backups/ai-hub-$$(date -u +%Y%m%dT%H%M%SZ)
+            if tar -C /data -czf "$$f.data.tar.gz.part" . && pg_dump --format=custom --file="$$f.dump.part" &&
+               mv "$$f.data.tar.gz.part" "$$f.data.tar.gz" && mv "$$f.dump.part" "$$f.dump"; then
+              echo "backup: wrote $$f.dump and $$f.data.tar.gz"; touch /backups/.first
             else
-              echo "backup: pg_dump failed" >&2; rm -f "$$f.part"
+              echo "backup: tar or pg_dump failed" >&2; rm -f "$$f.data.tar.gz.part" "$$f.dump.part"
             fi
-            find /backups -name 'ai-hub-*.dump' -mtime +"$$BACKUP_KEEP_DAYS" -delete
+            find /backups \( -name 'ai-hub-*.dump' -o -name 'ai-hub-*.data.tar.gz' \) -mtime +"$$BACKUP_KEEP_DAYS" -delete
             sleep 61
           fi
           sleep 30
@@ -96,5 +106,6 @@ services:
 
 volumes:
   pgdata:
+  hubdata:
   caddy-data:
   caddy-config:

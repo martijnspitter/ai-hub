@@ -190,6 +190,10 @@ func TestCatalogMatchesTheSpec(t *testing.T) {
 		{"TableCardV1", "rows", "maxItems", tableMaxRows},
 		{"ChartCardV1", "title", "maxLength", chartMaxTitle},
 		{"ChartCardV1", "summary", "maxLength", chartMaxSummary},
+		{"DesignCardV1", "artifacts", "maxItems", designMaxArtifacts},
+		{"DesignCardV1Artifact", "id", "maxLength", designMaxID},
+		{"DesignCardV1Artifact", "name", "maxLength", designMaxName},
+		{"DesignCardV1Artifact", "rationale", "maxLength", designMaxRationale},
 	} {
 		if got := prop(c.schema, c.field)[c.limit]; got != float64(c.want) {
 			t.Errorf("%s.%s %s: spec %v, Go %d", c.schema, c.field, c.limit, got, c.want)

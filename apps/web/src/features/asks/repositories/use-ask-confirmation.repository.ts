@@ -3,7 +3,7 @@ import {
 	type AskConfirmationsRootState,
 	selectAskConfirmation,
 } from "../store/ask-confirmations.slice";
-import type { AskConfirmation } from "../types/inbox.types";
+import type { AskConfirmation } from "../types/ask.types";
 
 /** The answer waiting for its confirmation in this view scope; null when none is. */
 export function useAskConfirmationRepository(scope: string): AskConfirmation | null {

@@ -7,6 +7,8 @@
 #   /v1/info         the version is the one the image was built with (the ldflags module path works)
 #   /readyz          ready
 #   SSE              open /v1/events, post a message through the API, see message.posted arrive
+#   artifacts        post a design in that thread (the non-root user writes the data directory, /var/lib/ai-hub) and get it
+#                    back with the sandbox headers (ADR-0039)
 # Everything it started is removed on exit, including on failure or a signal.
 #
 # Usage: smoke.sh <image> <expected version>
@@ -130,4 +132,15 @@ until grep -q "^event: message.posted" "$tmp/events" && grep -q "$msg" "$tmp/eve
 	sleep 0.5
 done
 ok "message $msg arrived as message.posted on /v1/events"
+
+# An artifact: the image's data directory is writable for the non-root user, and the content endpoint sandboxes what it serves.
+req -f -X POST -H "$auth" -H 'Content-Type: application/json' -H 'Idempotency-Key: smoke-artifact' \
+	-d '{"kind":"design","name":"Smoke","content":"<!doctype html><p>smoke</p>"}' "$base/v1/threads/$msg/artifacts" >"$tmp/artifact.json"
+art=$(sed -n 's/.*"id":"\(art_[a-z0-9]*\)".*/\1/p' "$tmp/artifact.json" | head -n 1)
+[ -n "$art" ] || fail "posting an artifact returned no artifact id: $(cat "$tmp/artifact.json")"
+req -f -H "$auth" -D "$tmp/art.h" -o "$tmp/art.html" "$base/v1/artifacts/$art/content"
+grep -q 'smoke' "$tmp/art.html" || fail "the artifact's content didn't come back"
+case $(header content-security-policy "$tmp/art.h") in "sandbox allow-scripts; default-src 'none'"*) ;; *) fail "the artifact's Content-Security-Policy is '$(header content-security-policy "$tmp/art.h")'" ;; esac
+case $(header content-type "$tmp/art.h") in "text/html; charset=utf-8") ;; *) fail "the artifact's Content-Type is '$(header content-type "$tmp/art.h")'" ;; esac
+ok "artifact $art was kept in the data directory and is served in a sandbox"
 echo "smoke: all checks passed"

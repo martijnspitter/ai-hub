@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -11,6 +12,8 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
+	artifactsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/domain"
+	artifactshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
 	connectionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/httpapi"
 	extensionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/httpapi"
@@ -52,6 +55,7 @@ type apiHandlers struct {
 	*activityhttp.Activity
 	*overviewhttp.Overview
 	*connectionshttp.Connections
+	*artifactshttp.Artifacts
 }
 
 var _ api.StrictServerInterface = apiHandlers{}
@@ -72,6 +76,13 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 	middlewares := []api.StrictMiddlewareFunc{limitAgentWrites(limiter), requireAuth(rules, guard), requireCompatibleClient(info), annotateRequests()}
 	strict := api.NewStrictHandlerWithOptions(handlers, middlewares, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			var tooBig *http.MaxBytesError
+			if errors.As(err, &tooBig) {
+				problem.Write(w, httpserver.RequestID(r.Context()), problem.New(http.StatusRequestEntityTooLarge, "body_too_large",
+					fmt.Sprintf("The request is larger than the %d MiB this operation takes.", tooBig.Limit>>20),
+					"A design is at most 1 MiB of UTF-8: shrink inline images, or drop what the design doesn't need."))
+				return
+			}
 			problem.Write(w, httpserver.RequestID(r.Context()),
 				problem.New(http.StatusBadRequest, "invalid_request", err.Error(), "Check the request against GET /v1/openapi.json."))
 		},
@@ -91,7 +102,19 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		problem.Write(w, httpserver.RequestID(r.Context()), problem.New(http.StatusNotFound, "not_found",
 			fmt.Sprintf("No operation for %s %s.", r.Method, r.URL.Path), "See GET /v1/openapi.json for the available operations."))
 	})
-	h.Handle("/v1/", versionHeaders(info)(identityhttp.Authenticate(identity, writeErr)(adaptPreviousVersion(info, adapters)(mux))))
+	h.Handle("/v1/", versionHeaders(info)(limitArtifactBodies(identityhttp.Authenticate(identity, writeErr)(adaptPreviousVersion(info, adapters)(mux)))))
+}
+
+// limitArtifactBodies caps the request of post_artifact (the one operation whose body is large): the content is at most 1 MiB of
+// UTF-8, which JSON may escape to six times its size, so the request may take artifactsdomain.MaxRequestBytes. The operation's own
+// limit is the content's size, counted after decoding; this one only keeps a request from filling memory first.
+func limitArtifactBodies(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/v1/threads/") && strings.HasSuffix(r.URL.Path, "/artifacts") {
+			r.Body = http.MaxBytesReader(w, r.Body, artifactsdomain.MaxRequestBytes)
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Version headers (packages/api/openapi.yaml, info.description): clients send the API version they were built against, and

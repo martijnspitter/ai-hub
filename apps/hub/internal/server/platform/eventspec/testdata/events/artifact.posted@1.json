@@ -1,0 +1,24 @@
+{
+  "type": "artifact.posted",
+  "version": 1,
+  "required": [
+    "artifact_id",
+    "kind",
+    "media_type",
+    "name",
+    "sha256",
+    "size",
+    "thread_id"
+  ],
+  "example": {
+    "artifact_id": "x",
+    "kind": "x",
+    "thread_id": "x",
+    "name": "x",
+    "rationale": "x",
+    "media_type": "x",
+    "size": 1,
+    "sha256": "x",
+    "supersedes": "x"
+  }
+}

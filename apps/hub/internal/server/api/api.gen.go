@@ -193,6 +193,21 @@ func (e ApprovalCardV1State) Valid() bool {
 	}
 }
 
+// Defines values for ArtifactKind.
+const (
+	ArtifactKindDesign ArtifactKind = "design"
+)
+
+// Valid indicates whether the value is a known member of the ArtifactKind enum.
+func (e ArtifactKind) Valid() bool {
+	switch e {
+	case ArtifactKindDesign:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AskKind.
 const (
 	AskKindApprove AskKind = "approve"
@@ -2705,6 +2720,80 @@ type ApprovalCardV1Option struct {
 	Confirm *bool `json:"confirm,omitempty"`
 }
 
+// Artifact Content a thread keeps beside its messages (ADR-0039): immutable, with its metadata only here. The content is
+// `get_artifact_content`.
+type Artifact struct {
+	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Author    Actor     `json:"author"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `art_…`
+	Id string `json:"id"`
+
+	// Kind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+	// must tolerate kinds they don't know.
+	Kind ArtifactKind `json:"kind"`
+
+	// MediaType The content's media type, e.g. `text/html`.
+	MediaType string `json:"media_type"`
+	Name      string `json:"name"`
+
+	// Rationale One line on why this variant, when the author said.
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Sha256 The content's SHA-256, hex.
+	Sha256 string `json:"sha256"`
+
+	// Size The content's size in bytes.
+	Size int `json:"size"`
+
+	// Supersedes The earlier artifact this one is a new version of (same kind, same thread).
+	Supersedes *string `json:"supersedes,omitempty"`
+
+	// ThreadId The thread (the id of its root message) that keeps it.
+	ThreadId string `json:"thread_id"`
+
+	// Withdrawn Its author or an admin took it back; its content is erased, its metadata stays.
+	Withdrawn   bool       `json:"withdrawn"`
+	WithdrawnAt *time.Time `json:"withdrawn_at,omitempty"`
+}
+
+// ArtifactDetail defines model for ArtifactDetail.
+type ArtifactDetail struct {
+	// Artifact Content a thread keeps beside its messages (ADR-0039): immutable, with its metadata only here. The content is
+	// `get_artifact_content`.
+	Artifact Artifact `json:"artifact"`
+
+	// Versions Every artifact in the chain of `artifact`, oldest first, `artifact` itself included.
+	Versions []Artifact `json:"versions"`
+}
+
+// ArtifactKind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+// must tolerate kinds they don't know.
+type ArtifactKind string
+
+// ArtifactPostedPayload The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
+type ArtifactPostedPayload struct {
+	ArtifactId string  `json:"artifact_id"`
+	Kind       string  `json:"kind"`
+	MediaType  string  `json:"media_type"`
+	Name       string  `json:"name"`
+	Rationale  *string `json:"rationale,omitempty"`
+	Sha256     string  `json:"sha256"`
+	Size       int     `json:"size"`
+	Supersedes *string `json:"supersedes,omitempty"`
+	ThreadId   string  `json:"thread_id"`
+}
+
+// ArtifactWithdrawnPayload The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it.
+type ArtifactWithdrawnPayload struct {
+	ArtifactId string `json:"artifact_id"`
+	Sha256     string `json:"sha256"`
+	ThreadId   string `json:"thread_id"`
+}
+
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
 	// Analyses Per option what choosing it means (#609); empty without any, and once its question message is deleted.
@@ -3787,6 +3876,26 @@ type CreateSessionTokenRequest struct {
 	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
+// DesignCardV1 The `design@1` card (ADR-0039, #786): one to three designs (artifacts of kind `design`) a person can look at in the thread and
+// open full size. The card is **not the content**: it names the artifacts, which `get_artifact_content` serves in a sandbox.
+// When the message is posted the hub checks that every artifact exists, is a `design`, is in **this thread** and isn't
+// withdrawn (422 `card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`). A message that starts
+// a thread can't carry one, since no artifact is in a thread that doesn't exist yet. `name` and `rationale` are copies, so
+// the card reads without a lookup; the artifact is the source.
+//
+// Examples: {"artifacts":[{"id":"art_01jd7k6n9fexbr5q2w8y3zt4ha","name":"A · Roomy","rationale":"Large rows, one filter bar."},{"id":"art_01jd7k6n9fexbr5q2w8y3zt4hb","name":"B · Compact","rationale":"Denser rows, the filters move into one menu."}]}
+type DesignCardV1 struct {
+	Artifacts []DesignCardV1Artifact `json:"artifacts"`
+}
+
+// DesignCardV1Artifact defines model for DesignCardV1Artifact.
+type DesignCardV1Artifact struct {
+	// Id The artifact (`art_…`).
+	Id        string  `json:"id"`
+	Name      string  `json:"name"`
+	Rationale *string `json:"rationale,omitempty"`
+}
+
 // DevSessionRequest defines model for DevSessionRequest.
 type DevSessionRequest struct {
 	// DisplayName Used when the person is new; defaults to the part of the email before the @.
@@ -3944,6 +4053,12 @@ type EventPayloads struct {
 
 	// AgentRegistered The payload of `agent.registered` (identity module): records a new agent identity.
 	AgentRegistered *AgentRegisteredPayload `json:"agent.registered,omitempty"`
+
+	// ArtifactPosted The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
+	ArtifactPosted *ArtifactPostedPayload `json:"artifact.posted,omitempty"`
+
+	// ArtifactWithdrawn The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it.
+	ArtifactWithdrawn *ArtifactWithdrawnPayload `json:"artifact.withdrawn,omitempty"`
 
 	// AskAnswered The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 	AskAnswered *AskAnsweredPayload `json:"ask.answered,omitempty"`
@@ -5394,6 +5509,26 @@ type OverviewStep struct {
 
 // OverviewStepState defines model for OverviewStepState.
 type OverviewStepState string
+
+// PostArtifactRequest defines model for PostArtifactRequest.
+type PostArtifactRequest struct {
+	// Content The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub).
+	Content string `json:"content"`
+
+	// Kind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
+	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
+	// must tolerate kinds they don't know.
+	Kind ArtifactKind `json:"kind"`
+
+	// Name A short title, one line, e.g. `B · Compact` (counted in characters by the hub).
+	Name string `json:"name"`
+
+	// Rationale Optional, one line, on why this variant.
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Supersedes `art_…`: the earlier artifact this one is a new version of. Same kind, same thread, not withdrawn.
+	Supersedes *string `json:"supersedes,omitempty"`
+}
 
 // PostCommandResultRequest A command's answer, as the agent fills it (ADR-0038 amendment 2, point 4): the hub adds the frame. `sections` name the
 // command's declared sections by `id` (any order, each at most once; an optional one may be left out), with elements of
@@ -7812,6 +7947,9 @@ type WorkStatus struct {
 // After defines model for After.
 type After = string
 
+// ArtifactId defines model for ArtifactId.
+type ArtifactId = string
+
 // AskId defines model for AskId.
 type AskId = string
 
@@ -8130,6 +8268,29 @@ type ListAgentsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetArtifactContentParams defines parameters for GetArtifactContent.
+type GetArtifactContentParams struct {
+	// IfNoneMatch The `ETag` you have; the hub answers 304 when it is still the content.
+	IfNoneMatch *string `json:"If-None-Match,omitempty"`
+}
+
+// WithdrawArtifactParams defines parameters for WithdrawArtifact.
+type WithdrawArtifactParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListAsksParams defines parameters for ListAsks.
@@ -9525,6 +9686,23 @@ type ArchiveThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// PostArtifactParams defines parameters for PostArtifact.
+type PostArtifactParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // CloseThreadParams defines parameters for CloseThread.
 type CloseThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -9927,6 +10105,9 @@ type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
 // ArchiveThreadJSONRequestBody defines body for ArchiveThread for application/json ContentType.
 type ArchiveThreadJSONRequestBody = CloseThreadRequest
 
+// PostArtifactJSONRequestBody defines body for PostArtifact for application/json ContentType.
+type PostArtifactJSONRequestBody = PostArtifactRequest
+
 // CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
 type CloseThreadJSONRequestBody = CloseThreadRequest
 
@@ -10068,6 +10249,32 @@ func (t *Card_Data) FromChartCardV1(v ChartCardV1) error {
 
 // MergeChartCardV1 performs a merge with any union data inside the Card_Data, using the provided ChartCardV1
 func (t *Card_Data) MergeChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDesignCardV1 returns the union data inside the Card_Data as a DesignCardV1
+func (t Card_Data) AsDesignCardV1() (DesignCardV1, error) {
+	var body DesignCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDesignCardV1 overwrites any union data inside the Card_Data as the provided DesignCardV1
+func (t *Card_Data) FromDesignCardV1(v DesignCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDesignCardV1 performs a merge with any union data inside the Card_Data, using the provided DesignCardV1
+func (t *Card_Data) MergeDesignCardV1(v DesignCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -10312,6 +10519,32 @@ func (t *CardInput_Data) FromChartCardV1(v ChartCardV1) error {
 
 // MergeChartCardV1 performs a merge with any union data inside the CardInput_Data, using the provided ChartCardV1
 func (t *CardInput_Data) MergeChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDesignCardV1 returns the union data inside the CardInput_Data as a DesignCardV1
+func (t CardInput_Data) AsDesignCardV1() (DesignCardV1, error) {
+	var body DesignCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDesignCardV1 overwrites any union data inside the CardInput_Data as the provided DesignCardV1
+func (t *CardInput_Data) FromDesignCardV1(v DesignCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDesignCardV1 performs a merge with any union data inside the CardInput_Data, using the provided DesignCardV1
+func (t *CardInput_Data) MergeDesignCardV1(v DesignCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -10595,6 +10828,15 @@ type ServerInterface interface {
 	// GetAgentProfile An agent's profile
 	// (GET /agents/{agent_id}/profile)
 	GetAgentProfile(w http.ResponseWriter, r *http.Request, agentId string)
+	// GetArtifact Get an artifact and its versions
+	// (GET /artifacts/{artifact_id})
+	GetArtifact(w http.ResponseWriter, r *http.Request, artifactId ArtifactId)
+	// GetArtifactContent Get an artifact's content
+	// (GET /artifacts/{artifact_id}/content)
+	GetArtifactContent(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params GetArtifactContentParams)
+	// WithdrawArtifact Withdraw an artifact
+	// (POST /artifacts/{artifact_id}/withdraw)
+	WithdrawArtifact(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params WithdrawArtifactParams)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(w http.ResponseWriter, r *http.Request, params ListAsksParams)
@@ -10958,6 +11200,9 @@ type ServerInterface interface {
 	// ArchiveThread Archive a thread now
 	// (POST /threads/{thread_id}/archive)
 	ArchiveThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ArchiveThreadParams)
+	// PostArtifact Post an artifact in a thread
+	// (POST /threads/{thread_id}/artifacts)
+	PostArtifact(w http.ResponseWriter, r *http.Request, threadId ThreadId, params PostArtifactParams)
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams)
@@ -12638,6 +12883,193 @@ func (siw *ServerInterfaceWrapper) GetAgentProfile(w http.ResponseWriter, r *htt
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAgentProfile(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArtifact operation middleware
+func (siw *ServerInterfaceWrapper) GetArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "artifact_id" -------------
+	var artifactId ArtifactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifact_id", r.PathValue("artifact_id"), &artifactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifact_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArtifact(w, r, artifactId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetArtifactContent operation middleware
+func (siw *ServerInterfaceWrapper) GetArtifactContent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "artifact_id" -------------
+	var artifactId ArtifactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifact_id", r.PathValue("artifact_id"), &artifactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifact_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetArtifactContentParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "If-None-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-None-Match")]; found {
+		var IfNoneMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-None-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-None-Match", valueList[0], &IfNoneMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-None-Match", Err: err})
+			return
+		}
+
+		params.IfNoneMatch = &IfNoneMatch
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetArtifactContent(w, r, artifactId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// WithdrawArtifact operation middleware
+func (siw *ServerInterfaceWrapper) WithdrawArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "artifact_id" -------------
+	var artifactId ArtifactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifact_id", r.PathValue("artifact_id"), &artifactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifact_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params WithdrawArtifactParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.WithdrawArtifact(w, r, artifactId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -21706,6 +22138,117 @@ func (siw *ServerInterfaceWrapper) ArchiveThread(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// PostArtifact operation middleware
+func (siw *ServerInterfaceWrapper) PostArtifact(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostArtifactParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostArtifact(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CloseThread operation middleware
 func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Request) {
 
@@ -23316,6 +23859,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/reopen", wrapper.ReopenThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/artifacts", wrapper.PostArtifact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}", wrapper.GetArtifact)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}/content", wrapper.GetArtifactContent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/artifacts/{artifact_id}/withdraw", wrapper.WithdrawArtifact)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/messages/{message_id}", wrapper.GetMessage)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/messages/{message_id}", wrapper.EditMessage)
@@ -24346,6 +24893,237 @@ type GetAgentProfiledefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAgentProfiledefaultApplicationProblemPlusJSONResponse) VisitGetAgentProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArtifactRequestObject struct {
+	ArtifactId ArtifactId `json:"artifact_id"`
+}
+
+type GetArtifactResponseObject interface {
+	VisitGetArtifactResponse(w http.ResponseWriter) error
+}
+
+type GetArtifact200JSONResponse ArtifactDetail
+
+func (response GetArtifact200JSONResponse) VisitGetArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArtifactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetArtifactdefaultApplicationProblemPlusJSONResponse) VisitGetArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetArtifactContentRequestObject struct {
+	ArtifactId ArtifactId `json:"artifact_id"`
+	Params     GetArtifactContentParams
+}
+
+type GetArtifactContentResponseObject interface {
+	VisitGetArtifactContentResponse(w http.ResponseWriter) error
+}
+
+type GetArtifactContent200ResponseHeaders struct {
+	CacheControl              *string
+	ContentDisposition        *string
+	ContentSecurityPolicy     *string
+	CrossOriginResourcePolicy *string
+	ETag                      *string
+	PermissionsPolicy         *string
+	ReferrerPolicy            *string
+	XContentTypeOptions       *string
+}
+
+type GetArtifactContent200TexthtmlCharsetUtf8Response struct {
+	Body          io.Reader
+	Headers       GetArtifactContent200ResponseHeaders
+	ContentLength int64
+}
+
+func (response GetArtifactContent200TexthtmlCharsetUtf8Response) VisitGetArtifactContentResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	if response.Headers.ContentDisposition != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Disposition", *response.Headers.ContentDisposition, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Disposition: %w", err)
+			}
+			w.Header().Set("Content-Disposition", v)
+		}
+	}
+	if response.Headers.ContentSecurityPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Content-Security-Policy", *response.Headers.ContentSecurityPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Content-Security-Policy: %w", err)
+			}
+			w.Header().Set("Content-Security-Policy", v)
+		}
+	}
+	if response.Headers.CrossOriginResourcePolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cross-Origin-Resource-Policy", *response.Headers.CrossOriginResourcePolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cross-Origin-Resource-Policy: %w", err)
+			}
+			w.Header().Set("Cross-Origin-Resource-Policy", v)
+		}
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	if response.Headers.PermissionsPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Permissions-Policy", *response.Headers.PermissionsPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Permissions-Policy: %w", err)
+			}
+			w.Header().Set("Permissions-Policy", v)
+		}
+	}
+	if response.Headers.ReferrerPolicy != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Referrer-Policy", *response.Headers.ReferrerPolicy, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Referrer-Policy: %w", err)
+			}
+			w.Header().Set("Referrer-Policy", v)
+		}
+	}
+	if response.Headers.XContentTypeOptions != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "X-Content-Type-Options", *response.Headers.XContentTypeOptions, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header X-Content-Type-Options: %w", err)
+			}
+			w.Header().Set("X-Content-Type-Options", v)
+		}
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	_, err := io.Copy(w, response.Body)
+	return err
+}
+
+type GetArtifactContent304ResponseHeaders struct {
+	ETag *string
+}
+
+type GetArtifactContent304Response struct {
+	Headers GetArtifactContent304ResponseHeaders
+}
+
+func (response GetArtifactContent304Response) VisitGetArtifactContentResponse(w http.ResponseWriter) error {
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(304)
+	return nil
+}
+
+type GetArtifactContentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetArtifactContentdefaultApplicationProblemPlusJSONResponse) VisitGetArtifactContentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawArtifactRequestObject struct {
+	ArtifactId ArtifactId `json:"artifact_id"`
+	Params     WithdrawArtifactParams
+}
+
+type WithdrawArtifactResponseObject interface {
+	VisitWithdrawArtifactResponse(w http.ResponseWriter) error
+}
+
+type WithdrawArtifact200JSONResponse Artifact
+
+func (response WithdrawArtifact200JSONResponse) VisitWithdrawArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type WithdrawArtifactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response WithdrawArtifactdefaultApplicationProblemPlusJSONResponse) VisitWithdrawArtifactResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -29396,6 +30174,47 @@ func (response ArchiveThreaddefaultApplicationProblemPlusJSONResponse) VisitArch
 	return err
 }
 
+type PostArtifactRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   PostArtifactParams
+	Body     *PostArtifactJSONRequestBody
+}
+
+type PostArtifactResponseObject interface {
+	VisitPostArtifactResponse(w http.ResponseWriter) error
+}
+
+type PostArtifact201JSONResponse Artifact
+
+func (response PostArtifact201JSONResponse) VisitPostArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostArtifactdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PostArtifactdefaultApplicationProblemPlusJSONResponse) VisitPostArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CloseThreadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   CloseThreadParams
@@ -30078,6 +30897,15 @@ type StrictServerInterface interface {
 	// GetAgentProfile An agent's profile
 	// (GET /agents/{agent_id}/profile)
 	GetAgentProfile(ctx context.Context, request GetAgentProfileRequestObject) (GetAgentProfileResponseObject, error)
+	// GetArtifact Get an artifact and its versions
+	// (GET /artifacts/{artifact_id})
+	GetArtifact(ctx context.Context, request GetArtifactRequestObject) (GetArtifactResponseObject, error)
+	// GetArtifactContent Get an artifact's content
+	// (GET /artifacts/{artifact_id}/content)
+	GetArtifactContent(ctx context.Context, request GetArtifactContentRequestObject) (GetArtifactContentResponseObject, error)
+	// WithdrawArtifact Withdraw an artifact
+	// (POST /artifacts/{artifact_id}/withdraw)
+	WithdrawArtifact(ctx context.Context, request WithdrawArtifactRequestObject) (WithdrawArtifactResponseObject, error)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(ctx context.Context, request ListAsksRequestObject) (ListAsksResponseObject, error)
@@ -30441,6 +31269,9 @@ type StrictServerInterface interface {
 	// ArchiveThread Archive a thread now
 	// (POST /threads/{thread_id}/archive)
 	ArchiveThread(ctx context.Context, request ArchiveThreadRequestObject) (ArchiveThreadResponseObject, error)
+	// PostArtifact Post an artifact in a thread
+	// (POST /threads/{thread_id}/artifacts)
+	PostArtifact(ctx context.Context, request PostArtifactRequestObject) (PostArtifactResponseObject, error)
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(ctx context.Context, request CloseThreadRequestObject) (CloseThreadResponseObject, error)
@@ -31175,6 +32006,86 @@ func (sh *strictHandler) GetAgentProfile(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAgentProfileResponseObject); ok {
 		if err := validResponse.VisitGetAgentProfileResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetArtifact operation middleware
+func (sh *strictHandler) GetArtifact(w http.ResponseWriter, r *http.Request, artifactId ArtifactId) {
+	var request GetArtifactRequestObject
+
+	request.ArtifactId = artifactId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetArtifact(ctx, request.(GetArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetArtifactResponseObject); ok {
+		if err := validResponse.VisitGetArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetArtifactContent operation middleware
+func (sh *strictHandler) GetArtifactContent(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params GetArtifactContentParams) {
+	var request GetArtifactContentRequestObject
+
+	request.ArtifactId = artifactId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetArtifactContent(ctx, request.(GetArtifactContentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetArtifactContent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetArtifactContentResponseObject); ok {
+		if err := validResponse.VisitGetArtifactContentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// WithdrawArtifact operation middleware
+func (sh *strictHandler) WithdrawArtifact(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params WithdrawArtifactParams) {
+	var request WithdrawArtifactRequestObject
+
+	request.ArtifactId = artifactId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.WithdrawArtifact(ctx, request.(WithdrawArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "WithdrawArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(WithdrawArtifactResponseObject); ok {
+		if err := validResponse.VisitWithdrawArtifactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -34700,6 +35611,40 @@ func (sh *strictHandler) ArchiveThread(w http.ResponseWriter, r *http.Request, t
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ArchiveThreadResponseObject); ok {
 		if err := validResponse.VisitArchiveThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostArtifact operation middleware
+func (sh *strictHandler) PostArtifact(w http.ResponseWriter, r *http.Request, threadId ThreadId, params PostArtifactParams) {
+	var request PostArtifactRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body PostArtifactJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostArtifact(ctx, request.(PostArtifactRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostArtifact")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostArtifactResponseObject); ok {
+		if err := validResponse.VisitPostArtifactResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

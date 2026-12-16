@@ -76,6 +76,9 @@ func (s *Service) decideWrite(ctx context.Context, tx pgx.Tx, a auth.Actor, m *n
 	if err != nil {
 		return d, err
 	}
+	if err := s.checkArtifactCards(ctx, tx, d.Events); err != nil {
+		return eventstore.Decision[string]{}, err
+	}
 	if d.Events, err = s.takeStatusCards(ctx, tx, a, d.Events); err != nil {
 		return eventstore.Decision[string]{}, err
 	}

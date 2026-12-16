@@ -1,8 +1,9 @@
 import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { PendingAnswersView } from "@/features/asks";
 import { ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
-import { InboxNavView, PendingAnswersView } from "@/features/inbox";
+import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";

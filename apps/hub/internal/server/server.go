@@ -13,6 +13,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/hubcommands"
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
+	artifactsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
@@ -30,6 +31,7 @@ import (
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/blobstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
@@ -77,6 +79,8 @@ type Server struct {
 	identity *identityapp.Service
 	// connections reconciles the state of linked pull requests and issues in the background (#423).
 	connections *connectionsapp.Service
+	// artifacts sweeps the data directory for blobs nothing names (ADR-0039).
+	artifacts *artifactsapp.Service
 	// reconcileInBackground starts that loop in Serve; only tests turn it off (#745).
 	reconcileInBackground bool
 	// noScheduledTimer leaves the timer that posts scheduled messages off; only tests do (they run it by hand).
@@ -139,6 +143,11 @@ func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options
 	if err != nil {
 		return nil, err
 	}
+	// The data directory (ADR-0039): a hub that can't keep artifact content doesn't start, and says which setting to fix.
+	blobs, err := blobstore.NewDisk(cfg.DataDir)
+	if err != nil {
+		return nil, err
+	}
 	if err := db.Migrate(ctx, pool, logger); err != nil {
 		return nil, err
 	}
@@ -148,6 +157,7 @@ func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options
 	}
 	d := newDeps(cfg, logger, o, pool, instanceID)
 	d.hubExtension = hub
+	d.blobs = blobs
 	if err := d.wireStores(ctx); err != nil {
 		return nil, err
 	}
@@ -173,6 +183,8 @@ type deps struct {
 	binder     *binder
 	// hubExtension is the hub's own extension, embedded (internal/server/hubcommands).
 	hubExtension extensionsdomain.HubExtension
+	// blobs holds the content of artifacts, in the data directory (HUB_DATA_DIR).
+	blobs *blobstore.Disk
 
 	// Late dependencies (bind.go): bound as soon as the module is built.
 	sessionsRef   *late[*sessionsapp.Service]
@@ -196,6 +208,7 @@ type deps struct {
 	asks        *asksapp.Service
 	activity    *activityapp.Service
 	connections *connectionsapp.Service
+	artifacts   *artifactsapp.Service
 
 	http   *httpserver.Server
 	runner *eventstore.Runner
@@ -365,6 +378,8 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		go s.messaging.RunScheduledTimer(bg, scheduledTimerInterval, s.logger)
 	}
 	go s.cleanUp(bg, cleanUpInterval)
+	// Blobs nothing names (ADR-0039): what a failed post left behind, and what a withdrawn artifact's reactor never erased.
+	go s.artifacts.RunSweep(bg, artifactsapp.SweepInterval, s.logger)
 	return s.http.Serve(ctx, ln)
 }
 

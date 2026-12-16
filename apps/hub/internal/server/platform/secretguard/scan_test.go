@@ -141,3 +141,49 @@ func TestRedactReplacesSecretsAndKeepsTheRest(t *testing.T) {
 		t.Fatalf("a secret is left: %+v", left)
 	}
 }
+
+// A design with a picture or a font inline must not be refused for its base64 payload (ADR-0039 decision 5): the rules that
+// judge by entropy skip it, the rule-based ones don't, and everything outside a payload is scanned as ever.
+func TestScanDocumentSkipsEntropyInBinaryDataURIsOnly(t *testing.T) {
+	looksLikeASecret := "awssecret=" + fake("", 40) // the aws_secret_access_key rule, which judges by entropy
+	for _, mime := range []string{"image/png", "image/svg+xml", "font/woff2"} {
+		inPayload := `<img src="data:` + mime + `;base64,iVBORw0KGgo` + looksLikeASecret + `">`
+		if len(Scan(inPayload)) == 0 {
+			t.Fatalf("%s: Scan should find the fixture, or the test proves nothing", mime)
+		}
+		if fs := ScanDocument(inPayload); len(fs) != 0 {
+			t.Errorf("%s: a payload was scanned for entropy: %+v", mime, fs)
+		}
+	}
+	token := fake(join("gh", "p_"), 36)
+	if fs := ScanDocument("<img src=\"data:image/png;base64,iVBORw0KGgo/" + token + "\">"); len(fs) != 1 || fs[0].Rule != "github_token" {
+		t.Errorf("a rule-based match inside a payload must count: %+v", fs)
+	}
+	for name, text := range map[string]string{
+		"text, not a payload":   "<p>" + looksLikeASecret + "</p>",
+		"data:text/html":        `<a href="data:text/html;base64,` + looksLikeASecret + `">`,
+		"a script's own string": "<script>const k = '" + looksLikeASecret + "'</script>",
+	} {
+		if len(ScanDocument(text)) == 0 {
+			t.Errorf("%s: not detected", name)
+		}
+	}
+}
+
+func TestCheckDocumentNamesTheLineAndNeverTheSecret(t *testing.T) {
+	secret := fake(join("gh", "p_"), 36)
+	err := CheckDocument("/content", "<html>\n<body>\n<p>"+secret+"</p>")
+	var ke *kernel.Error
+	if !errors.As(err, &ke) || ke.Code != "secret_detected" || len(ke.Fields) != 1 || ke.Fields[0].Field != "/content" ||
+		!strings.Contains(ke.Fields[0].Detail, "line 3, column 4") {
+		t.Fatalf("err = %v", err)
+	}
+	for _, s := range []string{err.Error(), ke.Message, ke.Hint, ke.Fields[0].Detail} {
+		if strings.Contains(s, secret[4:20]) {
+			t.Fatal("the secret leaked into the error")
+		}
+	}
+	if err := CheckDocument("/content", "<html><body>hello</body></html>"); err != nil {
+		t.Fatal(err)
+	}
+}

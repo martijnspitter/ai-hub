@@ -12,6 +12,9 @@ REDOCLY_CONFIG := packages/api/redocly.yaml
 GO_TAGS ?=
 COMPOSE := docker compose -f deploy/docker-compose.yml
 DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
+# Where `make dev` keeps artifact content (HUB_DATA_DIR, ADR-0039): a folder under your data directory, next to the dev
+# database's volume. `make db-reset` deletes it with the database.
+DEV_DATA_DIR ?= $(or $(XDG_DATA_HOME),$(HOME)/.local/share)/ai-hub/dev
 # Local secrets for `make dev` (e.g. Google sign-in, README): shell-style KEY=value lines, never committed.
 HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
@@ -243,7 +246,7 @@ dev: assets db ## Run everything locally: deps, Postgres, web app, install `hub`
 	$(MAKE) build-web
 	$(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
 	$(GO) build -trimpath -tags webembed -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub-server ./cmd/hub-server
-	@sh $(HUB_DIR)/scripts/dev.sh "$$($(GO) env GOBIN | grep . || echo $$($(GO) env GOPATH)/bin)/hub" "$(CURDIR)/bin/hub-server" "$(HUB_ENV_FILE)" "$(DEV_DATABASE_URL)" "$(DEV_ADDR)"
+	@sh $(HUB_DIR)/scripts/dev.sh "$$($(GO) env GOBIN | grep . || echo $$($(GO) env GOPATH)/bin)/hub" "$(CURDIR)/bin/hub-server" "$(HUB_ENV_FILE)" "$(DEV_DATABASE_URL)" "$(DEV_ADDR)" "$(DEV_DATA_DIR)"
 
 # make seed fills a dev-mode hub through its API with a demo org (people, channels, threads, asks, tasks, a swarm, an idle
 # and a working agent; #301). Safe to run twice. It needs the hub running with --dev (make dev).
@@ -275,8 +278,9 @@ smoke: assets ## Start the built image against a throwaway Postgres and check it
 	if [ -z "$$image" ]; then image=ai-hub:smoke; docker build -f deploy/Dockerfile --build-arg VERSION=$(SMOKE_VERSION) -t "$$image" .; fi; \
 	sh deploy/smoke.sh "$$image" "$(SMOKE_VERSION)"
 
-db-reset: ## DELETE all local hub data (dev database volume) and start fresh Postgres
+db-reset: ## DELETE all local hub data (dev database volume, artifact files) and start fresh Postgres
 	$(COMPOSE) down -v
+	rm -r -f "$(DEV_DATA_DIR)"
 	$(COMPOSE) up -d --wait postgres
 
 up: ## Build and start hub + Postgres in Docker (dev mode), wait until healthy

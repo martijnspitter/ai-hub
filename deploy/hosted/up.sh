@@ -18,12 +18,15 @@ if [ -n "$(git status --porcelain --untracked-files=no -- ../..)" ]; then
 fi
 export HUB_VERSION="$version"
 
-# A dump before the new hub migrates, only when there is a hub (and so a database) to dump.
+# A dump (and the data directory) before the new hub migrates, only when there is a hub (and so a database) to dump.
 if [ -n "$(docker compose ps --quiet --status running postgres 2>/dev/null)" ]; then
-	echo "up: dumping the database before the upgrade"
+	echo "up: backing up the database and the data directory before the upgrade"
+	# The backup service of an older checkout has no view of the data directory: recreate it with this one's definition
+	# (a no-op when it is current) before it is asked to tar it. This also creates the hub's data volume on a first upgrade.
+	docker compose up -d --no-deps backup
 	# shellcheck disable=SC2016 # expanded by the shell in the backup container, not here
 	docker compose exec -T backup sh -c \
-		'f=/backups/before-upgrade-$(date -u +%Y%m%dT%H%M%SZ).dump; pg_dump --format=custom --file="$f.part" && mv "$f.part" "$f" && echo "up: wrote $f"'
+		'f=/backups/before-upgrade-$(date -u +%Y%m%dT%H%M%SZ); tar -C /data -czf "$f.data.tar.gz.part" . && pg_dump --format=custom --file="$f.dump.part" && mv "$f.data.tar.gz.part" "$f.data.tar.gz" && mv "$f.dump.part" "$f.dump" && echo "up: wrote $f.dump and $f.data.tar.gz"'
 fi
 
 echo "up: building and starting $HUB_VERSION"

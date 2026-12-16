@@ -40,6 +40,35 @@ func (s *Service) ThreadScope(ctx context.Context, messageID string) (threadID, 
 	return m.ThreadID, scopeOf(sp), nil
 }
 
+// ThreadPlace resolves a message id (any message in a thread, or its root) to the id of its thread and the scope of the events
+// that happen in it, for an actor who may read it: ErrThreadNotFound for an unknown thread and for one the actor can't see
+// (ADR-0007), as every read of a thread answers. A session token reads only what SessionMayRead allows. Artifacts (ADR-0039)
+// are as visible as their thread, and this is the cheap check: two lookups, no messages.
+func (s *Service) ThreadPlace(ctx context.Context, a auth.Actor, ref string) (threadID, scope string, err error) {
+	m, err := s.q.MessageByID(ctx, ref)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", domain.ErrThreadNotFound
+	}
+	if err != nil {
+		return "", "", err
+	}
+	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
+	if err != nil {
+		return "", "", err
+	}
+	if ok, err := s.visibleTo(ctx, sp, a.ID); err != nil {
+		return "", "", err
+	} else if !ok {
+		return "", "", domain.ErrThreadNotFound
+	}
+	if ok, err := s.SessionMayRead(ctx, a, m.ID); err != nil {
+		return "", "", err
+	} else if !ok {
+		return "", "", domain.ErrThreadNotFound
+	}
+	return m.ThreadID, scopeOf(sp), nil
+}
+
 // ScopeOfThread is the scope of the events of a thread, read through tx (#279); ok is false for an unknown thread.
 func (TxThreads) ScopeOfThread(ctx context.Context, tx pgx.Tx, threadID string) (scope string, ok bool, err error) {
 	q := store.New(tx)

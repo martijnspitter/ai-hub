@@ -39,6 +39,7 @@ func startGoogleHubAllowing(t *testing.T, dev bool, fake *googletest.Fake, domai
 	cfg := config.Defaults()
 	cfg.Dev = dev
 	cfg.Database.URL = testpg.Database(t)
+	cfg.DataDir = t.TempDir()
 	cfg.HTTP.PublicURL = base
 	cfg.Auth = config.Auth{
 		Google: config.Google{

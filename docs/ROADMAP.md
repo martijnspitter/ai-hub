@@ -516,12 +516,12 @@ All three are parked by the owner (`priority/later`).
   path, and one that can't be posted fails with a reason (PR #779); `hub post|reply|dm --at/--in` and `hub scheduled`
   (#781); "Send later" in the composer (`⌘⇧Enter`, a time picker) and the Scheduled list at `/scheduled` with failed rows and a
   confirmed cancel (#780, #783); its author gets an inbox item when it fails, linking to `/scheduled` (#782; it put
-  `features/inbox` over the size budget: moving pending answers out is #785).
+  `features/inbox` over the size budget; #785 moved answering asks out, below).
 - **Done:** one split Send button (#787, round 15): "Send later…" moved from a second button beside the field into the chevron
   menu of Send (`SplitButton` in `shared/ui`, with its workshop specimens and design-language pattern); `⌘⇧Enter` is unchanged.
-
-**Left:**
-- move pending answers and the undo window out of `features/inbox`, back under the size budget (#785).
+- **Done:** answering asks moved out of `features/inbox` into `features/asks` (#785, round 15): the answer's undo window and
+  toast, `answer_ask`, the confirmation and the note draft; `features/inbox` is back under the size budget and its exception
+  is gone. No behaviour or copy changed.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

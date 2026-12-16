@@ -33,7 +33,11 @@ func newServeCmd(stderr io.Writer) *cobra.Command {
 
 Configuration precedence: defaults < --config file < HUB_* environment < flags.
 Environment: HUB_DEV, HUB_DEV_ALLOW_NON_LOCAL, HUB_HTTP_ADDR, HUB_PUBLIC_URL,
-HUB_DATABASE_URL, HUB_LOG_LEVEL, HUB_LOG_FORMAT, HUB_METRICS_ADDR.
+HUB_DATABASE_URL, HUB_DATA_DIR, HUB_LOG_LEVEL, HUB_LOG_FORMAT, HUB_METRICS_ADDR.
+
+Data directory (ADR-0039): HUB_DATA_DIR is an absolute path to a directory the hub owns, where the content of artifacts (designs
+agents post) is kept as files. It must exist and be writable, or the hub refuses to start and /readyz fails. A volume in Docker and
+Kubernetes (the image sets /var/lib/ai-hub). Back it up together with the database (deploy/README.md).
 
 Metrics (#294): with HUB_METRICS_ADDR=127.0.0.1:9090 an internal listener serves GET /metrics (Prometheus text). Unset: no
 metrics, and never on the public port.
