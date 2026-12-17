@@ -42,7 +42,7 @@ func (d *deps) wireServices() {
 	// Web Push (#104): off without VAPID keys (ADR-0009). Browsers register through the API; the notifier is a
 	// reactor (wire_http.go), the only place that talks to push services.
 	d.push = pushapp.New(d.events, d.pool, d.cfg.Push.VAPIDPublicKey)
-	d.onboarding = onboardingapp.New(d.events, d.pool, d.identity, onboardingMachines{d.identity}, onboardingConfig(d.cfg))
+	d.onboarding = onboardingapp.New(d.events, d.pool, d.identity, onboardingMachines{d.identity}, onboardingConfig(d.cfg, d.o))
 	d.wireConnections()
 	d.wireInbox()
 	d.wireAsks()
@@ -64,10 +64,12 @@ func (d *deps) wireServices() {
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
 // still lives.
 func (d *deps) wireIdentity() {
+	hub := onboardingConfig(d.cfg, d.o) // this hub's URL and release: what a runner's health is judged against (#813)
 	d.identity = identityapp.New(d.events, d.pool, nil,
 		identityapp.WithDev(d.cfg.Dev),
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: d.cfg.Auth.AllowedDomains, Emails: d.cfg.Auth.AllowedEmails}),
 		identityapp.WithInstanceID(d.instanceID),
+		identityapp.WithHub(hub.HubURL, hub.Version),
 		identityapp.WithSessionLiveness(func(ctx context.Context, ref auth.SessionRef) (bool, error) {
 			return d.sessionsRef.Get().TokenLive(ctx, ref)
 		}))

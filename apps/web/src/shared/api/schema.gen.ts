@@ -14,6 +14,8 @@ export interface paths {
         /**
          * Describe this hub
          * @description Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+         *     It also says whether this hub is a release or a dev build (`build`) and, for a release, the command that
+         *     installs `hub` from it on another machine (`install_command`, the same as `/install` serves; #813).
          *     It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
          *     version to install.
          */
@@ -3428,8 +3430,8 @@ export interface paths {
         };
         /**
          * List my agent's runners
-         * @description The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
-         *     inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+         * @description The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence,
+         *     inventory and the hub's verdict on their setup (`health`, #813). Revoked runners are left out. With an agent token you see its own runners, with a person token
          *     your agent's. Others see only the agent's presence (get_agent_presence).
          */
         get: operations["list_runners"];
@@ -5958,7 +5960,7 @@ export interface components {
             interval: number;
         };
         ServerInfo: {
-            /** @description Version of the hub binary. */
+            /** @description Version of the hub binary (`dev` or a git describe for a dev build). */
             version: string;
             /**
              * @description Version of this API description (`info.version`), semver. The hub serves clients built against its own API
@@ -5974,8 +5976,25 @@ export interface components {
              * @description Stable id of this hub installation.
              */
             instance_id: string;
-            /** @description True when the hub runs in dev mode (local login, no real authentication). */
+            /**
+             * @description True when the hub runs in dev **mode** (local login, no real authentication). That is how it is run, not how it
+             *     was built: see `build`. A release build can run in dev mode and a dev build can run for real.
+             */
             dev: boolean;
+            /**
+             * @description What this hub binary is (#813): `release`, a tagged `X.Y.Z` build that has an installer, or `dev`, any other
+             *     (untagged, built from source, `make dev`), which has none: people build `hub` from source. A dev build has no
+             *     release version to compare a daemon's version with, so every daemon passes the `versions` check
+             *     (`Runner.health`). Not `dev` mode.
+             * @enum {string}
+             */
+            build: "release" | "dev";
+            /**
+             * @description The one command that installs `hub` from this hub on another machine, `curl -fsSL <hub>/install | sh` (what
+             *     `/install` serves), from the hub's public URL. Empty for a `dev` build, and for a release whose public URL isn't
+             *     configured.
+             */
+            install_command: string;
         };
         Org: {
             /** @description The Org's name; empty until an admin names it. */
@@ -8456,6 +8475,7 @@ export interface components {
             managed_clones_bytes: number;
             isolation: components["schemas"]["RunnerIsolation"];
             setup: components["schemas"]["RunnerSetup"];
+            health: components["schemas"]["RunnerHealth"];
             /**
              * @description The owner's setting (set_runner_settings): keep this computer awake while its daemon runs a turn. Off by
              *     default. The daemon reads it when it reports its status and follows changes; `hub daemon --keep-awake`
@@ -8484,6 +8504,39 @@ export interface components {
         RunnerTokenRequest: {
             /** @description The signed assertion (a compact JWT, see create_runner_token). */
             assertion: string;
+        };
+        /**
+         * @description The hub's verdict on this machine's setup (#813), derived when you read the runner from what its daemon reported
+         *     (`setup`) and this hub's release: nothing is stored and no event is written. The server decides every ✓ and ✗; a
+         *     client only draws them. The checks have the same shape and the same words as `agent.checks` of
+         *     `get_onboarding_proof`, so one view draws both. It says nothing about presence: an offline runner can be healthy
+         *     (`presence` and `last_seen_at` tell when it was last there).
+         */
+        RunnerHealth: {
+            /** @description Every check passes. A runner that never reported its setup isn't ok. */
+            ok: boolean;
+            /**
+             * @description `versions` first (the hub derives it by comparing the daemon's version with its own release; on a dev build it
+             *     compares nothing and passes once the daemon has said which version it is), then the daemon's checks in the
+             *     order it reported them (`skill`, `harness`, `daemon`). A runner that never reported its setup has `versions`
+             *     only, failing.
+             */
+            checks: components["schemas"]["RunnerHealthCheck"][];
+        };
+        RunnerHealthCheck: {
+            /** @description Open set, clients tolerate new keys: `versions` (derived by the hub), then the daemon's `skill`, `harness`, `daemon`. */
+            key: string;
+            /** @description Passing. A check that was skipped (an earlier one failed) or never reported isn't. */
+            ok: boolean;
+            /** @description What is wrong, in the hub's own words; null when ok. Never a path or anything the machine said. */
+            detail: string | null;
+            /**
+             * @description The command that fixes a failing check. For `versions`: `hub update --version v<this hub's release>` when the daemon
+             *     runs another version (that machine has hub; the update restarts its daemon), the install command of this hub
+             *     (`curl -fsSL <hub>/install | sh`) when the daemon never said its version, null on a dev build or when this hub has
+             *     no install command. For the daemon's checks, as the daemon reported it. Null when ok or none was given.
+             */
+            fix: string | null;
         };
         /** @description One check of a machine's setup for the hub, as the daemon found it (#798). */
         RunnerSetupCheck: {
@@ -8886,7 +8939,9 @@ export interface operations {
                      *       "version": "0.1.0",
                      *       "api_version": "0.1.0",
                      *       "instance_id": "6ad4d4d7-7101-4405-b822-8604a387dd78",
-                     *       "dev": true
+                     *       "dev": true,
+                     *       "build": "dev",
+                     *       "install_command": ""
                      *     }
                      */
                     "application/json": components["schemas"]["ServerInfo"];
@@ -16440,6 +16495,35 @@ export interface operations {
                      *               }
                      *             ]
                      *           },
+                     *           "health": {
+                     *             "ok": false,
+                     *             "checks": [
+                     *               {
+                     *                 "key": "versions",
+                     *                 "ok": true,
+                     *                 "detail": null,
+                     *                 "fix": null
+                     *               },
+                     *               {
+                     *                 "key": "skill",
+                     *                 "ok": true,
+                     *                 "detail": null,
+                     *                 "fix": null
+                     *               },
+                     *               {
+                     *                 "key": "harness",
+                     *                 "ok": false,
+                     *                 "detail": "Your agent's harness wasn't found, or doesn't start, on that machine.",
+                     *                 "fix": "hub daemon start --harness pi"
+                     *               },
+                     *               {
+                     *                 "key": "daemon",
+                     *                 "ok": true,
+                     *                 "detail": null,
+                     *                 "fix": null
+                     *               }
+                     *             ]
+                     *           },
                      *           "registered_at": "2026-12-01T10:00:00Z",
                      *           "last_seen_at": "2026-12-01T10:31:00Z"
                      *         }
@@ -16507,6 +16591,17 @@ export interface operations {
                      *       "setup": {
                      *         "version": "",
                      *         "checks": []
+                     *       },
+                     *       "health": {
+                     *         "ok": false,
+                     *         "checks": [
+                     *           {
+                     *             "key": "versions",
+                     *             "ok": false,
+                     *             "detail": "Your daemon hasn't said which version it is yet. Update hub on that machine, then start its daemon again.",
+                     *             "fix": "curl -fsSL https://hub.acme.example/install | sh"
+                     *           }
+                     *         ]
                      *       },
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": null
@@ -16625,6 +16720,35 @@ export interface operations {
                      *             "id": "daemon",
                      *             "status": "ok",
                      *             "fix": ""
+                     *           }
+                     *         ]
+                     *       },
+                     *       "health": {
+                     *         "ok": false,
+                     *         "checks": [
+                     *           {
+                     *             "key": "versions",
+                     *             "ok": true,
+                     *             "detail": null,
+                     *             "fix": null
+                     *           },
+                     *           {
+                     *             "key": "skill",
+                     *             "ok": true,
+                     *             "detail": null,
+                     *             "fix": null
+                     *           },
+                     *           {
+                     *             "key": "harness",
+                     *             "ok": false,
+                     *             "detail": "Your agent's harness wasn't found, or doesn't start, on that machine.",
+                     *             "fix": "hub daemon start --harness pi"
+                     *           },
+                     *           {
+                     *             "key": "daemon",
+                     *             "ok": true,
+                     *             "detail": null,
+                     *             "fix": null
                      *           }
                      *         ]
                      *       },
@@ -17034,6 +17158,35 @@ export interface operations {
                      *             "id": "daemon",
                      *             "status": "ok",
                      *             "fix": ""
+                     *           }
+                     *         ]
+                     *       },
+                     *       "health": {
+                     *         "ok": false,
+                     *         "checks": [
+                     *           {
+                     *             "key": "versions",
+                     *             "ok": true,
+                     *             "detail": null,
+                     *             "fix": null
+                     *           },
+                     *           {
+                     *             "key": "skill",
+                     *             "ok": true,
+                     *             "detail": null,
+                     *             "fix": null
+                     *           },
+                     *           {
+                     *             "key": "harness",
+                     *             "ok": false,
+                     *             "detail": "Your agent's harness wasn't found, or doesn't start, on that machine.",
+                     *             "fix": "hub daemon start --harness pi"
+                     *           },
+                     *           {
+                     *             "key": "daemon",
+                     *             "ok": true,
+                     *             "detail": null,
+                     *             "fix": null
                      *           }
                      *         ]
                      *       },

@@ -39,3 +39,6 @@ func (s *Server) PostDueScheduled(ctx context.Context) (int, error) {
 
 // SweepBlobs runs the sweep of the data directory (artifact blobs nothing names) now, instead of at the next tick.
 func (s *Server) SweepBlobs(ctx context.Context) (int, error) { return s.artifacts.Sweep(ctx) }
+
+// WithRelease makes the hub a release build of version (X.Y.Z): a test binary has none, so a hub of a test is a dev build.
+func WithRelease(version string) Option { return func(o *options) { o.release = version } }
