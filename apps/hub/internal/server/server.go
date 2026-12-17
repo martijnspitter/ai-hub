@@ -107,6 +107,8 @@ type options struct {
 	clock kernel.Clock
 	// noScheduledTimer leaves the timer that posts scheduled messages off, so that a test that runs it by hand is the only one.
 	noScheduledTimer bool
+	// release makes the hub a release build of this version (tests only, WithRelease): a test binary has none.
+	release string
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }
@@ -286,10 +288,13 @@ func backfillLinkedItems(ctx context.Context, pool *pgxpool.Pool, events *events
 
 // onboardingConfig is what the onboarding checklist's commands are built from: this hub's URL and, for a release
 // build, its version (a dev or untagged build has no release to install).
-func onboardingConfig(cfg config.Config) onboardingapp.Config {
+func onboardingConfig(cfg config.Config, o options) onboardingapp.Config {
 	out := onboardingapp.Config{HubURL: cfg.HTTP.PublicURL}
 	if v := buildinfo.Get().Version; buildinfo.IsRelease(v) {
 		out.Version = v
+	}
+	if o.release != "" {
+		out.Version = o.release
 	}
 	return out
 }

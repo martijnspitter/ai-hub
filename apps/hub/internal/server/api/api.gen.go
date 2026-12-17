@@ -1678,6 +1678,24 @@ func (e SearchHitState) Valid() bool {
 	}
 }
 
+// Defines values for ServerInfoBuild.
+const (
+	ServerBuildDev     ServerInfoBuild = "dev"
+	ServerBuildRelease ServerInfoBuild = "release"
+)
+
+// Valid indicates whether the value is a known member of the ServerInfoBuild enum.
+func (e ServerInfoBuild) Valid() bool {
+	switch e {
+	case ServerBuildDev:
+		return true
+	case ServerBuildRelease:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionTokenResponseScope.
 const (
 	SessionTokenScopeAgent  SessionTokenResponseScope = "agent"
@@ -6136,6 +6154,13 @@ type Runner struct {
 	// Harnesses The harnesses it can run, e.g. `claude-code`, `pi`.
 	Harnesses []string `json:"harnesses"`
 
+	// Health The hub's verdict on this machine's setup (#813), derived when you read the runner from what its daemon reported
+	// (`setup`) and this hub's release: nothing is stored and no event is written. The server decides every ✓ and ✗; a
+	// client only draws them. The checks have the same shape and the same words as `agent.checks` of
+	// `get_onboarding_proof`, so one view draws both. It says nothing about presence: an offline runner can be healthy
+	// (`presence` and `last_seen_at` tell when it was last there).
+	Health RunnerHealth `json:"health"`
+
 	// Id `run_…`
 	Id string `json:"id"`
 
@@ -6177,6 +6202,40 @@ type Runner struct {
 	// again after a turn failed. Empty (`version` "" and no checks) from a daemon that predates this field or hasn't
 	// checked yet. Omit in a status report to keep what it reported before.
 	Setup RunnerSetup `json:"setup"`
+}
+
+// RunnerHealth The hub's verdict on this machine's setup (#813), derived when you read the runner from what its daemon reported
+// (`setup`) and this hub's release: nothing is stored and no event is written. The server decides every ✓ and ✗; a
+// client only draws them. The checks have the same shape and the same words as `agent.checks` of
+// `get_onboarding_proof`, so one view draws both. It says nothing about presence: an offline runner can be healthy
+// (`presence` and `last_seen_at` tell when it was last there).
+type RunnerHealth struct {
+	// Checks `versions` first (the hub derives it by comparing the daemon's version with its own release; on a dev build it
+	// compares nothing and passes once the daemon has said which version it is), then the daemon's checks in the
+	// order it reported them (`skill`, `harness`, `daemon`). A runner that never reported its setup has `versions`
+	// only, failing.
+	Checks []RunnerHealthCheck `json:"checks"`
+
+	// Ok Every check passes. A runner that never reported its setup isn't ok.
+	Ok bool `json:"ok"`
+}
+
+// RunnerHealthCheck defines model for RunnerHealthCheck.
+type RunnerHealthCheck struct {
+	// Detail What is wrong, in the hub's own words; null when ok. Never a path or anything the machine said.
+	Detail *string `json:"detail"`
+
+	// Fix The command that fixes a failing check. For `versions`: `hub update --version v<this hub's release>` when the daemon
+	// runs another version (that machine has hub; the update restarts its daemon), the install command of this hub
+	// (`curl -fsSL <hub>/install | sh`) when the daemon never said its version, null on a dev build or when this hub has
+	// no install command. For the daemon's checks, as the daemon reported it. Null when ok or none was given.
+	Fix *string `json:"fix"`
+
+	// Key Open set, clients tolerate new keys: `versions` (derived by the hub), then the daemon's `skill`, `harness`, `daemon`.
+	Key string `json:"key"`
+
+	// Ok Passing. A check that was skipped (an earlier one failed) or never reported isn't.
+	Ok bool `json:"ok"`
 }
 
 // RunnerInventoryReportedPayload The payload of `runner.inventory_reported` (identity module): records what a runner can run: its harnesses, repos and isolation.
@@ -6611,15 +6670,33 @@ type ServerInfo struct {
 	// before 1.0), additive ones the minor (the patch before 1.0).
 	ApiVersion string `json:"api_version"`
 
-	// Dev True when the hub runs in dev mode (local login, no real authentication).
+	// Build What this hub binary is (#813): `release`, a tagged `X.Y.Z` build that has an installer, or `dev`, any other
+	// (untagged, built from source, `make dev`), which has none: people build `hub` from source. A dev build has no
+	// release version to compare a daemon's version with, so every daemon passes the `versions` check
+	// (`Runner.health`). Not `dev` mode.
+	Build ServerInfoBuild `json:"build"`
+
+	// Dev True when the hub runs in dev **mode** (local login, no real authentication). That is how it is run, not how it
+	// was built: see `build`. A release build can run in dev mode and a dev build can run for real.
 	Dev bool `json:"dev"`
+
+	// InstallCommand The one command that installs `hub` from this hub on another machine, `curl -fsSL <hub>/install | sh` (what
+	// `/install` serves), from the hub's public URL. Empty for a `dev` build, and for a release whose public URL isn't
+	// configured.
+	InstallCommand string `json:"install_command"`
 
 	// InstanceId Stable id of this hub installation.
 	InstanceId openapi_types.UUID `json:"instance_id"`
 
-	// Version Version of the hub binary.
+	// Version Version of the hub binary (`dev` or a git describe for a dev build).
 	Version string `json:"version"`
 }
+
+// ServerInfoBuild What this hub binary is (#813): `release`, a tagged `X.Y.Z` build that has an installer, or `dev`, any other
+// (untagged, built from source, `make dev`), which has none: people build `hub` from source. A dev build has no
+// release version to compare a daemon's version with, so every daemon passes the `versions` check
+// (`Runner.health`). Not `dev` mode.
+type ServerInfoBuild string
 
 // Session defines model for Session.
 type Session struct {

@@ -39,6 +39,8 @@ type Service struct {
 	allow  domain.AllowList // the environment's (WithAllowList); the database's is the Org's (ADR-0035)
 	dev    bool
 
+	hubURL, release string // this hub's public URL and release version, "" for none (WithHub)
+
 	instanceID  string               // the audience of runner assertions (WithInstanceID)
 	sessionLive auth.SessionLiveness // whether a session token's session still lives (WithSessionLiveness)
 }

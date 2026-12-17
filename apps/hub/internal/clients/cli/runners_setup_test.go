@@ -96,3 +96,31 @@ func TestTheDaemonsSetupChecksAreDoctorsMachineChecks(t *testing.T) {
 		t.Errorf("after the skill was installed: %+v", got[0])
 	}
 }
+
+// hub runners says what the hub decided about a daemon that doesn't match it, with the fix (#813), and nothing for one that does.
+func TestRunnersShowTheHubsVersionVerdict(t *testing.T) {
+	t.Parallel()
+	version := "0.83.0"
+	detail, fix := "Your daemon is version 0.4.35 and this hub is 0.4.36.", "hub update --version v0.4.36"
+	runner := func(id string, c client.RunnerHealthCheck) client.Runner {
+		return client.Runner{
+			Id: id, Name: id + "-box", Presence: client.RunnerPresenceIdle, Isolation: client.RunnerIsolation{Name: client.IsolationNone, Version: &version},
+			Health: client.RunnerHealth{Ok: c.Ok, Checks: []client.RunnerHealthCheck{c}},
+		}
+	}
+	var out bytes.Buffer
+	err := renderRunners(&out, []client.Runner{
+		runner("run_old", client.RunnerHealthCheck{Key: "versions", Detail: &detail, Fix: &fix}),
+		runner("run_fine", client.RunnerHealthCheck{Key: "versions", Ok: true}),
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if want := "✗ run_old (run_old-box): " + detail + "\n      fix: " + fix + "\n"; !strings.Contains(text, want) {
+		t.Errorf("missing %q in:\n%s", want, text)
+	}
+	if strings.Contains(text, "✗ run_fine") {
+		t.Errorf("a daemon that matches has no verdict line:\n%s", text)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/httpapi"
 	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi"
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi"
+	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
 	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
 	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
 	pushhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/push/httpapi"
@@ -34,6 +35,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/setuphealth"
 )
 
 // apiHandlers implements the generated StrictServerInterface by embedding one handler set per module.
@@ -255,7 +257,8 @@ type systemHandlers struct {
 }
 
 // newSystemHandlers serves doc, the embedded spec (apispec.Document), which nothing else may change.
-func newSystemHandlers(instanceID string, dev bool, doc map[string]any) (*systemHandlers, error) {
+// hub is this hub's URL and release version (onboardingConfig): a release has an installer, any other build none.
+func newSystemHandlers(instanceID string, dev bool, hub onboardingapp.Config, doc map[string]any) (*systemHandlers, error) {
 	id, err := uuid.Parse(instanceID)
 	if err != nil {
 		return nil, fmt.Errorf("instance id: %w", err)
@@ -266,9 +269,21 @@ func newSystemHandlers(instanceID string, dev bool, doc map[string]any) (*system
 			ApiVersion: apispec.Version(doc),
 			InstanceId: id,
 			Dev:        dev,
+			Build:      buildOf(hub.Version),
+			// Empty for a dev build and for a release that doesn't know its public URL (setuphealth.InstallCommand).
+			InstallCommand: setuphealth.InstallCommand(hub.HubURL, hub.Version),
 		},
 		spec: doc,
 	}, nil
+}
+
+// buildOf is what the hub binary is: a release when it has a release version (onboardingConfig leaves it empty for a dev
+// or untagged build), else a dev build. Not dev mode.
+func buildOf(release string) api.ServerInfoBuild {
+	if release != "" {
+		return api.ServerBuildRelease
+	}
+	return api.ServerBuildDev
 }
 
 func (s *systemHandlers) GetServerInfo(context.Context, api.GetServerInfoRequestObject) (api.GetServerInfoResponseObject, error) {

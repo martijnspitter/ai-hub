@@ -19,6 +19,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/runnerauth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/setuphealth"
 )
 
 // Runners (#11, ADR-0006, ADR-0011): an owner registers a runner's public key; the runner trades signed assertions
@@ -40,16 +41,24 @@ const RunnerStaleAfter = 90 * time.Second
 // WithInstanceID sets this hub's instance id: the audience runner assertions must name.
 func WithInstanceID(id string) Option { return func(s *Service) { s.instanceID = id } }
 
+// WithHub says this hub's public URL and release version ("" for a dev or untagged build, which has no release to compare a
+// daemon's version with and no installer): what the verdict on a runner's setup is derived from (RunnerView.Health, #813).
+func WithHub(publicURL, release string) Option {
+	return func(s *Service) { s.hubURL, s.release = publicURL, release }
+}
+
 // ErrInvalidRunnerAssertion is every refusal of create_runner_token: the caller learns nothing about which check
 // failed.
 var ErrInvalidRunnerAssertion = kernel.Unauthenticated("invalid_runner_assertion",
 	"the runner assertion is invalid, expired, replayed, or its runner is revoked",
 	"Sign a new assertion for this hub (aud = instance_id from GET /v1/info). If the runner was revoked, register it again with `hub daemon login`.")
 
-// RunnerView is a runner with when it was last seen (when it last used one of its tokens).
+// RunnerView is a runner with when it was last seen (when it last used one of its tokens) and the hub's verdict on its setup.
 type RunnerView struct {
 	Runner     store.Runner
 	LastSeenAt *time.Time
+	// Health is derived when the runner is read, from what its daemon reported and this hub's release: never stored.
+	Health setuphealth.Health
 }
 
 func runnerEvent(e kernel.Event) eventstore.NewEvent {
@@ -165,12 +174,22 @@ func (s *Service) withLastSeen(ctx context.Context, runners []store.Runner) ([]R
 	}
 	out := make([]RunnerView, len(runners))
 	for i, r := range runners {
-		out[i] = RunnerView{Runner: r}
+		out[i] = RunnerView{Runner: r, Health: s.healthOf(r)}
 		if t, ok := at[r.ID]; ok {
 			out[i].LastSeenAt = &t
 		}
 	}
 	return out, nil
+}
+
+// healthOf is the hub's verdict on a runner's setup (#813), from its daemon's report and this hub's release.
+func (s *Service) healthOf(r store.Runner) setuphealth.Health {
+	setup := SetupOf(r.Setup)
+	reported := make([]setuphealth.SetupCheck, len(setup.Checks))
+	for i, c := range setup.Checks {
+		reported[i] = setuphealth.SetupCheck{ID: c.ID, Status: c.Status, Fix: c.Fix}
+	}
+	return setuphealth.HealthOf(setup.Version, reported, s.hubURL, s.release)
 }
 
 // ListRunners returns a page of the runners of a's agent that aren't revoked, oldest first. The cursor is a runner id.
