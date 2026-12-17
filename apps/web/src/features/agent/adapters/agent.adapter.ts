@@ -55,6 +55,10 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 						keepAwake: r.keep_awake,
 						keepingAwake: r.keeping_awake,
 						canOpenViews: r.can_open_views,
+						version: r.setup.version,
+						healthy: r.health.ok,
+						checks: r.health.checks,
+						lastSeenAt: r.last_seen_at,
 					})),
 				);
 				after = page.next_cursor ?? undefined;

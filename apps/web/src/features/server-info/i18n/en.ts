@@ -11,6 +11,10 @@ export const en = {
 	"serverInfo.loading": "Loading…",
 	"serverInfo.failed": "Couldn't load the hub's info.",
 	"serverInfo.version": "Hub {version}",
+	"serverInfo.version.release": "Hub {version} · release",
+	"serverInfo.version.dev": "Hub {version} · dev build",
+	"serverInfo.noInstaller": "A dev build has no installer: people build hub from source.",
+	"serverInfo.install": "To add another machine, run this on it:",
 	"serverInfo.apiVersion": "API {version}",
 	"serverInfo.devMode": "dev mode",
 } as const;

@@ -42,6 +42,11 @@ interface AgentState {
 	readonly presence: Record<string, PresenceEntry>;
 	/** Your agent's runners by id; null until listed. */
 	readonly runners: Record<string, Runner> | null;
+	/**
+	 * An event since they were listed changed what the hub derives per runner (its health, when it was last seen), which no
+	 * event carries: read them again (#813).
+	 */
+	readonly runnersStale: boolean;
 	/** Your agent's thread sessions by id; null until listed. */
 	readonly sessions: Record<string, AgentSession> | null;
 	/** Your thread grants by id (#156); null until listed. */
@@ -54,6 +59,7 @@ const initialState: AgentState = {
 	myAgentId: null,
 	presence: {},
 	runners: null,
+	runnersStale: false,
 	sessions: null,
 	grants: null,
 	grantsStale: false,
@@ -73,10 +79,20 @@ const agentSlice = createSlice({
 			const runners: Record<string, Runner> = {};
 			for (const r of action.payload) {
 				const known = state.runners?.[r.id];
+				// A presence event that overtook the list wins for what it carries; the hub's verdict is only in the list.
 				runners[r.id] =
-					known && compareTimestamps(known.presenceChangedAt, r.presenceChangedAt) > 0 ? known : r;
+					known && compareTimestamps(known.presenceChangedAt, r.presenceChangedAt) > 0
+						? {
+								...known,
+								version: r.version,
+								healthy: r.healthy,
+								checks: r.checks,
+								lastSeenAt: r.lastSeenAt,
+							}
+						: r;
 			}
 			state.runners = runners;
+			state.runnersStale = false;
 		},
 		wakeGrantsLoaded(state, action: PayloadAction<readonly WakeGrant[]>) {
 			state.grants = Object.fromEntries(action.payload.map((g) => [g.id, g]));
@@ -109,7 +125,9 @@ const agentSlice = createSlice({
 							state.presence[agent_id] = { ...known, stale: true };
 						}
 						const runner = state.runners?.[runner_id];
+						// Going offline is when it was last seen, and the hub says when.
 						if (state.runners && runner) {
+							state.runnersStale ||= presence === "offline";
 							// Going offline releases the idle-sleep assertion.
 							state.runners[runner_id] = {
 								...runner,
@@ -139,7 +157,12 @@ const agentSlice = createSlice({
 								keepAwake: false,
 								keepingAwake: false,
 								canOpenViews: [],
+								version: "",
+								healthy: false,
+								checks: [],
+								lastSeenAt: null,
 							};
+							state.runnersStale = true;
 						}
 					} else if (isEventOfType(event, RUNNER_INVENTORY_REPORTED)) {
 						const {
@@ -153,7 +176,9 @@ const agentSlice = createSlice({
 							can_open_views,
 						} = event.payload;
 						const runner = state.runners?.[runner_id];
+						// Its setup (version, checks) may have changed with the inventory, and the verdict on it is the hub's.
 						if (state.runners && runner) {
+							state.runnersStale = true;
 							state.runners[runner_id] = {
 								...runner,
 								harnesses: [...(harnesses ?? [])],
@@ -267,6 +292,7 @@ export const selectMyAgentId = (state: AgentRootState) => state.agent.myAgentId;
 export const selectPresence = (state: AgentRootState, agentId: string | null) =>
 	agentId ? state.agent.presence[agentId] : undefined;
 export const selectRunners = (state: AgentRootState) => state.agent.runners;
+export const selectRunnersStale = (state: AgentRootState) => state.agent.runnersStale;
 export const selectSessions = (state: AgentRootState) => state.agent.sessions;
 export const selectWakeGrants = (state: AgentRootState) => state.agent.grants;
 export const selectWakeGrantsStale = (state: AgentRootState) => state.agent.grantsStale;

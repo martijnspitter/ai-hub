@@ -1,6 +1,7 @@
 // Settings → My agent → "Your machines" (#813): your agent's runners as the same rows /agent draws, kept current by the
-// event stream (no polling), with loading, failed (retry) and empty states. The server's verdict on versions and checks
-// arrives in a later part: the row shows none until the hub says them.
+// event stream (no polling), with loading, failed (retry) and empty states. The row draws the hub's verdict (ADR-0018):
+// the daemon's version, each failing check with its detail and fix, one quiet line when all pass, and, offline, when it
+// was last seen. The verdict is derived at read time, so a daemon's report makes the page read the runners again.
 import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Page, test } from "./fixtures";
 import {
@@ -14,6 +15,7 @@ import {
 	mockSession,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { quietPeriod } from "./settle";
 
 type Runner = components["schemas"]["Runner"];
 
@@ -68,7 +70,7 @@ test("Settings → My agent lists your agent's runners as rows, and follows them
 	await expect(rows).toContainText("pi");
 	await expect(rows).toContainText("nono 0.83.0");
 	await expect(rows).toContainText(webApp);
-	// The hub says nothing of versions or checks yet: none is drawn, and none is guessed.
+	// The hub says no version and no checks: none is drawn, and none is guessed.
 	await expect(rows.getByRole("list", { name: "Checks on your machine" })).toHaveCount(0);
 	await expect(rows.locator("[data-machine-version]")).toHaveCount(0);
 
@@ -89,6 +91,157 @@ test("Settings → My agent lists your agent's runners as rows, and follows them
 	);
 	await expect(card(page).getByText("No runner yet.")).toBeVisible();
 	await expect(card(page).getByRole("listitem")).toHaveCount(0);
+});
+
+const outdatedCheck = {
+	key: "versions",
+	ok: false,
+	detail: "Your daemon is version 0.3.5 and this hub is 0.4.0.",
+	fix: "hub update --version v0.4.0",
+};
+const passing = (...keys: string[]) =>
+	keys.map((key) => ({ key, ok: true, detail: null, fix: null }));
+
+const outdated: Runner = {
+	...laptop,
+	setup: { version: "0.3.5", checks: [] },
+	health: { ok: false, checks: [outdatedCheck, ...passing("skill", "harness", "daemon")] },
+};
+const current: Runner = {
+	...laptop,
+	setup: { version: "0.4.0", checks: [] },
+	health: { ok: true, checks: passing("versions", "skill", "harness", "daemon") },
+};
+
+test("an outdated daemon is a ✗ with the hub's words and the command that updates it", async ({
+	page,
+}) => {
+	await openSettings(page, [outdated]);
+	await page.goto("/settings/agent");
+
+	const row = card(page).locator('[data-machine="run_laptop"]');
+	await expect(row.locator("[data-machine-version]")).toHaveText("hub 0.3.5");
+	const checks = row.getByRole("list", { name: "Checks on your machine" });
+	await expect(checks.locator('[data-fact="versions"]')).toHaveAttribute("data-ok", "false");
+	await expect(checks).toContainText("Your daemon is version 0.3.5 and this hub is 0.4.0.");
+	await expect(checks).toContainText("hub update --version v0.4.0");
+	// A failing machine lists every check; the quiet line is for a healthy one.
+	await expect(checks.locator("[data-fact]")).toHaveCount(4);
+	await expect(row).not.toContainText("All checks pass");
+});
+
+test("a failing check shows what the daemon found and its fix, the passing ones stay quiet", async ({
+	page,
+}) => {
+	await openSettings(page, [
+		{
+			...current,
+			health: {
+				ok: false,
+				checks: [
+					...passing("versions"),
+					{
+						key: "skill",
+						ok: false,
+						detail: "The instructions for pi are out of date.",
+						fix: "hub skill install",
+					},
+					...passing("harness", "daemon"),
+				],
+			},
+		},
+	]);
+	await page.goto("/settings/agent");
+
+	const checks = card(page).getByRole("list", { name: "Checks on your machine" });
+	await expect(checks.locator('[data-ok="false"]')).toHaveCount(1);
+	await expect(checks.locator('[data-fact="skill"]')).toContainText(
+		"The instructions for pi are out of date.",
+	);
+	await expect(checks.locator('[data-fact="skill"]')).toContainText("hub skill install");
+});
+
+test("a machine whose checks all pass says so in one line", async ({ page }) => {
+	await openSettings(page, [current]);
+	await page.goto("/settings/agent");
+
+	const row = card(page).locator('[data-machine="run_laptop"]');
+	await expect(row.locator("[data-machine-version]")).toHaveText("hub 0.4.0");
+	await expect(row.locator("[data-fact]")).toHaveCount(1);
+	await expect(row.locator('[data-fact="checks"]')).toContainText("All checks pass");
+	await expect(row.locator('[data-fact="checks"]')).toHaveAttribute("data-ok", "true");
+});
+
+test("an offline machine says when it was last seen, and an unknown one that it never was", async ({
+	page,
+}) => {
+	await openSettings(page, [
+		{
+			...current,
+			presence: "offline",
+			presence_changed_at: "2026-12-09T10:00:00Z",
+			last_seen_at: "2026-12-09T09:30:00Z",
+		},
+		{ ...current, id: "run_new", name: "anna-new", presence: "offline", last_seen_at: null },
+		{ ...current, id: "run_on", name: "anna-on", presence: "idle" },
+	]);
+	await page.goto("/settings/agent");
+
+	const old = card(page).locator('[data-machine="run_laptop"]');
+	await expect(old).toContainText("last seen");
+	await expect(old).not.toContainText("since");
+	await expect(card(page).locator('[data-machine="run_new"]')).toContainText("never seen");
+	await expect(card(page).locator('[data-machine="run_on"]')).toContainText("since");
+});
+
+test("after hub update and a daemon restart the ✗ turns ✓ live, with one read and no polling", async ({
+	page,
+}) => {
+	const stream = await openSettings(page, []);
+	let listed: Runner = outdated;
+	let reads = 0;
+	await page.route(
+		(url) => url.pathname === "/v1/runners",
+		(route) => {
+			reads += 1;
+			return route.fulfill({ json: { data: [listed], next_cursor: null } });
+		},
+	);
+	await page.goto("/settings/agent");
+
+	const row = card(page).locator('[data-machine="run_laptop"]');
+	await expect(row.locator('[data-fact="versions"]')).toHaveAttribute("data-ok", "false");
+	await expect(row.locator("[data-machine-version]")).toHaveText("hub 0.3.5");
+	// The page's two cards (Your machines, Repos) list the runners once each.
+	await expect.poll(() => reads).toBe(2);
+
+	// The updated daemon reports its new version: the hub says so in the inventory event, and the verdict is read again.
+	listed = current;
+	stream.publish(
+		hubEvent(1, "runner.inventory_reported", "runner:run_laptop", {
+			runner_id: "run_laptop",
+			agent_id: annasAgent.id,
+			harnesses: ["pi"],
+			repos: [webApp],
+			isolation: "nono",
+			isolation_version: "0.83.0",
+			setup: { version: "0.4.0", checks: [] },
+		}),
+	);
+	await expect(row.locator('[data-fact="checks"]')).toContainText("All checks pass");
+	await expect(row.locator("[data-machine-version]")).toHaveText("hub 0.4.0");
+	await expect(row.locator('[data-ok="false"]')).toHaveCount(0);
+	await quietPeriod(page);
+	expect(reads).toBe(3);
+});
+
+test("the same rows are on /agent", async ({ page }) => {
+	await openSettings(page, [outdated]);
+	await page.goto("/agent");
+
+	const row = page.locator('[data-machine="run_laptop"]');
+	await expect(row.locator("[data-machine-version]")).toHaveText("hub 0.3.5");
+	await expect(row).toContainText("hub update --version v0.4.0");
 });
 
 test("with no machine the card says how to connect one", async ({ page }) => {
@@ -147,8 +300,9 @@ test("while the machines load the card says so", async ({ page }) => {
 for (const theme of ["light", "dark", "high-contrast"] as const) {
 	test(`the Your machines card in ${theme}`, async ({ page }) => {
 		await openSettings(page, [
-			laptop,
-			{ ...laptop, id: "run_pc", name: "anna-desktop", presence: "offline" },
+			current,
+			{ ...outdated, id: "run_srv", name: "anna-server" },
+			{ ...current, id: "run_pc", name: "anna-desktop", presence: "offline" },
 		]);
 		await page.goto("/settings/agent");
 		await page.evaluate(
@@ -156,7 +310,7 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 			theme,
 		);
 		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await expect(card(page).getByRole("listitem")).toHaveCount(2);
+		await expect(card(page).locator("[data-machine]")).toHaveCount(3);
 		await card(page).screenshot({ path: screenshotPath(`813-your-machines-${theme}.png`) });
 	});
 }

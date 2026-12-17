@@ -37,6 +37,10 @@ const runner: Runner = {
 	keepAwake: false,
 	keepingAwake: false,
 	canOpenViews: [],
+	version: "",
+	healthy: false,
+	checks: [],
+	lastSeenAt: null,
 };
 
 describe("actedNoteOf", () => {

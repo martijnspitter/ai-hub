@@ -28,7 +28,7 @@ const passing: MachineCheck[] = [
 	{ key: "daemon", ok: true, detail: "running as a service", fix: null },
 ];
 
-const online: MachineSource = { ...base, version: "0.4.0", checks: passing };
+const online: MachineSource = { ...base, version: "0.4.0", checks: passing, healthy: true };
 
 const offline: MachineSource = {
 	...base,
@@ -36,6 +36,7 @@ const offline: MachineSource = {
 	name: "adam-desktop",
 	presence: "offline",
 	presenceChangedAt: "2026-12-15T17:05:00Z",
+	lastSeenAt: "2026-12-15T17:04:00Z",
 	version: "0.4.0",
 	checks: [
 		...passing.slice(0, 3),

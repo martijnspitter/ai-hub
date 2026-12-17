@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Switch } from "@/shared/ui/switch";
 import type { MachineRowViewModel } from "../types/machines.types";
+import { FactView } from "./fact.view";
 import { MachineChecksView } from "./machine-checks.view";
 
 export interface MachineRowHandlers {
@@ -29,7 +30,7 @@ export function MachineRowView({
 			<div className="flex flex-wrap items-center gap-2">
 				<span className="font-medium">{machine.name}</span>
 				<Badge tone={machine.tone}>{machine.presence}</Badge>
-				<span className="text-ink-muted text-xs">{machine.since}</span>
+				<span className="text-ink-muted text-xs">{machine.seen}</span>
 				{machine.keepingAwake && <Badge tone="accent">{translate("machines.keepingAwake")}</Badge>}
 			</div>
 			<div className="flex flex-wrap items-center gap-1.5 text-ink-muted text-sm">
@@ -39,10 +40,19 @@ export function MachineRowView({
 					<Badge key={repo}>{repo}</Badge>
 				))}
 			</div>
-			{machine.version && (
-				<p className="text-ink-muted text-sm" data-machine-version="">
-					{machine.version}
-				</p>
+			{(machine.version || machine.allPass) && (
+				<div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+					{machine.version && (
+						<p className="text-ink-muted" data-machine-version="">
+							{machine.version}
+						</p>
+					)}
+					{machine.allPass && (
+						<ul aria-label={translate("machines.checks")}>
+							<FactView fact={machine.allPass} />
+						</ul>
+					)}
+				</div>
 			)}
 			{machine.checks.length > 0 && (
 				<div className="py-1.5">

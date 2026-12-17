@@ -3,6 +3,7 @@ import { createSessionTailLookup, type SessionTailLookup } from "../services/ses
 import {
 	selectMyAgentId,
 	selectRunners,
+	selectRunnersStale,
 	selectSessions,
 	selectWakeGrants,
 	selectWakeGrantsStale,
@@ -17,6 +18,11 @@ export function useMyAgentIdRepository(): string | null {
 /** Your agent's runners by id; null until listed. */
 export function useRunnersRepository(): Readonly<Record<string, Runner>> | null {
 	return useSelector(selectRunners);
+}
+
+/** Whether an event since they were listed means the runners must be read again (their health is the hub's). */
+export function useRunnersStaleRepository(): boolean {
+	return useSelector(selectRunnersStale);
 }
 
 /** Your agent's thread sessions by id; null until listed. */

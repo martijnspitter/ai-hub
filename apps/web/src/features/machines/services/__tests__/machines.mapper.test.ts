@@ -69,6 +69,42 @@ describe("machine rows", () => {
 		expect(row?.checks[1]?.srLabel).toBe("The daemon is running: passing");
 	});
 
+	it("draws one quiet line when the hub says every check passes, and the list while any fails", () => {
+		const checks = [
+			{ key: "versions", ok: true, detail: null, fix: null },
+			{ key: "daemon", ok: true, detail: null, fix: null },
+		];
+		const [healthy] = machineRowsViewModel([{ ...base, version: "0.4.0", checks, healthy: true }]);
+		expect(healthy?.checks).toEqual([]);
+		expect(healthy?.allPass).toMatchObject({ label: "All checks pass", ok: true });
+		expect(healthy?.allPass?.srLabel).toBe("All checks pass: passing");
+		expect(healthy?.version).toBe("hub 0.4.0");
+		const [failing] = machineRowsViewModel([
+			{
+				...base,
+				checks: [{ ...checks[0], ok: false, fix: "hub update" }, checks[1]],
+				healthy: false,
+			},
+		] as MachineSource[]);
+		expect(failing?.allPass).toBeNull();
+		expect(failing?.checks).toHaveLength(2);
+		// The hub's verdict decides, not the ✓s: nothing is said while it says nothing.
+		expect(machineRowsViewModel([{ ...base, checks }])[0]?.allPass).toBeNull();
+		expect(machineRowsViewModel([{ ...base, healthy: true }])[0]?.allPass).toBeNull();
+	});
+
+	it("says since when a machine is there, and when it was last seen once it is gone", () => {
+		const [online] = machineRowsViewModel([base]);
+		expect(online?.seen).toMatch(/^since /);
+		const [gone] = machineRowsViewModel([
+			{ ...base, presence: "offline", lastSeenAt: "2026-12-01T09:00:00Z" },
+		]);
+		expect(gone?.seen).toMatch(/^last seen /);
+		expect(gone?.seen).not.toContain("since");
+		const [never] = machineRowsViewModel([{ ...base, presence: "offline", lastSeenAt: null }]);
+		expect(never?.seen).toBe("never seen");
+	});
+
 	it("shows a check it doesn't know as its key", () => {
 		expect(checkViewModel({ key: "gpu", ok: false, detail: null, fix: "buy one" })).toMatchObject({
 			label: "gpu",

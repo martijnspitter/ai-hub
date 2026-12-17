@@ -47,14 +47,27 @@ const presenceTones: Record<MachinePresence, MachineTone> = {
 	offline: "neutral",
 };
 
+/** Where a machine was last: "since …" while it is there; once it is gone, when the hub last heard from it. */
+function seenText(machine: MachineSource): string {
+	if (machine.presence !== "offline") {
+		return translate("machines.since", { time: formatDateTime(machine.presenceChangedAt) });
+	}
+	return machine.lastSeenAt
+		? translate("machines.lastSeen", { time: formatDateTime(machine.lastSeenAt) })
+		: translate("machines.neverSeen");
+}
+
 /** A machine's row: its presence, harnesses, sandbox, repos, and what the hub says of its version and setup. */
 function machineRowViewModel(machine: MachineSource): MachineRowViewModel {
+	const checks = (machine.checks ?? []).map(checkViewModel);
+	// The hub says whether all pass; a client never counts ✓s to decide it.
+	const allPass = machine.healthy === true && checks.length > 0;
 	return {
 		id: machine.id,
 		name: machine.name,
 		presence: translate(`machines.presence.${machine.presence}`),
 		tone: presenceTones[machine.presence],
-		since: translate("machines.since", { time: formatDateTime(machine.presenceChangedAt) }),
+		seen: seenText(machine),
 		harnesses:
 			machine.harnesses.length > 0
 				? machine.harnesses.join(translate("chat.separator"))
@@ -68,7 +81,8 @@ function machineRowViewModel(machine: MachineSource): MachineRowViewModel {
 					}).trim(),
 		repos: machine.repos,
 		version: machine.version ? translate("machines.version", { version: machine.version }) : null,
-		checks: (machine.checks ?? []).map(checkViewModel),
+		checks: allPass ? [] : checks,
+		allPass: allPass ? factViewModel("checks", translate("machines.allPass"), true) : null,
 		keepAwake: machine.keepAwake,
 		keepingAwake: machine.keepingAwake,
 	};

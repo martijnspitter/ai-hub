@@ -7,11 +7,16 @@ import { ListThreadSessionsCommand } from "../commands/list-thread-sessions.comm
 import { ListWakeGrantsCommand } from "../commands/list-wake-grants.command";
 import type { AgentPresence, AgentSession, Runner, WakeGrant } from "../types/agent.types";
 
+/** How long after an event that changes a runner's health the runners are read again: a daemon's report comes as a burst. */
+export const runnersDebounceMs = 400;
+
 export interface IAgentService {
 	/** Reads an agent's presence. */
 	loadPresence(agentId: string): Promise<CommandResult<AgentPresence>>;
 	/** Reads your agent's runners. */
 	loadRunners(): Promise<CommandResult<Runner[]>>;
+	/** The same read in the background, after an event changed what the hub derives: a failure raises no notice. */
+	loadRunnersQuietly(): Promise<CommandResult<Runner[]>>;
 	/** Reads your agent's thread sessions. */
 	loadSessions(): Promise<CommandResult<AgentSession[]>>;
 	/**
@@ -38,6 +43,10 @@ export class AgentService implements IAgentService {
 
 	loadRunners(): Promise<CommandResult<Runner[]>> {
 		return this.#bus.execute(ListRunnersCommand());
+	}
+
+	loadRunnersQuietly(): Promise<CommandResult<Runner[]>> {
+		return this.#bus.execute(withQuietFailure(ListRunnersCommand()));
 	}
 
 	loadSessions(): Promise<CommandResult<AgentSession[]>> {
