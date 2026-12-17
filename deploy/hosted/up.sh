@@ -1,8 +1,11 @@
 #!/bin/sh
-# Starts or upgrades the hosted hub (#29): the version is the checkout's commit, so there is nothing to set by hand.
+# Starts or upgrades the hosted hub (#29): the version is the checkout's release tag when it sits exactly on one (a
+# release build: the hub serves /install and the Get started checklist shows the one command), else its commit. There is
+# nothing to set by hand.
 # When a hub already runs on the database, it dumps the database first (there is no downgrade: going back is restoring
 # that dump). Then it builds the image and replaces only what changed. Run it from anywhere:
-#   git pull && deploy/hosted/up.sh
+#   git fetch --tags && git checkout vX.Y.Z && deploy/hosted/up.sh     (a release)
+#   git checkout main && git pull && deploy/hosted/up.sh                (main: a dev build, no installer)
 set -eu
 cd "$(dirname "$0")"
 
@@ -12,9 +15,11 @@ if [ ! -f .env ] || [ ! -f config/hub.env ]; then
 	exit 1
 fi
 
-version=$(git rev-parse --short HEAD)
-if [ -n "$(git status --porcelain --untracked-files=no -- ../..)" ]; then
-	version="$version-modified"
+dirty=$(git status --porcelain --untracked-files=no -- ../..)
+version=$(git describe --tags --exact-match --match 'v[0-9]*.[0-9]*.[0-9]*' HEAD 2>/dev/null || git rev-parse --short HEAD)
+if [ -n "$dirty" ]; then
+	# Local changes: not the release, whatever the tag says.
+	version="$(git rev-parse --short HEAD)-modified"
 fi
 export HUB_VERSION="$version"
 
