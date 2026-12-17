@@ -6225,8 +6225,10 @@ type RunnerHealthCheck struct {
 	// Detail What is wrong, in the hub's own words; null when ok. Never a path or anything the machine said.
 	Detail *string `json:"detail"`
 
-	// Fix The command that fixes a failing check: for `versions` the install command of this hub (`curl -fsSL <hub>/install | sh`),
-	// null when this hub has none; for the daemon's checks as the daemon reported it. Null when ok or none was given.
+	// Fix The command that fixes a failing check. For `versions`: `hub update --version v<this hub's release>` when the daemon
+	// runs another version (that machine has hub; the update restarts its daemon), the install command of this hub
+	// (`curl -fsSL <hub>/install | sh`) when the daemon never said its version, null on a dev build or when this hub has
+	// no install command. For the daemon's checks, as the daemon reported it. Null when ok or none was given.
 	Fix *string `json:"fix"`
 
 	// Key Open set, clients tolerate new keys: `versions` (derived by the hub), then the daemon's `skill`, `harness`, `daemon`.

@@ -57,7 +57,7 @@ func TestListRunnersCarriesTheHubsVerdictOnEachRunner(t *testing.T) {
 	// An older daemon: the hub says which versions, in its own words, and how to fix it.
 	reportSetup(t, daemon, client.RunnerPresenceIdle, "0.4.35", setupChecks(client.RunnerSetupOk)...)
 	h = healthOf(t, anna)
-	if h.Ok || line(h) != "✗versions ✓skill ✓harness ✓daemon" || *h.Checks[0].Detail != "Your daemon is version 0.4.35 and this hub is 0.4.36." || *h.Checks[0].Fix != install {
+	if h.Ok || line(h) != "✗versions ✓skill ✓harness ✓daemon" || *h.Checks[0].Detail != "Your daemon is version 0.4.35 and this hub is 0.4.36." || *h.Checks[0].Fix != "hub update --version v0.4.36" {
 		t.Fatalf("outdated: %+v", h)
 	}
 	if c := h.Checks[1]; c.Detail != nil || c.Fix != nil {

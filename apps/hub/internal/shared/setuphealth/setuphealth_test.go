@@ -38,8 +38,8 @@ func TestHealthOf(t *testing.T) {
 	}{
 		{"matching", "0.4.36", "0.4.36", allOK(), true, "✓versions ✓skill ✓harness ✓daemon", "", ""},
 		{"a leading v on either side is no difference", "v0.4.36", "0.4.36", allOK(), true, "✓versions ✓skill ✓harness ✓daemon", "", ""},
-		{"outdated", "0.4.35", "0.4.36", allOK(), false, "✗versions ✓skill ✓harness ✓daemon", "Your daemon is version 0.4.35 and this hub is 0.4.36.", install},
-		{"ahead of the hub is no match either", "0.4.37", "0.4.36", allOK(), false, "✗versions ✓skill ✓harness ✓daemon", "Your daemon is version 0.4.37 and this hub is 0.4.36.", install},
+		{"outdated", "0.4.35", "0.4.36", allOK(), false, "✗versions ✓skill ✓harness ✓daemon", "Your daemon is version 0.4.35 and this hub is 0.4.36.", "hub update --version v0.4.36"},
+		{"ahead of the hub is no match either", "0.4.37", "0.4.36", allOK(), false, "✗versions ✓skill ✓harness ✓daemon", "Your daemon is version 0.4.37 and this hub is 0.4.36.", "hub update --version v0.4.36"},
 		{"never reported", "", "0.4.36", nil, false, "✗versions", "Your daemon hasn't said which version it is yet. Update hub on that machine, then start its daemon again.", install},
 		{"a dev build compares nothing", "0.1.0-3-gabc", "", allOK(), true, "✓versions ✓skill ✓harness ✓daemon", "", ""},
 		{"a dev build still wants a version", "", "", nil, false, "✗versions", "Your daemon hasn't said which version it is yet. Update hub on that machine, then start its daemon again.", ""},

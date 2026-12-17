@@ -101,7 +101,7 @@ func TestTheDaemonsSetupChecksAreDoctorsMachineChecks(t *testing.T) {
 func TestRunnersShowTheHubsVersionVerdict(t *testing.T) {
 	t.Parallel()
 	version := "0.83.0"
-	detail, fix := "Your daemon is version 0.4.35 and this hub is 0.4.36.", "curl -fsSL https://hub.acme.example/install | sh"
+	detail, fix := "Your daemon is version 0.4.35 and this hub is 0.4.36.", "hub update --version v0.4.36"
 	runner := func(id string, c client.RunnerHealthCheck) client.Runner {
 		return client.Runner{
 			Id: id, Name: id + "-box", Presence: client.RunnerPresenceIdle, Isolation: client.RunnerIsolation{Name: client.IsolationNone, Version: &version},

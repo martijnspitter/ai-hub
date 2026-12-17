@@ -281,9 +281,9 @@ func TestAFailingCheckHasTheHubsWordsAndTheDaemonsFix(t *testing.T) {
 	if got[0].Detail != "" || got[0].Fix != "" {
 		t.Fatalf("a passing check says nothing: %+v", got[0])
 	}
-	// A version that doesn't match is fixed by installing this hub's release again.
+	// A version that doesn't match is fixed by updating hub on that machine to this hub's release (#813).
 	m = laptop(func(m *Machine) { m.SetupVersion = "0.4.30" })
-	if v := BuildProof(anna(false), proofCtx(m)).Agent.Checks[0]; v.Fix != "curl -fsSL https://hub.acme.test/install | sh" || !strings.Contains(v.Detail, "0.4.30") {
+	if v := BuildProof(anna(false), proofCtx(m)).Agent.Checks[0]; v.Fix != "hub update --version v0.4.36" || !strings.Contains(v.Detail, "0.4.30") {
 		t.Fatalf("%+v", v)
 	}
 }

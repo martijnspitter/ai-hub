@@ -69,7 +69,9 @@ func AllOK(checks []Check) bool {
 }
 
 // VersionCheck compares the daemon's version with the hub's release. On a dev build (release "") it compares nothing and
-// passes, once the daemon has said which version it is.
+// passes, once the daemon has said which version it is. The fix of a daemon on another version is `hub update --version`
+// with this hub's release: that machine has hub already, and it restarts the daemon on the new binary (#686); pinned,
+// so it never goes past this hub. A daemon that never said its version gets the install command.
 func VersionCheck(daemon, release, install string) Check {
 	check := Check{Key: KeyVersions, OK: true}
 	switch {
@@ -78,10 +80,22 @@ func VersionCheck(daemon, release, install string) Check {
 	case release != "" && strings.TrimPrefix(daemon, "v") != strings.TrimPrefix(release, "v"):
 		check.OK, check.Detail = false, fmt.Sprintf("Your daemon is version %s and this hub is %s.", strings.TrimPrefix(daemon, "v"), strings.TrimPrefix(release, "v"))
 	}
-	if !check.OK {
+	switch {
+	case check.OK:
+	case daemon == "":
 		check.Fix = install
+	default:
+		check.Fix = UpdateCommand(release)
 	}
 	return check
+}
+
+// UpdateCommand is the command that brings hub on a machine to this hub's release ("" for none).
+func UpdateCommand(release string) string {
+	if release == "" {
+		return ""
+	}
+	return "hub update --version v" + strings.TrimPrefix(release, "v")
 }
 
 // DetailOf is the hub's own words for a failing check; never what the machine said.
