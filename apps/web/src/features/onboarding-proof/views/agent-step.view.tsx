@@ -1,8 +1,7 @@
-import { translate } from "@/core/i18n/translate";
+import { MachineChecksView } from "@/features/machines";
 import { Badge } from "@/shared/ui/badge";
 import type { AgentStepViewModel } from "../types/proof.types";
-import { ProofCommandView } from "./proof-command.view";
-import { ProofFactView, ProofStepFrameView } from "./proof-step-frame.view";
+import { ProofStepFrameView } from "./proof-step-frame.view";
 
 /**
  * Your agent is running: live presence, and the daemon's setup checks, each ✗ with the command that fixes it. It is
@@ -17,21 +16,7 @@ export function AgentStepView({ step }: { step: AgentStepViewModel }) {
 				{step.where && <span className="text-ink-muted">{step.where}</span>}
 			</div>
 			{step.state !== "done" && step.checks.length > 0 && (
-				<ul aria-label={translate("onboarding.proof.agent.checks")} className="flex flex-col gap-3">
-					{step.checks.map((check) => (
-						<ProofFactView key={check.key} fact={check}>
-							{check.detail && <p className="pl-6 text-ink-muted text-sm">{check.detail}</p>}
-							{check.fix && (
-								<div className="pl-6">
-									<ProofCommandView
-										label={translate("onboarding.proof.agent.fix")}
-										command={check.fix}
-									/>
-								</div>
-							)}
-						</ProofFactView>
-					))}
-				</ul>
+				<MachineChecksView checks={step.checks} />
 			)}
 		</ProofStepFrameView>
 	);

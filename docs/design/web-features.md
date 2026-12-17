@@ -227,7 +227,16 @@ Entry point of onboarding: `GetStartedCardView`.
 
 ## agent
 Your agent's cockpit `/agent`: shows "acted before saying what it would do" (#608) per session and, above the list, how many open sessions have it (ended ones aren't counted); projects `thread_session.acted_before_saying` (+1 turn, last tool) and `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
-again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`.
+again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`. Your agent's runners (`list_runners`, kept current by `runner.*`, no polling)
+are `RunnerListView`: the `machines` rows with loading, failed (retry) and empty (`RunnerCommandsView`); `/agent` shows it under "Runners" and Settings → My agent as the
+"Your machines" card (`YourMachinesCardView`, #813).
+
+## machines
+One row for a machine your agent runs on (#813, `MachineRowView`): name, online/offline and since, harnesses, sandbox, repos, the `hub` version, the setup checks
+(`MachineChecksView`: each ✓ or ✗ with what was found and, for a ✗, the command that fixes it) and the keep-awake switch. A leaf feature: `agent` draws the list from the runners
+it holds, `onboarding-proof` draws the same check lines (and `FactView`, `CommandView`) in Get started, so the three never differ. The hub decides every ✓ and ✗ (ADR-0018):
+`MachineSource.version` and `.checks` carry its verdict, and the row shows neither while they are absent (the runner's `setup` and the hub's `Runner.health` wire in part 2 of #813).
+The workshop's specimens (`machines-specimens`): online, offline, outdated with `hub update`, a failing check with its detail and fix, nothing reported, no machine, a phone's width.
 
 ## profiles
 `/agents/$agentId` (`get_agent_profile`; `agent.profile_updated` changes name and written part, the hub derives the repos),
@@ -249,7 +258,7 @@ All set after the list; the card on the home page keeps counting the hub's items
 ## onboarding-proof
 The checklist's proof steps (#800): **Set up your machine** (the one `curl -fsSL <hub>/install | sh`, copyable; ✓ when the
 CLI signed in and a runner is registered; a hub that isn't a release build has no installer, and the step says to build hub from a checkout),
-**Your agent is running** (live: online, last seen, the daemon's `setup` checks each ✓/✗ with its fix command, plus the `versions` check the
+**Your agent is running** (live: online, last seen, the daemon's `setup` checks each ✓/✗ with its fix command, drawn by `machines`' check lines (`MachineChecksView`), plus the `versions` check the
 hub derives; ✓ only online with every check passing, and it shows again if that breaks), **Test it** (a prefilled, editable first
 message to your agent; then four stages, waiting for your machine → picked up by `<runner>` → your agent is
 working → answered in `N` s; a stalled stage says why: machine offline → `hub daemon status`, session failed → its error and
@@ -526,4 +535,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages, each a `SettingsPage` of `SettingsCard`s on a full-width grid (#802, `04-design-language.md` §10b: small cards two per row, tables and lists wide, one column on a phone; each feature's settings view is a card or several, `contents`-wrapped; `SettingsCard` and `SettingsPage` are `shared/ui`) (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the Get started proof steps' (`onboarding-specimens`, #800: each step ✓ and ✗, the test's stages and a stall for each reason, All set, a phone's width), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the Get started proof steps' (`onboarding-specimens`, #800: each step ✓ and ✗, the test's stages and a stall for each reason, All set, a phone's width), a machine's row (`machines-specimens`, #813: online, offline, outdated, a failing check, no machine, a phone's width), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

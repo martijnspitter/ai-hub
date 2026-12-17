@@ -1,15 +1,14 @@
 import { translate } from "@/core/i18n/translate";
-import { RunnerCommandsView } from "@/features/onboarding";
 import { cx } from "@/shared/lib/cx";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Selectable } from "@/shared/ui/selectable";
-import { Switch } from "@/shared/ui/switch";
 import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
 import { ActedNoteView } from "./acted-note.view";
 import { AgentPresenceView } from "./agent-presence.view";
+import { RunnerListView } from "./runner-list.view";
 
 /** My agent: its presence, the runners it runs on, its thread sessions and your thread grants. Only you see this (ADR-0006). */
 export function AgentCockpitView() {
@@ -47,56 +46,7 @@ export function AgentCockpitView() {
 				>
 					{translate("agent.runners.title")}
 				</h2>
-				{viewModel.runners.status === "loading" && (
-					<p className="text-ink-muted">{translate("agent.loading")}</p>
-				)}
-				{viewModel.runners.status === "failed" && (
-					<div className="flex items-center gap-3">
-						<p className="text-danger">{translate("agent.runners.failed")}</p>
-						<Button onClick={handlers.onRetryRunners}>{translate("common.retry")}</Button>
-					</div>
-				)}
-				{viewModel.runners.status === "ready" && viewModel.runners.list.length === 0 && (
-					<RunnerCommandsView />
-				)}
-				<ul aria-label={translate("agent.runners.title")} className="flex flex-col gap-2">
-					{viewModel.runners.list.map((runner) => (
-						<li
-							key={runner.id}
-							className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
-						>
-							<div className="flex items-center gap-2">
-								<span className="font-medium">{runner.name}</span>
-								<Badge tone={runner.tone}>{runner.presence}</Badge>
-								<span className="text-ink-muted text-xs">{runner.since}</span>
-								{runner.keepingAwake && (
-									<Badge tone="accent">{translate("agent.runner.keepingAwake")}</Badge>
-								)}
-							</div>
-							<div className="flex flex-wrap items-center gap-1.5 text-ink-muted text-sm">
-								<span>{runner.harnesses}</span>
-								<Badge>{runner.isolation}</Badge>
-								{runner.repos.map((repo) => (
-									<Badge key={repo}>{repo}</Badge>
-								))}
-							</div>
-							<label className="flex items-start gap-2 text-sm">
-								<Switch
-									checked={runner.keepAwake}
-									disabled={viewModel.keepAwakePending}
-									onCheckedChange={(on) => handlers.onKeepAwake(runner.id, on)}
-									aria-label={translate("agent.runner.keepAwake")}
-								/>
-								<span className="flex flex-col">
-									<span>{translate("agent.runner.keepAwake")}</span>
-									<span className="text-ink-muted text-xs">
-										{translate("agent.runner.keepAwakeHelp")}
-									</span>
-								</span>
-							</label>
-						</li>
-					))}
-				</ul>
+				<RunnerListView />
 			</section>
 
 			<section aria-labelledby="agent-sessions" className="flex flex-col gap-2">

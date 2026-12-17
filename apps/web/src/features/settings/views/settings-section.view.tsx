@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { YourMachinesCardView } from "@/features/agent";
 import { AuditLogView } from "@/features/audit";
 import { ConnectionsView } from "@/features/connections";
 import { HubCommandsSettingsView } from "@/features/hub-commands";
@@ -34,6 +35,7 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 				<>
 					<AgentProfileEditorView />
 					<SwarmSettingsView />
+					<YourMachinesCardView />
 					<PlacementsView />
 					<AgentUsageView />
 				</>

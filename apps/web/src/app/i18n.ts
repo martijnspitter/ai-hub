@@ -21,6 +21,8 @@ import { en as extensions } from "@/features/extensions/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
 import { en as hubCommands } from "@/features/hub-commands/i18n/en";
 import { en as inbox } from "@/features/inbox/i18n/en";
+import { en as machines } from "@/features/machines/i18n/en";
+import { en as machinesSpecimens } from "@/features/machines-specimens/i18n/en";
 import { en as members } from "@/features/members/i18n/en";
 import { en as newThread } from "@/features/new-thread/i18n/en";
 import { en as newThreadSpecimens } from "@/features/new-thread-specimens/i18n/en";
@@ -86,6 +88,8 @@ export const translations = mergeTranslations(
 	designsSpecimens,
 	onboardingProof,
 	onboardingSpecimens,
+	machines,
+	machinesSpecimens,
 	scheduledMessages,
 	referenceTagSpecimens,
 	scheduledMessagesSpecimens,

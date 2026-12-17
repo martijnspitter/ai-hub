@@ -11,8 +11,6 @@ export const en = {
 	"onboarding.ago.hours": "{n} h ago",
 	"onboarding.ago.days": "{n} d ago",
 	"onboarding.proof.sr": "{label}: {status}",
-	"onboarding.proof.passing": "passing",
-	"onboarding.proof.failing": "failing",
 	"onboarding.proof.machine.label": "Set up your machine",
 	"onboarding.proof.machine.hint":
 		"Run this once in a terminal on the machine your agent will work on. It installs hub, signs you in and starts your agent there.",
@@ -26,16 +24,10 @@ export const en = {
 	"onboarding.proof.agent.label": "Your agent is running",
 	"onboarding.proof.agent.hint":
 		"Live from your machine: this ticks while your agent is online and every check passes, and shows again if that breaks.",
-	"onboarding.proof.agent.checks": "Checks on your machine",
-	"onboarding.proof.agent.fix": "Fix it with",
 	"onboarding.proof.presence.online": "Online",
 	"onboarding.proof.presence.offline": "Offline",
 	"onboarding.proof.presence.neverSeen": "Not seen yet",
 	"onboarding.proof.lastSeen": "Last seen {ago}",
-	"onboarding.proof.check.versions": "hub and daemon versions match this hub",
-	"onboarding.proof.check.harness": "Your harness is found and starts",
-	"onboarding.proof.check.skill": "The instructions hub gives your agent are installed and current",
-	"onboarding.proof.check.daemon": "The daemon is running",
 	"onboarding.proof.test.label": "Test it",
 	"onboarding.proof.test.hint":
 		"Send your agent a first message and watch it go. It is a normal message from you in My agent; change the words if you want.",

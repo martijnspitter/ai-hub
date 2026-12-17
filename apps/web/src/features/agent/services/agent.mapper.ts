@@ -6,7 +6,7 @@ import { paths } from "@/shared/lib/paths";
 import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { BadgeTone } from "@/shared/ui/badge";
-import type { AgentSession, Presence, Runner, SessionState, WakeGrant } from "../types/agent.types";
+import type { AgentSession, Presence, SessionState, WakeGrant } from "../types/agent.types";
 import { type SessionTail, type SessionTailLookup, sessionTailRun } from "./session-tail.mapper";
 
 export interface PresenceViewModel {
@@ -54,50 +54,6 @@ export function presenceViewModel(presence: Presence, since: string | null): Pre
 				hint: translate("agent.presence.offlineHint"),
 			};
 	}
-}
-
-export interface RunnerViewModel {
-	readonly id: string;
-	readonly name: string;
-	readonly presence: string;
-	readonly tone: BadgeTone;
-	readonly since: string;
-	readonly harnesses: string;
-	/** "nono 0.83.0", or "no isolation". */
-	readonly isolation: string;
-	readonly repos: readonly string[];
-	/** The owner's keep-awake setting, as the switch shows it. */
-	readonly keepAwake: boolean;
-	/** The daemon is keeping the computer awake now. */
-	readonly keepingAwake: boolean;
-}
-
-/** Your agent's runners, working ones first, then idle, then offline; by name within each. */
-export function runnersViewModel(runners: readonly Runner[]): RunnerViewModel[] {
-	const rank: Record<Presence, number> = { working: 0, idle: 1, offline: 2 };
-	return [...runners]
-		.sort((a, b) => rank[a.presence] - rank[b.presence] || a.name.localeCompare(b.name))
-		.map((r) => ({
-			id: r.id,
-			name: r.name,
-			presence: translate(`agent.presence.${r.presence}`),
-			tone: presenceTones[r.presence],
-			since: translate("agent.runner.since", { time: formatDateTime(r.presenceChangedAt) }),
-			harnesses:
-				r.harnesses.length > 0
-					? r.harnesses.join(translate("chat.separator"))
-					: translate("agent.none"),
-			isolation:
-				r.isolation.name === "none"
-					? translate("agent.runner.isolation.none")
-					: translate("agent.runner.isolation", {
-							name: r.isolation.name,
-							version: r.isolation.version,
-						}).trim(),
-			repos: r.repos,
-			keepAwake: r.keepAwake,
-			keepingAwake: r.keepingAwake,
-		}));
 }
 
 const stateTones: Record<SessionState, BadgeTone> = {
