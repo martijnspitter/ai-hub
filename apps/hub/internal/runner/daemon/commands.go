@@ -325,7 +325,7 @@ func (d *Daemon) runCommandTurn(ctx context.Context, threadID string, run *comma
 	var none *noCheckoutError
 	switch {
 	case errors.As(err, &failed):
-		return turnFailed, &refusal{"couldn't clone the thread's repo on this machine: " + failed.reason}
+		return turnFailed, &refusal{"this machine can't reach " + client.ShortRepo(failed.repo)}
 	case errors.As(err, &none):
 		return turnFailed, &refusal{"this runner has no checkout of " + none.repo}
 	case err != nil:
@@ -361,7 +361,7 @@ func (d *Daemon) runCommandTurn(ctx context.Context, threadID string, run *comma
 	}
 	_, err = d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, false), execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: run.channelID, trigger: threadID,
-		mode: client.WakeModeTalk, dir: c.home.Dir, repo: c.repo, model: d.model(ctx, false), tokenFile: tokenFile, usage: &usage,
+		mode: client.WakeModeTalk, dir: c.home.Dir, repo: c.repo, missing: c.home.missing, model: d.model(ctx, false), tokenFile: tokenFile, usage: &usage,
 		prompt:         d.cfg.Recipe.CommandPrompt(threadID, run.ref(), run.inv.Invoker.DisplayName, run.inv.Source == client.CommandSourceHub, run.prompt),
 		commandContext: run.context,
 	}, log)

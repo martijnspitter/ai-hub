@@ -165,10 +165,20 @@ and `HUB_TRIGGER` for the loop guard (below).
     URL carries no credentials, git may not prompt, nothing of the hub's (`HUB_*`) is in its environment. A clone is never edited: work
     sessions run in a worktree per thread of it (talk mode reads it), and it is **fetched before each turn** and fast-forwarded, so a new
     worktree starts from the remote's current branch (offline: it works with what the clone has). A clone that fails (no access, no
-    network) is told in the thread (`Can't clone <owner>/<name> on this machine: <reason>`; the reason is git's own words with
-    control characters, URL credentials and local paths removed, and short), no session starts, the items are done and the next wake
-    tries again; a partial clone is never left behind. A repo whose placement is a folder that isn't ok is not cloned (the "no checkout"
-    refusal above).
+    network, a private repo the person who runs the daemon can't read) never leaves a partial clone, and **never puts git's words in a
+    message** (#814): the reason (control characters, URL credentials and local paths removed, short) is in the daemon's log only.
+    What happens next depends on the turn:
+    - **Work mode** (the owner's own message) is refused: no session starts outside the repo, the items are done, and the thread is told in the
+      hub's words ("Your agent's machine can't reach `<owner>/<name>` (it is private, or the git credentials of the person who runs the daemon
+      have no access to it)", with what to do: ask for access, `hub runner repos set`, or ask from a channel bound to a repo you can read). The
+      next message tries the clone again.
+    - **Talk mode and commands** fall back to the thread's **scratch folder** (`scratch.go`; the same when a repo has no checkout at all: a
+      folder the owner chose that isn't there). It is `<managed clones' root>/.scratch/<thread id>`, empty, never a checkout and never another
+      repo's home (the agent would read the wrong code). One per thread, not one shared: a harness keys its sessions by folder, so a resumed
+      session goes back to the folder it started in, and one thread's files never reach another. The session records no repo (`HUB_REPO` is
+      unset) and its prompt carries a note: there is no checkout of `<owner>/<name>` on this machine, work without the code and say so if the
+      ask needs it. **The clone is not retried per turn**: a session that started in the scratch folder is resumed there without asking; a new
+      session (the old one went idle) tries the clone again, so access granted later is picked up. A scan of the clones skips `.scratch`.
   - **Inventory and routing:** besides the repos it **has** (`repos`: every home's remotes, the managed clones included), the runner
     reports the org repos it **can serve** (`can_serve`: those, and every one whose placement is automatic) and the **disk its managed
     clones use** (`managed_clones_bytes`, measured at most every ten minutes). Remotes and a number, never a path. The hub's routing

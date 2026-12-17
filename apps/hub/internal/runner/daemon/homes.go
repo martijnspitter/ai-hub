@@ -22,6 +22,9 @@ type Home struct {
 	Explicit bool
 	// Managed is a clone the daemon made itself for a repo whose placement is automatic (#603, managed.go).
 	Managed bool
+	// missing is the repo this folder stands in for: the thread's repo, which this machine can't clone or has no
+	// checkout of (#814). Set only on a thread's scratch folder (scratch.go); the turn's prompt says so.
+	missing string
 }
 
 // repo is the repo the home's sessions work in by default: its first remote's.
@@ -114,7 +117,7 @@ func (e *noCheckoutError) Error() string {
 	return "this runner has no checkout of " + client.ShortRepo(e.repo) + " (" + e.repo + ")"
 }
 
-// refusalBody is what the daemon says in a thread it won't start a session for. Only the normalised remote: never a
+// refusalBody is what the daemon says in a thread it won't start a work session for. Only the normalised remote: never a
 // local path (ADR-0013).
 func (e *noCheckoutError) refusalBody() string {
 	return fmt.Sprintf("This runner has no checkout of `%s`, so I didn't start a session for this thread. "+

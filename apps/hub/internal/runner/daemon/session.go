@@ -37,7 +37,8 @@ var errBusy = errors.New("the thread's session is held elsewhere")
 // over to a talk turn, nor the other way round. Either way this process holds it until it releases it.
 //
 // The home comes from the repo cascade (pickHome); a resumed session keeps the repo it started with, so it goes back to
-// the same repo's folder (#518). A thread whose repo no home has is refused (noCheckoutError) before a session starts.
+// the same repo's folder (#518). A thread whose repo no home has is refused (noCheckoutError) before a work session
+// starts; a talk session (a command's too) works in the thread's scratch folder instead (#814, scratch.go).
 func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode client.WakeMode) (claimed, error) {
 	resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{ThreadId: &threadID})
 	if err != nil {
@@ -53,9 +54,9 @@ func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode cli
 		}
 		otherRunner := s.RunnerId != nil && *s.RunnerId != d.cfg.RunnerID
 		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && d.now().Sub(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
-			home, repo, ok, err := d.sessionHome(ctx, s, threadID, channelID)
+			home, repo, ok, err := d.sessionHome(ctx, s, threadID, channelID, mode)
 			if err != nil {
-				return claimed{}, err
+				return d.startInScratch(ctx, err, threadID, mode)
 			}
 			if ok {
 				held, err := d.hold(ctx, s.Id, client.HoldThreadSessionStateWorking)
@@ -70,7 +71,7 @@ func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode cli
 	}
 	home, repo, err := d.pickHome(ctx, threadID, channelID)
 	if err != nil {
-		return claimed{}, err
+		return d.startInScratch(ctx, err, threadID, mode)
 	}
 	return d.start(ctx, threadID, mode, home, repo)
 }
@@ -78,10 +79,15 @@ func (d *Daemon) claim(ctx context.Context, threadID, channelID string, mode cli
 // sessionHome is the home a resumed session goes back to: the one with the repo it started with. A session that
 // started without a repo takes the cascade's pick. ok is false when this daemon has no home for it any more: it isn't
 // resumed, its harness session is in a folder that isn't here.
-func (d *Daemon) sessionHome(ctx context.Context, s client.ThreadSession, threadID, channelID string) (home Home, repo string, ok bool, err error) {
+func (d *Daemon) sessionHome(ctx context.Context, s client.ThreadSession, threadID, channelID string, mode client.WakeMode) (home Home, repo string, ok bool, err error) {
 	if s.Repo != nil && *s.Repo != "" {
 		home, ok = d.homeFor(*s.Repo)
 		return home, *s.Repo, ok, nil
+	}
+	// A talk session that started in the thread's scratch folder (#814) goes back there: its harness session is in that
+	// folder, and the clone isn't tried again for every turn (a new session after it went idle tries).
+	if h, found, err := d.resumeScratch(ctx, threadID, channelID, mode); found || err != nil {
+		return h, "", found, err
 	}
 	home, repo, err = d.pickHome(ctx, threadID, channelID)
 	var none *noCheckoutError
@@ -209,7 +215,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	var failed *cloneError
 	if errors.As(err, &failed) {
 		// No access, no network: the thread is told why, the items are done (the next message tries again).
-		d.log.InfoContext(ctx, "refusing the turn: couldn't clone the thread's repo", "thread", threadID, "repo", failed.repo)
+		d.log.InfoContext(ctx, "refusing the turn: couldn't clone the thread's repo", "thread", threadID, "repo", failed.repo, "reason", failed.reason)
 		if _, isLeadWake := leadWakeHash(latest.Id); !isLeadWake {
 			d.refuseClone(ctx, threadID, latest.Id, failed)
 		}
@@ -327,7 +333,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	}
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch, repo: c.repo, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, repo: c.repo, missing: c.home.missing, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 		tokenFile: tokenFile, queued: queued, answered: answered, byPerson: byPerson,
 		usage: &usage,
 	}, log)
@@ -485,6 +491,9 @@ type execTurn struct {
 	// commandContext is HUB_COMMAND_CONTEXT_JSON of a command's turn (ADR-0038): thread, message, invoker and arguments. Never the
 	// prompt: that is in the argv, on this machine.
 	commandContext string
+	// missing is the thread's repo that this machine has no checkout of: the turn runs in a scratch folder and the prompt
+	// says so (#814). "" for a turn in the repo's own folder.
+	missing string
 	// continuing resumes a session whose last turn was cut off (#340, #572): the prompt says why and to carry on.
 	continuing cutOff
 }
@@ -506,6 +515,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	r := d.cfg.Recipe
 	var args []string
 	note := func(p string) string {
+		p = r.WithNoCheckoutNote(p, t.missing)
 		p = r.WithAnswersNote(p, t.answered)
 		if t.queued {
 			return r.WithQueuedNote(p, t.threadID)

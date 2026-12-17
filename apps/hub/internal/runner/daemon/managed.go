@@ -29,8 +29,8 @@ import (
 // a URL or a log (the URL it builds has no credentials in it), and git may not prompt (a daemon has no one to answer).
 // It tries https first, then ssh, and says what each said when both fail.
 //
-// **A failed clone** is told in the thread (the reason, without secrets or local paths); the item is settled, the next
-// wake tries again. **Before each turn** the clone is fetched, so a worktree starts from the remote's current branch.
+// **A failed clone** (#814): a work-mode wake is refused in the thread in the hub's words (never git's: the reason is in the log);
+// a talk-mode or command turn works in an empty scratch folder instead (scratch.go). The next wake tries again. **Before each turn** the clone is fetched, so a worktree starts from the remote's current branch.
 // A clone is never edited: sessions work in worktrees of it (worktree.go), and talk mode reads it.
 //
 // **Clean-up.** A clone whose repo left the org's list is deleted after CloneGrace (default 7 days), when none of its
@@ -160,16 +160,19 @@ func (d *Daemon) scanManaged() map[string]string {
 	return found
 }
 
-// cloneError is a clone that failed: what to tell the thread.
+// cloneError is a clone that failed. The reason is git's own words (scrubbed of secrets and paths): for the daemon's log
+// only, never for a message (#814); a thread is told in the hub's words (refusalBody).
 type cloneError struct{ repo, reason string }
 
 func (e *cloneError) Error() string { return "can't clone " + e.repo + ": " + e.reason }
 
-// refusalBody is what the daemon says in the thread: the repo and the reason, never a path or a secret.
+// refusalBody is what the daemon says in a thread it won't start a work session for: the repo and what to do about it,
+// never git's error, a path or a secret.
 func (e *cloneError) refusalBody() string {
-	return fmt.Sprintf("Can't clone `%s` on this machine: %s. I didn't start a session for this thread. "+
-		"Fix the access (the clone uses the git credentials of the person who runs the daemon), or choose a folder for it with `hub runner repos set`; "+
-		"the next message in this thread tries again.", client.ShortRepo(e.repo), e.reason)
+	return fmt.Sprintf("Your agent's machine can't reach `%s` (it is private, or the git credentials of the person who runs the daemon have no access to it), "+
+		"so I didn't start a work session for this thread. "+
+		"Ask for access to the repo, or choose a folder for it with `hub runner repos set`, or ask from a channel bound to a repo you can read; "+
+		"the next message in this thread tries again.", client.ShortRepo(e.repo))
 }
 
 // isAutomatic is whether the owner's placement for the repo on this runner is `automatic` (and the repo is on the org's list).
