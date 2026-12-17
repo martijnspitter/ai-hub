@@ -36,6 +36,8 @@ export const serverInfoExample: ServerInfo = {
 	api_version: "0.1.0",
 	instance_id: "6ad4d4d7-7101-4405-b822-8604a387dd78",
 	dev: true,
+	build: "dev",
+	install_command: "",
 };
 
 export type InfoResponse = ServerInfo | { problem: Problem } | "unreachable";

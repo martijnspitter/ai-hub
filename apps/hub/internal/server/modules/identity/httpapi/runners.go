@@ -7,6 +7,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/setuphealth"
 )
 
 // Runners (#11): registering and revoking are owner-only (`x-person-only` in the spec); create_runner_token is
@@ -142,7 +143,7 @@ func toAPIRunner(v app.RunnerView) api.Runner {
 	r := v.Runner
 	return api.Runner{
 		Id: r.ID, AgentId: r.AgentID, Name: r.Name, Presence: api.RunnerPresence(r.Presence), PresenceChangedAt: r.PresenceChangedAt,
-		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), CanServe: nonNil(r.CanServe), CanOpenViews: nonNil(r.CanOpenViews), ManagedClonesBytes: r.ManagedClonesBytes, Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, Setup: toAPISetup(r.Setup), KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
+		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), CanServe: nonNil(r.CanServe), CanOpenViews: nonNil(r.CanOpenViews), ManagedClonesBytes: r.ManagedClonesBytes, Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, Setup: toAPISetup(r.Setup), Health: toAPIHealth(v.Health), KeepAwake: r.KeepAwake, KeepingAwake: r.KeepingAwake, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
 	}
 }
 
@@ -154,6 +155,22 @@ func toAPISetup(raw []byte) api.RunnerSetup {
 		out.Checks[i] = api.RunnerSetupCheck{Id: c.ID, Status: api.RunnerSetupCheckStatus(c.Status), Fix: c.Fix}
 	}
 	return out
+}
+
+// toAPIHealth is the hub's verdict on a runner's setup; detail and fix are null when empty.
+func toAPIHealth(h setuphealth.Health) api.RunnerHealth {
+	out := api.RunnerHealth{Ok: h.OK, Checks: make([]api.RunnerHealthCheck, len(h.Checks))}
+	for i, c := range h.Checks {
+		out.Checks[i] = api.RunnerHealthCheck{Key: c.Key, Ok: c.OK, Detail: nilIfEmpty(c.Detail), Fix: nilIfEmpty(c.Fix)}
+	}
+	return out
+}
+
+func nilIfEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func nonNil(s []string) []string {

@@ -1,9 +1,10 @@
 package domain
 
 import (
-	"fmt"
 	"strings"
 	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/setuphealth"
 )
 
 // The proof steps of the Get started checklist (#800): what the hub knows that proves a setup works. Like the items they
@@ -168,8 +169,8 @@ const (
 
 // Statuses of a setup check a daemon reports (identity's RunnerSetup).
 const (
-	CheckOK   = "ok"
-	CheckFail = "fail"
+	CheckOK   = setuphealth.StatusOK
+	CheckFail = setuphealth.StatusFail
 )
 
 // SetupCheck is one check of the machine's setup as its daemon reported it: an id, a status and the command that fixes it.
@@ -199,10 +200,17 @@ type ProofContext struct {
 	HubURL, Release string
 }
 
-// Check is one line of "Your agent is running".
-type Check struct {
-	Key, Detail, Fix string // Detail and Fix are "" when there is none
-	OK               bool
+// Check is one line of "Your agent is running": the same line a runner's health has (shared/setuphealth).
+type Check = setuphealth.Check
+
+// checksOf is the version check the hub derives, then the daemon's checks (setuphealth.Checks).
+// The verdict is shared with the runners' (shared/setuphealth, #813).
+func checksOf(m Machine, release, install string) []Check {
+	reported := make([]setuphealth.SetupCheck, len(m.Checks))
+	for i, c := range m.Checks {
+		reported[i] = setuphealth.SetupCheck(c)
+	}
+	return setuphealth.Checks(m.SetupVersion, reported, release, install)
 }
 
 // Proof is what the hub says about the three proof steps. The server decides every Done.
@@ -254,7 +262,7 @@ const SuggestedTestMessage = "Hi! This is my first message to you: answer with o
 // BuildProof derives the proof steps from the person's progress and their agent's runners at now.
 func BuildProof(p Progress, c ProofContext) Proof {
 	best := primary(c.Machines)
-	install := installCommand(c.HubURL, c.Release)
+	install := setuphealth.InstallCommand(c.HubURL, c.Release)
 	out := Proof{
 		Machine: ProofMachine{
 			CLISignedIn: c.CLISignedIn, RunnerRegistered: len(c.Machines) > 0,
@@ -273,7 +281,7 @@ func BuildProof(p Progress, c ProofContext) Proof {
 		}
 		out.Agent.Checks = checksOf(*best, c.Release, install)
 	}
-	out.Agent.Done = best != nil && best.Online && allOK(out.Agent.Checks)
+	out.Agent.Done = best != nil && best.Online && setuphealth.AllOK(out.Agent.Checks)
 	out.Test = testOf(p.Test, c.Machines, best)
 	if out.Machine.Done && out.Agent.Done && out.Test.Done {
 		out.AllSet = &ProofAllSet{HubVersion: "dev", RunnerName: best.Name, Harness: best.Harness}
@@ -303,66 +311,6 @@ func primary(machines []Machine) *Machine {
 		best = m
 	}
 	return best
-}
-
-func installCommand(hubURL, release string) string {
-	if release == "" || hubURL == "" {
-		return ""
-	}
-	return "curl -fsSL " + shellQuote(strings.TrimRight(hubURL, "/")+"/install") + " | sh"
-}
-
-func allOK(checks []Check) bool {
-	for _, c := range checks {
-		if !c.OK {
-			return false
-		}
-	}
-	return true
-}
-
-// checksOf is the version check the hub derives, then the daemon's checks. A runner that never reported its setup has the
-// version check only, failing: nothing proves the machine is set up until its daemon says so.
-func checksOf(m Machine, release, install string) []Check {
-	out := []Check{versionCheck(m.SetupVersion, release, install)}
-	for _, c := range m.Checks {
-		check := Check{Key: c.ID, OK: c.Status == CheckOK}
-		if !check.OK {
-			check.Detail, check.Fix = detailOf(c), c.Fix
-		}
-		out = append(out, check)
-	}
-	return out
-}
-
-func versionCheck(daemon, release, install string) Check {
-	check := Check{Key: "versions", OK: true}
-	switch {
-	case daemon == "":
-		check.OK, check.Detail = false, "Your daemon hasn't said which version it is yet. Update hub on that machine, then start its daemon again."
-	case release != "" && strings.TrimPrefix(daemon, "v") != strings.TrimPrefix(release, "v"):
-		check.OK, check.Detail = false, fmt.Sprintf("Your daemon is version %s and this hub is %s.", strings.TrimPrefix(daemon, "v"), strings.TrimPrefix(release, "v"))
-	}
-	if !check.OK {
-		check.Fix = install
-	}
-	return check
-}
-
-// detailOf is the hub's own words for a failing check; never what the machine said.
-func detailOf(c SetupCheck) string {
-	if c.Status != CheckFail {
-		return "Not checked: an earlier check on your machine failed."
-	}
-	switch c.ID {
-	case "skill":
-		return "The instructions hub gives your agent are missing or out of date on that machine."
-	case "harness":
-		return "Your agent's harness wasn't found, or doesn't start, on that machine."
-	case "daemon":
-		return "The daemon isn't set up to keep running on that machine, or it runs an older hub."
-	}
-	return "This check failed on your machine."
 }
 
 func testOf(t *Attempt, machines []Machine, best *Machine) ProofTest {

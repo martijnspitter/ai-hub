@@ -53,6 +53,7 @@ const laptop: Runner = {
 	keep_awake: false,
 	keeping_awake: false,
 	setup: { version: "", checks: [] },
+	health: { ok: true, checks: [] },
 	can_serve: [],
 	can_open_views: [],
 	managed_clones_bytes: 0,

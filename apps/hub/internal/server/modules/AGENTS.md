@@ -35,6 +35,10 @@ or the spec disagree (property names, required = no `omitempty`, types, a JSON r
 ## Rules of thumb
 - **Cross-module data goes through ports, never another module's tables.** Example: messaging needs author names, so it
   depends on `auth.Profiles`, which identity implements.
+- **Logic two modules need goes in a pure package under `internal/shared/`**, allowed in `domain-is-pure`, never in one module's domain
+  for the other to import. Example: `shared/setuphealth` (#813), the hub's verdict on a runner's setup (the daemon's version against
+  this hub's release, the failed checks in the hub's words, the install command): onboarding's "Your agent is running" step and
+  identity's `list_runners` (`Runner.health`) both use it, so the two never differ.
 - **In-transaction policies read other modules through `tx`**, via ports whose methods take the `pgx.Tx` (the inbox
   policy uses `messagingapp.TxThreads`). Never take a second pool connection while holding
   the append lock: under load every connection can end up waiting for it.

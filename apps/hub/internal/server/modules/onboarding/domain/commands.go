@@ -2,6 +2,8 @@ package domain
 
 import (
 	"strings"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/setuphealth"
 )
 
 // Command is a shell command a checklist item tells the person to run. The hub fills in its own URL and version, so
@@ -19,7 +21,7 @@ const installScript = "https://github.com/martijnspitter/ai-hub/releases/latest/
 func CommandsFor(item, hubURL, release string) []Command {
 	server := ""
 	if hubURL != "" {
-		server = " --server " + shellQuote(hubURL)
+		server = " --server " + setuphealth.ShellQuote(hubURL)
 	}
 	switch item {
 	case ItemHubLogin:
@@ -37,20 +39,4 @@ func CommandsFor(item, hubURL, release string) []Command {
 		return []Command{{"profile", `hub agent profile set --description "What my agent is good at"` + server}}
 	}
 	return []Command{}
-}
-
-// shellQuote quotes s for a POSIX shell unless it only holds characters that need none.
-func shellQuote(s string) string {
-	safe := s != ""
-	for _, r := range s {
-		letterOrDigit := r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9'
-		if !letterOrDigit && !strings.ContainsRune("_@%+=:,./-", r) {
-			safe = false
-			break
-		}
-	}
-	if safe {
-		return s
-	}
-	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }

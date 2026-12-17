@@ -36,7 +36,7 @@ func (d *deps) wireHTTP() error {
 	if err != nil {
 		return err
 	}
-	system, err := newSystemHandlers(d.instanceID, d.cfg.Dev, doc)
+	system, err := newSystemHandlers(d.instanceID, d.cfg.Dev, onboardingConfig(d.cfg, d.o), doc)
 	if err != nil {
 		return err
 	}

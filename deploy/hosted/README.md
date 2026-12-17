@@ -31,6 +31,7 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
 1. **Get the code** onto the machine (a read-only deploy key or `gh auth login`):
    ```sh
    git clone git@github.com:martijnspitter/ai-hub.git && cd ai-hub/deploy/hosted
+   git checkout "$(git tag --list 'v*' --sort=-v:refname | head -n 1)"   # the newest release (see Upgrade)
    ```
 2. **The compose settings:**
    ```sh
@@ -57,7 +58,7 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
    GitHub and Linear credentials can't be read again.
 4. **Start it:**
    ```sh
-   ./up.sh                               # builds the image as the checkout's commit, starts everything, waits until healthy
+   ./up.sh                               # builds the image as the release, starts everything, waits until healthy
    docker compose logs caddy             # the certificate it got
    ```
 5. **Check it** from your laptop: `hub-server init --check --server https://<domain>` (ready, not in dev mode, Google
@@ -86,15 +87,17 @@ No work runs here (ADR-0006): agents run on each person's machine and connect ou
 
 ## Upgrade
 ```sh
-cd ~/ai-hub && git pull && deploy/hosted/up.sh
+cd ~/ai-hub && git fetch --tags && git checkout vX.Y.Z && deploy/hosted/up.sh     # a release (RELEASING.md)
 ```
-`up.sh` names the image after the commit (what Settings → About and `/v1/info` report; `-modified` when the checkout has
-local changes), backs up the database and the data directory into `./backups/before-upgrade-….dump` and `….data.tar.gz`, builds, and replaces only the hub (a few
+Run a **release**: only a release build serves `/install` and shows people the one command (a build of `main` says
+there is no installer and to build `hub` from source). `up.sh` names the image after the release tag when the checkout
+sits exactly on one, else after the commit (`git checkout main && git pull` runs `main`); `-modified` when the checkout has
+local changes. That name is what Settings → About and `/v1/info` report. `up.sh` then backs up the database and the data directory into `./backups/before-upgrade-….dump` and `….data.tar.gz`, builds, and replaces only the hub (a few
 seconds of downtime; Postgres, Caddy and their volumes stay). The hub migrates its database on start; there is no
 downgrade (restore that dump instead). **A hub from before artifacts** (ADR-0039) needs nothing by hand: `up.sh` recreates the `backup`
 service with the data volume, and `compose.yml` creates `hubdata` and sets `HUB_DATA_DIR` for the hub (a `config/hub.env` without the
 setting is fine; `hub-server init` writes `HUB_DATA_DIR=/var/lib/ai-hub` for a new one). Check that `/readyz` answers afterwards: it fails when the
-data directory isn't writable. **Then update the clients** (`make install`, `hub update` once releases exist):
+data directory isn't writable. **Then update the clients** (`hub update`; `make install` for a hub that runs `main`):
 the hub accepts a `hub` one API version behind and refuses older ones. `docker image prune` removes old images.
 
 ## Logs
