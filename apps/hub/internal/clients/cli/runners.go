@@ -296,8 +296,31 @@ func renderRunners(w io.Writer, runners []client.Runner, this string) error {
 	if err := renderRunnerSetups(w, runners); err != nil {
 		return err
 	}
+	if err := renderRunnerVersions(w, runners); err != nil {
+		return err
+	}
 	_, err := fmt.Fprintln(w, "(* = this machine; SETUP: what the runner's daemon found when it checked its machine, listed below (hub doctor checks the same here); REPOS: checked out, CLONES: disk used by the clones the runner made itself, hub runner repos says which repos it can serve; AWAKE: keeping awake now, on = keeps the computer awake while a turn runs, - = off; hub runners keep-awake <id> on|off; revoke a runner with hub runners revoke <id>)")
 	return err
+}
+
+// renderRunnerVersions says, for each runner whose daemon doesn't match this hub, the hub's verdict (#813) in its own words
+// and the fix: the check `hub doctor` can't make on its own machine, because only the hub knows its release.
+func renderRunnerVersions(w io.Writer, runners []client.Runner) error {
+	for _, r := range runners {
+		for _, c := range r.Health.Checks {
+			if c.Key != "versions" || c.Ok {
+				continue
+			}
+			line := fmt.Sprintf("✗ %s (%s): %s", r.Id, r.Name, deref(c.Detail))
+			if f := deref(c.Fix); f != "" {
+				line += "\n      fix: " + f
+			}
+			if _, err := fmt.Fprintln(w, line+"\n"); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // setupSummary is one cell for a runner's setup checks (#798): "ok" when all passed, "2 ✗" for two that failed, "-" when
