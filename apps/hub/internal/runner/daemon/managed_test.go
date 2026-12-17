@@ -143,12 +143,13 @@ func TestACloneFailureIsToldInTheThreadAndTheNextWakeTriesAgain(t *testing.T) {
 		body = replies[0]
 		return true
 	})
-	for _, want := range []string{"Can't clone `acme/api` on this machine"} {
+	for _, want := range []string{"can't reach `acme/api`", "private"} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("the reply %q lacks %q", body, want)
 		}
 	}
-	for _, leak := range []string{m.reposRoot, "s3cretvalue"} {
+	// The hub's words, never git's (#814): not the reason, no URL, no path, no secret.
+	for _, leak := range []string{m.reposRoot, "s3cretvalue", "github.invalid", "https:", "fatal"} {
 		if strings.Contains(body, leak) {
 			t.Fatalf("the reply leaks %q: %s", leak, body)
 		}

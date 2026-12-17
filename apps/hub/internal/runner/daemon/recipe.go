@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/skills"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Recipe is how to run one harness headless, with its stable command-line options only: the adapter is a command
@@ -351,6 +352,16 @@ func endedText(swarmID string, ended []EndedSubAgent) string {
 // the turn starts with (#367): the sender was told the message is next, so it reads those first.
 func (r Recipe) WithQueuedNote(prompt, threadID string) string {
 	return fmt.Sprintf("Note: messages arrived during your previous turn: read them first (`hub read %s --new`). %s", threadID, prompt)
+}
+
+// WithNoCheckoutNote adds to a turn's prompt that this machine has no checkout of the thread's repo (#814): the turn runs in
+// an empty folder, so the agent works without the code and says so when the ask needs it. Nothing for "".
+func (r Recipe) WithNoCheckoutNote(prompt, repo string) string {
+	if repo == "" {
+		return prompt
+	}
+	return fmt.Sprintf("Note: there is no checkout of `%s` on this machine (no access, or it is private), so you are in an empty folder, not in that repo: work without the code, and say so if the ask needs it. %s",
+		client.ShortRepo(repo), prompt)
 }
 
 // WithAnswersNote adds to a turn's prompt which of the agent's asks were answered (#341), by id only: the answers are
