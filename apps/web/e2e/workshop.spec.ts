@@ -719,6 +719,70 @@ for (const theme of themes) {
 			}
 		});
 
+		// Your machines (#813): a machine's row online, offline, outdated, with a failing check and with no machine, and a
+		// phone's width. The row shows what the hub says (✓ and ✗ with their fixes); none is decided here.
+		test.describe("machines", () => {
+			test("a row in each state, the fixes, no machine and the phone's width", async ({ page }) => {
+				await open(page, theme);
+				const specimens = page.locator("#workshop-machines");
+				const frame = (name: string) => specimens.locator(`[data-frame="${name}"]`);
+
+				const online = frame("online");
+				await expect(online).toContainText("adam-laptop");
+				await expect(online).toContainText("idle");
+				await expect(online.locator("[data-machine-version]")).toHaveText("hub 0.4.0");
+				await expect(online.locator('[data-ok="true"]')).toHaveCount(4);
+				await expect(online.locator('[data-ok="false"]')).toHaveCount(0);
+
+				const offline = frame("offline");
+				await expect(offline).toContainText("offline");
+				await expect(offline).toContainText("since");
+				await expect(offline).toContainText("hub daemon start");
+
+				const outdated = frame("outdated");
+				await expect(outdated.locator("[data-machine-version]")).toHaveText("hub 0.3.5");
+				await expect(outdated.locator('[data-fact="versions"]')).toHaveAttribute(
+					"data-ok",
+					"false",
+				);
+				await expect(outdated).toContainText("hub 0.3.5 is older than this hub (0.4.0)");
+				await expect(outdated).toContainText("hub update");
+
+				const failing = frame("failing");
+				await expect(failing.locator('[data-ok="false"]')).toHaveCount(2);
+				await expect(failing).toContainText("claude-code isn't on the daemon's PATH");
+				await expect(failing).toContainText("hub skill install");
+				await expect(failing).toContainText("keeping awake");
+
+				// Nothing the hub didn't say: no version line, no checks.
+				const unreported = frame("unreported");
+				await expect(unreported).toContainText("adam-old");
+				await expect(unreported.locator("[data-machine-version]")).toHaveCount(0);
+				await expect(unreported.getByRole("list", { name: "Checks on your machine" })).toHaveCount(
+					0,
+				);
+
+				await expect(frame("none")).toContainText("No runner yet.");
+				await expect(frame("none")).toContainText("hub daemon start");
+
+				const phone = frame("phone");
+				expect((await phone.boundingBox())?.width).toBeLessThanOrEqual(352);
+				await expect(phone).toContainText("hub skill install");
+			});
+
+			// One shot per part (the section is taller than the viewport).
+			for (const part of ["rows", "phone"]) {
+				test(`machines: the ${part} specimens as they look`, async ({ page }, info) => {
+					await open(page, theme);
+					const target = page.locator(`#workshop-machines [data-specimen-part="${part}"]`);
+					await target.scrollIntoViewIfNeeded();
+					await expect(target).toBeVisible();
+					await animationsDone(page);
+					await shoot(target, `workshop-machines-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
 		// On a phone (#673) the menu's sheet is as tall as its items, and a long one stops at 70% of the screen and scrolls.
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,

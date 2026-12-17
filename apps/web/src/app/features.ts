@@ -26,6 +26,8 @@ import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
 import { hubCommandsFeature } from "@/features/hub-commands";
 import { inboxFeature } from "@/features/inbox";
+import { machinesFeature } from "@/features/machines";
+import { machinesSpecimensFeature } from "@/features/machines-specimens";
 import { membersFeature } from "@/features/members";
 import { newThreadFeature } from "@/features/new-thread";
 import { newThreadSpecimensFeature } from "@/features/new-thread-specimens";
@@ -75,6 +77,8 @@ export const features = [
 	cardsFeature,
 	designsFeature,
 	designsSpecimensFeature,
+	machinesFeature,
+	machinesSpecimensFeature,
 	onboardingProofFeature,
 	onboardingSpecimensFeature,
 	chatFeature,

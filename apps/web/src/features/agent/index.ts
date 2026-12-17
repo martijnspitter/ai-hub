@@ -16,3 +16,4 @@ export type { ActedNote, Runner } from "./types/agent.types";
 export { ActedNoteView } from "./views/acted-note.view";
 export { AgentCockpitView } from "./views/agent-cockpit.view";
 export { AgentPresenceView } from "./views/agent-presence.view";
+export { YourMachinesCardView } from "./views/your-machines-card.view";

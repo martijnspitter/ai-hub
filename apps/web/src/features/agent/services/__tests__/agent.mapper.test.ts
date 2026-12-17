@@ -3,7 +3,6 @@ import type { AgentSession } from "../../types/agent.types";
 import {
 	actedSummaryViewModel,
 	presenceViewModel,
-	runnersViewModel,
 	sessionsViewModel,
 	toGrantsViewData,
 	wakeGrantsViewModel,
@@ -23,38 +22,6 @@ describe("agent view models", () => {
 			label: "offline · no runner",
 			tone: "neutral",
 		});
-	});
-
-	it("lists working runners first and shows their inventory", () => {
-		const base = {
-			presenceChangedAt: "2026-12-01T10:00:00Z",
-			harnesses: [],
-			repos: [],
-			canServe: [],
-			managedClonesBytes: 0,
-			isolation: { name: "none" as const, version: "" },
-			keepAwake: false,
-			keepingAwake: false,
-			canOpenViews: [],
-		};
-		const list = runnersViewModel([
-			{ ...base, id: "a", name: "a", presence: "offline" },
-			{ ...base, id: "b", name: "b", presence: "working", harnesses: ["pi", "claude-code"] },
-		]);
-		expect(list.map((r) => r.id)).toEqual(["b", "a"]);
-		expect(list[0]?.harnesses).toBe("pi, claude-code");
-		expect(list[1]?.harnesses).toBe("none reported");
-		expect(list[1]?.isolation).toBe("no isolation");
-		const nono = runnersViewModel([
-			{
-				...base,
-				id: "c",
-				name: "c",
-				presence: "idle",
-				isolation: { name: "nono", version: "0.83.0" },
-			},
-		]);
-		expect(nono[0]?.isolation).toBe("nono 0.83.0");
 	});
 
 	it("shows who holds a session only while the hold lasts", () => {

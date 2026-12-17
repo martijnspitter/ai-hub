@@ -1,5 +1,6 @@
 import type { TranslationKey } from "@/core/i18n/translate";
 import { translate } from "@/core/i18n/translate";
+import { checkViewModel, factViewModel } from "@/features/machines";
 import { paths } from "@/shared/lib/paths";
 import type {
 	AgentProof,
@@ -8,9 +9,6 @@ import type {
 	MachineProof,
 	MachineStepViewModel,
 	OnboardingProof,
-	ProofCheck,
-	ProofCheckViewModel,
-	ProofFactViewModel,
 	ProofStepFrameViewModel,
 	ProofStepState,
 	ProofViewModel,
@@ -71,17 +69,6 @@ function frame(
 	};
 }
 
-function factSrLabel(label: string, ok: boolean): string {
-	return translate("onboarding.proof.sr", {
-		label,
-		status: translate(ok ? "onboarding.proof.passing" : "onboarding.proof.failing"),
-	});
-}
-
-function factOf(key: string, label: string, ok: boolean): ProofFactViewModel {
-	return { key, label, ok, srLabel: factSrLabel(label, ok) };
-}
-
 function machineStep(machine: MachineProof): MachineStepViewModel {
 	return {
 		...frame(
@@ -93,26 +80,13 @@ function machineStep(machine: MachineProof): MachineStepViewModel {
 		command: machine.done ? null : machine.installCommand,
 		fromSource: !machine.done && machine.installCommand === null,
 		facts: [
-			factOf("cli", translate("onboarding.proof.machine.cli"), machine.cliSignedIn),
-			factOf("runner", translate("onboarding.proof.machine.runner"), machine.runnerRegistered),
+			factViewModel("cli", translate("onboarding.proof.machine.cli"), machine.cliSignedIn),
+			factViewModel(
+				"runner",
+				translate("onboarding.proof.machine.runner"),
+				machine.runnerRegistered,
+			),
 		],
-	};
-}
-
-// The checks' keys are the daemon's (an open set): one this app doesn't know shows as it is.
-const checkLabels: Readonly<Record<string, TranslationKey>> = {
-	versions: "onboarding.proof.check.versions",
-	harness: "onboarding.proof.check.harness",
-	skill: "onboarding.proof.check.skill",
-	daemon: "onboarding.proof.check.daemon",
-};
-
-function checkViewModel(check: ProofCheck): ProofCheckViewModel {
-	const label = checkLabels[check.key];
-	return {
-		...factOf(check.key, label ? translate(label) : check.key, check.ok),
-		detail: check.detail,
-		fix: check.ok ? null : check.fix,
 	};
 }
 

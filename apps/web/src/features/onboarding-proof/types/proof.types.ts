@@ -5,6 +5,7 @@
 // every `done`: the web only shows it.
 
 import type { Actor } from "@/features/channels";
+import type { CheckViewModel, FactViewModel } from "@/features/machines";
 
 /** You and your agent: who the test message is from, and the handle of who it goes to. */
 export interface ProofMe {
@@ -120,25 +121,12 @@ export interface ProofStepFrameViewModel {
 	readonly status: string;
 }
 
-export interface ProofFactViewModel {
-	readonly key: string;
-	readonly label: string;
-	readonly ok: boolean;
-	/** "Daemon is running: passing", for screen readers (the ✓ or ✗ is only a picture). */
-	readonly srLabel: string;
-}
-
 export interface MachineStepViewModel extends ProofStepFrameViewModel {
 	/** Shown until the step is done; null when the hub has nothing to install (`fromSource` says what to do then). */
 	readonly command: string | null;
 	/** The hub isn't a release build: hub is built from a checkout, and this says so. */
 	readonly fromSource: boolean;
-	readonly facts: readonly ProofFactViewModel[];
-}
-
-export interface ProofCheckViewModel extends ProofFactViewModel {
-	readonly detail: string | null;
-	readonly fix: string | null;
+	readonly facts: readonly FactViewModel[];
 }
 
 export interface AgentStepViewModel extends ProofStepFrameViewModel {
@@ -149,7 +137,7 @@ export interface AgentStepViewModel extends ProofStepFrameViewModel {
 	readonly lastSeen: string | null;
 	/** "adam-laptop · pi": which runner and harness this is, or null before a runner registered. */
 	readonly where: string | null;
-	readonly checks: readonly ProofCheckViewModel[];
+	readonly checks: readonly CheckViewModel[];
 }
 
 export type TestStageState = "done" | "current" | "stalled" | "pending";

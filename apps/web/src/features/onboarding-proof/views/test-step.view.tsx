@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { CommandView } from "@/features/machines";
 import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -11,7 +12,6 @@ import type {
 	TestStallViewModel,
 	TestStepViewModel,
 } from "../types/proof.types";
-import { ProofCommandView } from "./proof-command.view";
 import { ProofStepFrameView } from "./proof-step-frame.view";
 
 export interface TestStepHandlers {
@@ -67,7 +67,7 @@ function StallView({ stall }: { stall: TestStallViewModel }) {
 			<p className="font-medium text-danger text-sm">{stall.title}</p>
 			<p className="break-words text-ink text-sm">{stall.body}</p>
 			{stall.command && (
-				<ProofCommandView label={translate("onboarding.proof.stall.run")} command={stall.command} />
+				<CommandView label={translate("onboarding.proof.stall.run")} command={stall.command} />
 			)}
 			{stall.link && (
 				<CommandLink
