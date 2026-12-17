@@ -39,6 +39,11 @@ Its permissions are `contents: read`, except the `publish` job (`contents: write
 4. **Watch the workflow** (Actions → release). When it is green the release page, the files and the image are there.
 5. Check it: `curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh` then `hub version`.
 
+Only `make release` creates a release. **Don't create one in GitHub's UI** (Releases → Draft a new release). That
+publishes an empty release whose tag the workflow can't fill: it skips a release that's already published. If it
+happens before any files are attached, delete it with `gh release delete vX.Y.Z --cleanup-tag --yes` and
+`git tag -d vX.Y.Z`, then run `make release`.
+
 A broken release is not fixed by moving the tag: cut the next patch.
 
 **Re-running** the workflow after a failure is safe: `publish` creates the release as a **draft**, uploads the files and only then
