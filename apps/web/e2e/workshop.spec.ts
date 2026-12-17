@@ -731,12 +731,14 @@ for (const theme of themes) {
 				await expect(online).toContainText("adam-laptop");
 				await expect(online).toContainText("idle");
 				await expect(online.locator("[data-machine-version]")).toHaveText("hub 0.4.0");
-				await expect(online.locator('[data-ok="true"]')).toHaveCount(4);
+				// Every check passes: one quiet line, not four.
+				await expect(online.locator('[data-ok="true"]')).toHaveCount(1);
+				await expect(online.locator('[data-ok="true"]')).toContainText("All checks pass");
 				await expect(online.locator('[data-ok="false"]')).toHaveCount(0);
 
 				const offline = frame("offline");
 				await expect(offline).toContainText("offline");
-				await expect(offline).toContainText("since");
+				await expect(offline).toContainText("last seen");
 				await expect(offline).toContainText("hub daemon start");
 
 				const outdated = frame("outdated");

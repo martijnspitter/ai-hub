@@ -10,14 +10,54 @@ test.beforeEach(async ({ page }) => {
 
 const serverInfo = (page: Page) => page.getByRole("region", { name: "This hub" });
 
-test("shows the hub's version and dev mode", async ({ page }) => {
+test("shows the hub's version, and dev mode", async ({ page }) => {
 	await mockServerInfo(page, serverInfoExample);
 
 	await page.goto("/settings/about");
 
-	await expect(serverInfo(page)).toContainText("Hub 0.1.0");
+	await expect(serverInfo(page)).toContainText("Hub 0.1.0 · dev build");
 	await expect(serverInfo(page)).toContainText("API 0.1.0");
 	await expect(serverInfo(page)).toContainText("dev mode");
+});
+
+test("a release says so, with the command that adds another machine", async ({ page }) => {
+	await mockServerInfo(page, {
+		...serverInfoExample,
+		dev: false,
+		build: "release",
+		install_command: "curl -fsSL https://hub.acme.test/install | sh",
+	});
+
+	await page.goto("/settings/about");
+
+	await expect(serverInfo(page)).toContainText("Hub 0.1.0 · release");
+	await expect(serverInfo(page)).toContainText("To add another machine, run this on it:");
+	await expect(serverInfo(page)).toContainText("curl -fsSL https://hub.acme.test/install | sh");
+	await expect(serverInfo(page)).not.toContainText("dev build");
+	await expect(serverInfo(page)).not.toContainText("dev mode");
+});
+
+test("a release without a public URL has no command to show", async ({ page }) => {
+	await mockServerInfo(page, { ...serverInfoExample, dev: false, build: "release" });
+
+	await page.goto("/settings/about");
+
+	await expect(serverInfo(page)).toContainText("Hub 0.1.0 · release");
+	await expect(serverInfo(page)).not.toContainText("To add another machine");
+	await expect(serverInfo(page)).not.toContainText("no installer");
+});
+
+test("a dev build says it has no installer, apart from dev mode", async ({ page }) => {
+	await mockServerInfo(page, { ...serverInfoExample, dev: false, build: "dev" });
+
+	await page.goto("/settings/about");
+
+	await expect(serverInfo(page)).toContainText("Hub 0.1.0 · dev build");
+	await expect(serverInfo(page)).toContainText(
+		"A dev build has no installer: people build hub from source.",
+	);
+	await expect(serverInfo(page)).not.toContainText("To add another machine");
+	await expect(serverInfo(page)).not.toContainText("dev mode");
 });
 
 test("a problem from the API becomes a notice with the server's hint", async ({ page }) => {

@@ -8,6 +8,7 @@ import {
 	runnersLoaded,
 	selectPresence,
 	selectRunners,
+	selectRunnersStale,
 	selectSessions,
 	selectWakeGrants,
 	selectWakeGrantsStale,
@@ -53,6 +54,10 @@ const laptop: Runner = {
 	keepAwake: false,
 	keepingAwake: false,
 	canOpenViews: [],
+	version: "",
+	healthy: false,
+	checks: [],
+	lastSeenAt: null,
 };
 const session: AgentSession = {
 	id: "ses_1",
@@ -223,6 +228,109 @@ describe("agent slice", () => {
 		expect(selectRunners(state)?.run_laptop?.presence).toBe("idle");
 	});
 
+	describe("the hub's verdict on a runner (#813)", () => {
+		const inventory = event("runner.inventory_reported", {
+			runner_id: "run_laptop",
+			agent_id: "agt_anna",
+			harnesses: ["pi"],
+			repos: [],
+		});
+		const outdated: Runner = {
+			...laptop,
+			version: "0.3.5",
+			healthy: false,
+			checks: [
+				{
+					key: "versions",
+					ok: false,
+					detail: "Your daemon is version 0.3.5 and this hub is 0.4.0.",
+					fix: "hub update --version v0.4.0",
+				},
+			],
+			lastSeenAt: "2026-12-01T09:59:00Z",
+		};
+
+		it("keeps it from the list: no event carries it", () => {
+			const state = given(runnersLoaded([outdated]), eventsReceived([inventory]));
+			expect(selectRunners(state)?.run_laptop).toMatchObject({
+				version: "0.3.5",
+				healthy: false,
+				checks: outdated.checks,
+				lastSeenAt: "2026-12-01T09:59:00Z",
+			});
+		});
+
+		it("says to read the runners again when a daemon reports its inventory, until they are read", () => {
+			const listed = given(runnersLoaded([outdated]));
+			expect(selectRunnersStale(listed)).toBe(false);
+			const reported = given(runnersLoaded([outdated]), eventsReceived([inventory]));
+			expect(selectRunnersStale(reported)).toBe(true);
+			const reread = given(
+				runnersLoaded([outdated]),
+				eventsReceived([inventory]),
+				runnersLoaded([{ ...outdated, version: "0.4.0", healthy: true, checks: [] }]),
+			);
+			expect(selectRunnersStale(reread)).toBe(false);
+			expect(selectRunners(reread)?.run_laptop).toMatchObject({ version: "0.4.0", healthy: true });
+		});
+
+		it("says it for a new runner and for one going offline, but not for working and idle", () => {
+			const registered = given(
+				runnersLoaded([laptop]),
+				eventsReceived([
+					event("runner.registered", { runner_id: "run_new", agent_id: "agt_anna", name: "new" }),
+				]),
+			);
+			expect(selectRunnersStale(registered)).toBe(true);
+			const presence = (value: string) =>
+				given(
+					runnersLoaded([laptop]),
+					eventsReceived([
+						event("runner.presence_changed", {
+							runner_id: "run_laptop",
+							agent_id: "agt_anna",
+							presence: value,
+						}),
+					]),
+				);
+			expect(selectRunnersStale(presence("working"))).toBe(false);
+			expect(selectRunnersStale(presence("idle"))).toBe(false);
+			expect(selectRunnersStale(presence("offline"))).toBe(true);
+		});
+
+		it("ignores a runner of another agent, and a list not read yet", () => {
+			const other = event("runner.inventory_reported", {
+				runner_id: "run_bob",
+				agent_id: "agt_bob",
+				harnesses: [],
+				repos: [],
+			});
+			expect(selectRunnersStale(given(runnersLoaded([laptop]), eventsReceived([other])))).toBe(
+				false,
+			);
+			expect(selectRunnersStale(given(eventsReceived([inventory])))).toBe(false);
+		});
+
+		it("takes the hub's verdict from a list that a presence event overtook", () => {
+			const state = given(
+				runnersLoaded([laptop]),
+				eventsReceived([
+					event("runner.presence_changed", {
+						runner_id: "run_laptop",
+						agent_id: "agt_anna",
+						presence: "idle",
+					}),
+				]),
+				runnersLoaded([outdated]),
+			);
+			expect(selectRunners(state)?.run_laptop).toMatchObject({
+				presence: "idle",
+				version: "0.3.5",
+				checks: outdated.checks,
+			});
+		});
+	});
+
 	it("projects your agent's thread sessions: started, held, released", () => {
 		const state = given(
 			threadSessionsLoaded([session]),
@@ -328,6 +436,7 @@ describe("agent slice", () => {
 			myAgentId: null,
 			presence: {},
 			runners: null,
+			runnersStale: false,
 			sessions: null,
 			grants: null,
 			grantsStale: false,

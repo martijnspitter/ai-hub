@@ -30,7 +30,18 @@ export interface Runner {
 	readonly keepingAwake: boolean;
 	/** The viewers its daemon can open a session's live view in (#706): \`rex\`. Empty without one, or before #706. */
 	readonly canOpenViews: string[];
+	/** The \`hub\` version its daemon runs (\`setup.version\`, #813); empty until the daemon says it. */
+	readonly version: string;
+	/** The hub's verdict on its setup (\`health.ok\`): every check passes. The hub decides, the client only draws it. */
+	readonly healthy: boolean;
+	/** The checks behind the verdict, \`versions\` first, as the hub worded them. Empty until the hub says it. */
+	readonly checks: RunnerCheck[];
+	/** When it last used one of its tokens; null if never. Says when an offline machine was last there. */
+	readonly lastSeenAt: string | null;
 }
+
+/** One check of a runner's setup, as the hub judged it (\`Runner.health.checks\`). */
+type RunnerCheck = components["schemas"]["RunnerHealthCheck"];
 
 export type SessionState = components["schemas"]["ThreadSessionState"];
 

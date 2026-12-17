@@ -28,10 +28,14 @@ export interface MachineSource {
 	readonly isolation: { readonly name: string; readonly version: string };
 	readonly keepAwake: boolean;
 	readonly keepingAwake: boolean;
-	/** The daemon's `hub` version, when the hub says it. */
+	/** When it last used one of its tokens; null if never. Absent where the hub doesn't say it. */
+	readonly lastSeenAt?: string | null;
+	/** The daemon's `hub` version; null or empty until the daemon says it. */
 	readonly version?: string | null;
-	/** The hub's verdict per check; absent until the hub says it. */
+	/** The hub's verdict per check, `versions` first; empty or absent until the hub says it. */
 	readonly checks?: readonly MachineCheck[];
+	/** The hub's verdict on the whole setup: every check passes. */
+	readonly healthy?: boolean;
 }
 
 /** A ✓ or ✗ with its words. */
@@ -57,15 +61,18 @@ export interface MachineRowViewModel {
 	readonly name: string;
 	readonly presence: string;
 	readonly tone: MachineTone;
-	readonly since: string;
+	/** "since 10:00" while it is there, "last seen 10:00" (or "never seen") while it is not. */
+	readonly seen: string;
 	readonly harnesses: string;
 	/** "nono 0.83.0", or "no isolation". */
 	readonly isolation: string;
 	readonly repos: readonly string[];
 	/** "hub 0.4.0", or null while the hub doesn't say. */
 	readonly version: string | null;
-	/** The setup checks, ✓ and ✗; empty while the hub doesn't say, and then the row shows none. */
+	/** The setup checks, ✓ and ✗, the row lists while any fails; empty while the hub doesn't say (then it shows none). */
 	readonly checks: readonly CheckViewModel[];
+	/** One quiet line ("All checks pass") instead of the list when the hub says every check passes; else null. */
+	readonly allPass: FactViewModel | null;
 	/** The owner's keep-awake setting, as the switch shows it. */
 	readonly keepAwake: boolean;
 	/** The daemon is keeping the computer awake now. */

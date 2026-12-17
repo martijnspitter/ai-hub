@@ -8,12 +8,17 @@ import {
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { machineRowsViewModel } from "@/features/machines";
-import { useRunnersRepository } from "../repositories/use-cockpit.repository";
-import { AgentServiceToken } from "../services/agent.service";
+import {
+	useRunnersRepository,
+	useRunnersStaleRepository,
+} from "../repositories/use-cockpit.repository";
+import { AgentServiceToken, runnersDebounceMs } from "../services/agent.service";
 
 /**
  * The machines your agent runs on (ADR-0006), as rows: listed once, then kept current by the `runner.*` events (no
- * polling). /agent and Settings → My agent both draw them.
+ * polling). The hub derives each one's health when it reads the runner and no event carries it, so an event that can
+ * change it (`runner.inventory_reported`: a daemon's new version or checks) reads the list again after a short pause.
+ * /agent and Settings → My agent both draw them.
  */
 export function useRunnerList() {
 	const service = useInjected(AgentServiceToken);
@@ -21,6 +26,7 @@ export function useRunnerList() {
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const runners = useRunnersRepository();
+	const stale = useRunnersStaleRepository();
 	const load = useLoadStatusRepository(scope, "runners");
 	const keepAwakeStatus = useRequestStatusRepository(scope, "keepAwake");
 
@@ -28,6 +34,14 @@ export function useRunnerList() {
 		void scopes.track(scope, "runners", () => service.loadRunners());
 		return () => void scopes.end(scope);
 	}, [scopes, scope, service]);
+
+	useEffect(() => {
+		if (!stale) {
+			return;
+		}
+		const wait = setTimeout(() => void service.loadRunnersQuietly(), runnersDebounceMs);
+		return () => clearTimeout(wait);
+	}, [service, stale]);
 
 	return {
 		viewModel: {

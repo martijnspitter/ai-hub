@@ -1,19 +1,14 @@
 import { useEffect, useId } from "react";
 import { useInjected } from "@/core/di/use-injected";
-import { translate } from "@/core/i18n/translate";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useServerInfoRepository } from "../repositories/use-server-info.repository";
+import { type ServerInfoViewModel, toServerInfoViewModel } from "../services/server-info.mapper";
 import { ServerInfoServiceToken } from "../services/server-info.service";
 
-type ServerInfoViewModel =
+type ServerInfoState =
 	| { readonly status: "loading" | "failed" }
-	| {
-			readonly status: "ready";
-			readonly version: string;
-			readonly apiVersion: string;
-			readonly devMode: boolean;
-	  };
+	| ({ readonly status: "ready" } & ServerInfoViewModel);
 
 /** Shows which hub the app talks to (Settings → Hub → About). `useVersionNotice` keeps it current. */
 export function useServerInfo() {
@@ -28,14 +23,9 @@ export function useServerInfo() {
 		return () => void scopes.end(scope);
 	}, [scopes, scope, service]);
 
-	let viewModel: ServerInfoViewModel;
+	let viewModel: ServerInfoState;
 	if (info) {
-		viewModel = {
-			status: "ready",
-			version: translate("serverInfo.version", { version: info.version }),
-			apiVersion: translate("serverInfo.apiVersion", { version: info.api_version }),
-			devMode: info.dev,
-		};
+		viewModel = { status: "ready", ...toServerInfoViewModel(info) };
 	} else {
 		viewModel = { status: load === "failed" ? "failed" : "loading" };
 	}

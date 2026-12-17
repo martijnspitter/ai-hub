@@ -14,6 +14,8 @@ The reference feature (View → Use case → Service → Command → Handler →
 page opens, when the event stream reconnects and after a long absence (`appView.longAbsences`). `versionChange` (ADR-0032's
 window) decides: nothing, a Reload toast or a blocking dialog. `app.reload` is the only way to reload, never automatic; composers
 keep their text per tab (`draft-storage.adapter`, session storage) so a reload brings it back.
+Settings → About, "This hub" (`ServerInfoView`, #813): the version and `release` or `dev build` (`get_server_info`'s `build`, not dev *mode*, which keeps its badge),
+then, for a release with a public URL, the one install command to copy (`machines`' `CommandView`) to add another machine; a dev build says it has no installer.
 
 ## session
 Login gate (`SessionGateView`: Google and/or dev login as `list_login_providers` says; `?login_error=<code>` is shown as a
@@ -227,15 +229,17 @@ Entry point of onboarding: `GetStartedCardView`.
 
 ## agent
 Your agent's cockpit `/agent`: shows "acted before saying what it would do" (#608) per session and, above the list, how many open sessions have it (ended ones aren't counted); projects `thread_session.acted_before_saying` (+1 turn, last tool) and `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
-again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`. Your agent's runners (`list_runners`, kept current by `runner.*`, no polling)
+again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`. Your agent's runners (`list_runners`, kept current by `runner.*`, no polling;
+the hub derives each one's `health` when it reads the runner and no event carries it, so `runner.inventory_reported` (a daemon's new version or checks), `runner.registered` and a runner going offline mark them stale and
+the list is read again after a short pause)
 are `RunnerListView`: the `machines` rows with loading, failed (retry) and empty (`RunnerCommandsView`); `/agent` shows it under "Runners" and Settings → My agent as the
 "Your machines" card (`YourMachinesCardView`, #813).
 
 ## machines
-One row for a machine your agent runs on (#813, `MachineRowView`): name, online/offline and since, harnesses, sandbox, repos, the `hub` version, the setup checks
-(`MachineChecksView`: each ✓ or ✗ with what was found and, for a ✗, the command that fixes it) and the keep-awake switch. A leaf feature: `agent` draws the list from the runners
+One row for a machine your agent runs on (#813, `MachineRowView`): name, online/offline with since (or, offline, last seen), harnesses, sandbox, repos, the `hub` version, the setup checks
+(`MachineChecksView`: each ✓ or ✗ with what was found and, for a ✗, the command that fixes it; when the hub says all pass, one quiet "All checks pass" line instead) and the keep-awake switch. A leaf feature: `agent` draws the list from the runners
 it holds, `onboarding-proof` draws the same check lines (and `FactView`, `CommandView`) in Get started, so the three never differ. The hub decides every ✓ and ✗ (ADR-0018):
-`MachineSource.version` and `.checks` carry its verdict, and the row shows neither while they are absent (the runner's `setup` and the hub's `Runner.health` wire in part 2 of #813).
+`MachineSource.version`, `.checks` and `.healthy` carry it (the runner's `setup.version` and `health`), and the row shows none of them while they are absent.
 The workshop's specimens (`machines-specimens`): online, offline, outdated with `hub update`, a failing check with its detail and fix, nothing reported, no machine, a phone's width.
 
 ## profiles
