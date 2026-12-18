@@ -3,7 +3,7 @@
 - **Status:** Accepted (owner, Dec 16 2026, ask_01m9z3391pfrgbknet5avzk455: "B · Accept, but blobs on disk (ADR-0020 as written)"; #786, round 15 of #227)
 - **Date:** 2026-12-16
 - **Design ids:** —
-- **Relates to:** ADR-0006, ADR-0007, ADR-0012, ADR-0015, ADR-0016, ADR-0025, ADR-0026, ADR-0029, ADR-0038, [ADR-0036](0036-diff-as-an-artifact.md) (a diff as an artifact, Proposed)
+- **Relates to:** ADR-0006, ADR-0007, ADR-0012, ADR-0015, ADR-0016, ADR-0025, ADR-0026, ADR-0029, ADR-0038, [ADR-0036](0036-diff-as-an-artifact.md) (a diff as an artifact of kind `diff`, Accepted)
 - **Builds:** [ADR-0020](0020-attachments-on-server-disk.md)'s data directory and storage interface (decision 3), first for artifacts
 
 ## Context

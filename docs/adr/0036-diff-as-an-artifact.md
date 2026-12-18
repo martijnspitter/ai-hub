@@ -1,7 +1,7 @@
 # ADR-0036: A diff is an immutable artifact that something outside the hub computes
 
-- **Status:** Proposed (the owner's approve ask, Dec 18 2026, #443, round 18 of #227). The owner's choices are in ("The owner's
-  choices" below); decision 1 now builds on [ADR-0039](0039-artifacts-blobs-and-sandboxed-html.md).
+- **Status:** Accepted (owner, Dec 18 2026, ask_01ma464q4cfrj9yw2njvh5yhgz: "A · Accept, the diff is kind diff on ADR-0039's
+  operations"; #443, round 18 of #227). The owner's choices are below; decision 1 builds on [ADR-0039](0039-artifacts-blobs-and-sandboxed-html.md).
 - **Date:** 2026-12-08 (amended 2026-12-18)
 - **Design ids:** —
 - **Relates to:** ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0020, ADR-0026, ADR-0029, ADR-0039, and the connectors ADR (#420)
