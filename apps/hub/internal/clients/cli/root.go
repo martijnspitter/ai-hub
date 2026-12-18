@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/gitdiff"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/termstatus"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/service"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
@@ -53,6 +54,7 @@ type system struct {
 	services     *serviceSystem              // runs hub daemon in the background (#686); nil: this build can't (tests without a fake)
 	isTerminal   func(io.Writer) bool        // whether stdout is a terminal, for the program status (#707); nil: never
 	exec         service.Exec                // starts a program for hub doctor (the harness's --version, ps); nil: none can start
+	gh           gitdiff.GH                  // asks the GitHub CLI for hub diff post --pr; nil: gh isn't there
 }
 
 // env reads an environment variable through the seam; a system without one has an empty environment.
@@ -75,7 +77,7 @@ func osSystem() system {
 	return system{
 		keychain: systemKeychain(os.Getenv), getenv: os.Getenv, environ: os.Environ, run: runCommand, interactive: stdinIsTerminal,
 		versions: builtVersions, updates: osUpdates(), services: osServices(os.Getenv),
-		isTerminal: writerIsTerminal, exec: runProgram,
+		isTerminal: writerIsTerminal, exec: runProgram, gh: runGH,
 	}
 }
 
@@ -153,6 +155,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),
 		newDesignCmd(opts, stdin, stdout),
+		newDiffCmd(opts, stdin, stdout),
 		newArtifactCmd(opts, stdout),
 		newDeleteCmd(opts, stdout),
 		newReactCmd(opts, stdout),
