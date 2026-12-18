@@ -4,6 +4,7 @@ import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
 import { DesignsSpecimensView } from "@/features/designs-specimens";
+import { DiffsSpecimensView } from "@/features/diffs-specimens";
 import { MachinesSpecimensView } from "@/features/machines-specimens";
 import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
 import { OnboardingSpecimensView } from "@/features/onboarding-specimens";
@@ -825,6 +826,7 @@ export function WorkshopView() {
 				<ScheduledMessagesSpecimensView />
 				<SplitButtonSpecimensView />
 				<DesignsSpecimensView />
+				<DiffsSpecimensView />
 				<OnboardingSpecimensView />
 				<SettingsPageSpecimensView />
 				<MachinesSpecimensView />

@@ -1,5 +1,6 @@
 import type { AskContextViewModel, AskDetails } from "@/features/asks";
 import type { DesignCardEntry } from "@/features/designs";
+import type { DiffCardViewModel } from "@/features/diff-card";
 import type { Reference } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
@@ -56,6 +57,12 @@ export type CardViewModel =
 			readonly messageId: string;
 			/** The headline: what stands in for a card that can't be drawn. */
 			readonly body: string;
+	  }
+	| {
+			/** A diff of the thread (ADR-0036, #443): a summary and the way into the panel, drawn by the diffs feature. */
+			readonly kind: "diff@1";
+			readonly key: string;
+			readonly card: DiffCardViewModel;
 	  }
 	| {
 			/** One to three designs of the thread (ADR-0039, #786), drawn as live previews by the designs feature. */

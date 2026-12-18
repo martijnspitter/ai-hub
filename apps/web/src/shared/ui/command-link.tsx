@@ -39,6 +39,8 @@ export interface CommandLinkProps
 	readonly activeClassName?: string;
 	/** Active only on exactly this path. Always so for `/`. */
 	readonly exact?: boolean;
+	/** Says itself whether it is the current item (links that differ only by their query, like the files of a diff, share a path). */
+	readonly current?: boolean;
 }
 
 /** Whether `current` is `href` or (unless `exact`) below it. */
@@ -67,6 +69,7 @@ export function CommandLink({
 	className,
 	activeClassName,
 	exact,
+	current,
 	onClick,
 	children,
 	...props
@@ -77,7 +80,9 @@ export function CommandLink({
 		<a
 			{...props}
 			href={href}
-			aria-current={active ? "page" : undefined}
+			aria-current={
+				current === undefined ? (active ? "page" : undefined) : current ? "true" : undefined
+			}
 			className={cx(className, active && activeClassName)}
 			onClick={(event) => {
 				onClick?.(event);

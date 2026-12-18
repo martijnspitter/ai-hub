@@ -3,6 +3,8 @@ import { translate } from "@/core/i18n/translate";
 import { toAskContextViewModel } from "@/features/asks";
 import type { Card } from "@/features/channels";
 import { toDesignEntries } from "@/features/designs";
+import { toDiffCardData, toDiffCardViewModel, toDiffOpenHref } from "@/features/diff-card";
+import { diffsAvailable } from "@/features/diffs";
 import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
 	ApprovalCardViewModel,
@@ -36,6 +38,11 @@ export function toCardViewModels(
 	messageBody = "",
 	/** The message's id: a command's result card is drawn from it (#752); without, it isn't drawn. */
 	messageId = "",
+	/** The thread the message is in and its path: a diff card opens in the panel beside it (#443). */
+	thread: { readonly threadId: string; readonly threadPath: string } = {
+		threadId: "",
+		threadPath: "",
+	},
 ): readonly CardViewModel[] {
 	const out: CardViewModel[] = [];
 	(cards ?? []).forEach((card, index) => {
@@ -51,12 +58,27 @@ export function toCardViewModels(
 						? messageId === ""
 							? null
 							: { kind: "command_result@1" as const, key: `${index}`, messageId, body: messageBody }
-						: (drawers[key]?.(card.data, `${index}`, messageBody) ?? null);
+						: key === "diff@1"
+							? toDiffV1(card.data, `${index}`, { ...thread, narrow: context.narrow })
+							: (drawers[key]?.(card.data, `${index}`, messageBody) ?? null);
 		if (drawn) {
 			out.push(drawn);
 		}
 	});
 	return out;
+}
+
+/** `diff@1` (#443): a summary of a diff and the way in; drawn only where the web offers diffs, needs the thread to open in. */
+function toDiffV1(
+	data: unknown,
+	key: string,
+	where: { readonly threadId: string; readonly threadPath: string; readonly narrow: boolean },
+): CardViewModel | null {
+	const card = diffsAvailable ? toDiffCardData(data) : null;
+	if (!card || where.threadId === "") {
+		return null;
+	}
+	return { kind: "diff@1", key, card: toDiffCardViewModel(card, toDiffOpenHref(card, where)) };
 }
 
 function toFactsV1(data: unknown, key: string): CardViewModel | null {

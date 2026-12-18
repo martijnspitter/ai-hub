@@ -2,6 +2,7 @@ import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { CommandResultCardView } from "@/features/command-runs";
 import { DesignCardView } from "@/features/designs";
+import { DiffCardView } from "@/features/diff-card";
 import type { ApprovalHandlers, CardViewModel } from "../types/card.types";
 import { ApprovalCardView } from "./approval-card.view";
 import { ChartCardView } from "./chart-card.view";
@@ -115,6 +116,8 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 			return <CommandResultCardView messageId={card.messageId} body={card.body} />;
 		case "design@1":
 			return <DesignCardView entries={card.entries} />;
+		case "diff@1":
+			return <DiffCardView card={card.card} />;
 		case "chart@1":
 			return (
 				<ChartCardView

@@ -48,6 +48,8 @@ export const paths = {
 		variants.length > 1
 			? `/designs/${enc(artifactId)}?variants=${variants.map(enc).join(",")}`
 			: `/designs/${enc(artifactId)}`,
+	/** A diff full width (#443, ADR-0036): the thread's own place for reading one; `?file=`, `?hunk=` and `?mode=` follow. */
+	diff: (threadId: string, diffId: string) => `/threads/${enc(threadId)}/diff/${enc(diffId)}`,
 	/** A thread's path opened at one of its messages (`?message=`). */
 	atMessage: (threadPath: string, messageId: string) => `${threadPath}?message=${enc(messageId)}`,
 } as const;

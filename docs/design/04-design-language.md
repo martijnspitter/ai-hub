@@ -67,11 +67,17 @@ main area, cards, dialogs) → `panel` (the side panel, a hair off the surface) 
 **Contrast is solved, not hoped for.** Every text role is found by walking lightness from the background's end of the
 scale until it meets its target against *every surface it can sit on*: `ink` (≥12:1), `ink-muted` (≥4.6:1), `accent`
 and `accent-strong` (text on the quiet surfaces, and `accent-ink` on the fill), `success`/`warning`/`danger` (on the
-surfaces and their own `-soft` tint), the code tokens (on the code background), the unit colours (initials at 4.5:1; the
+surfaces and their own `-soft` tint), the code tokens (on the code background and on the tinted rows of a diff), the diff
+roles (`diff-added`/`-removed` row tints, `-gutter` a step stronger, `-ink` for signs and counts on both, `diff-number` for
+line numbers; #443), the unit colours (initials at 4.5:1; the
 rule and hexagon at 3:1 against the page), `focus` (≥3:1). High contrast adds up to 2.6 and makes `line` 3:1. Chroma is
 reduced until the colour is inside sRGB, and the check runs on the exact rounded value written to the CSS.
 `__tests__/theme-generator.test.ts` asserts AA for all three themes and for a matrix of other bases, accents and
 contrasts, so a new accent can't ship an unreadable theme.
+
+**A diff never leans on colour** (#443, `docs/design/diff-view.md` §5): an added or removed line is a tint *and* a `+`/`−`
+in the gutter, and in high contrast (where the tints are nearly black) a solid left bar for added and a dashed one for removed
+(`styles.css`, `data-diff-line`).
 
 Not done yet: a user-chosen base/accent (the generator takes any; the picker comes with settings), and mapping
 `prefers-contrast: more` to the high-contrast theme.

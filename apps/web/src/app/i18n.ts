@@ -17,6 +17,9 @@ import { en as commandRuns } from "@/features/command-runs/i18n/en";
 import { en as connections } from "@/features/connections/i18n/en";
 import { en as designs } from "@/features/designs/i18n/en";
 import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
+import { en as diffCard } from "@/features/diff-card/i18n/en";
+import { en as diffs } from "@/features/diffs/i18n/en";
+import { en as diffsSpecimens } from "@/features/diffs-specimens/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
 import { en as hubCommands } from "@/features/hub-commands/i18n/en";
@@ -85,6 +88,9 @@ export const translations = mergeTranslations(
 	repos,
 	scheduledList,
 	designs,
+	diffs,
+	diffCard,
+	diffsSpecimens,
 	designsSpecimens,
 	onboardingProof,
 	onboardingSpecimens,

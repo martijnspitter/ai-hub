@@ -25,7 +25,14 @@ function textPairs(theme: ReturnType<typeof generateTheme>) {
 		"hover",
 		"selected",
 	];
-	const code: ColorRole[] = ["surface-sunken", "surface", "canvas", "panel"];
+	const code: ColorRole[] = [
+		"surface-sunken",
+		"surface",
+		"canvas",
+		"panel",
+		"diff-added",
+		"diff-removed",
+	];
 	const pair = (fg: ColorRole, bgs: ColorRole[]) =>
 		bgs.map((bg) => ({ name: `${fg} on ${bg}`, ratio: contrastRatio(c[fg], c[bg]) }));
 	return [
@@ -48,6 +55,15 @@ function textPairs(theme: ReturnType<typeof generateTheme>) {
 			"unit-6",
 			"unit-7",
 			"unit-8",
+		]),
+		...pair("diff-added-ink", [...surfaces, "diff-added", "diff-added-gutter"]),
+		...pair("diff-removed-ink", [...surfaces, "diff-removed", "diff-removed-gutter"]),
+		...pair("diff-number", [
+			"surface-sunken",
+			"surface",
+			"panel",
+			"diff-added-gutter",
+			"diff-removed-gutter",
 		]),
 		...pair("code-foreground", code),
 		...pair("code-token-comment", code),

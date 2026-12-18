@@ -42,6 +42,7 @@ export function toMessageViewModel(
 			threadPath === "" ? null : withPanel(threadPath, panelValue.overview),
 			message.body,
 			message.id,
+			{ threadId: message.threadId, threadPath },
 		),
 		deleted: message.deleted
 			? translate("message.deleted", {

@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
+import { DiffPanelView } from "@/features/diffs";
 import { NewThreadDialogView, NewThreadHeaderButtonView } from "@/features/new-thread";
 import { NotifyMenuView } from "@/features/notifications";
 import { SelfChatEmptyView } from "@/features/onboarding";
@@ -7,6 +8,7 @@ import { ChannelRepoTagView } from "@/features/repos";
 import { SpaceStarView } from "@/features/stars";
 import { ThreadCloseConfirmationView } from "@/features/thread-lifecycle";
 import { ThreadSidePanelView } from "@/features/thread-overview";
+import { type DiffSearch, parsePanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -36,6 +38,7 @@ export function ChatView({
 	threadId,
 	messageId,
 	panel,
+	diff = {},
 	archived = false,
 }: {
 	space: ChatSpace;
@@ -44,6 +47,7 @@ export function ChatView({
 	messageId?: string;
 	/** The side panel the URL shows (`?panel=`). */
 	panel?: string;
+	diff?: DiffSearch;
 	/** A channel's "Archived" filter (`?archived=true`, #287): its archived threads instead of the live ones. */
 	archived?: boolean;
 }) {
@@ -97,11 +101,17 @@ export function ChatView({
 					threadPath={viewModel.thread.threadPath}
 					myMessageIds={viewModel.thread.myMessageIds}
 					open={viewModel.thread.panelOpen}
-					hiddenWide={viewModel.thread.panelHidden}
+					hiddenWide={viewModel.thread.panelHidden || parsePanel(panel)?.kind === "diff"}
 					closeHref={viewModel.thread.panelPath}
 					narrow={viewModel.thread.narrow}
 					onDismiss={handlers.onOpenPath}
 					onHide={handlers.onToggleThreadPanel}
+				/>
+				<DiffPanelView
+					threadId={viewModel.thread.id}
+					threadPath={viewModel.thread.threadPath}
+					panel={panel}
+					search={diff}
 				/>
 			</div>
 		);

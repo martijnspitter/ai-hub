@@ -172,3 +172,30 @@
 		font-size: 16px;
 	}
 }
+
+/*
+ * A diff (#443, docs/design/diff-view.md §5): an added or removed line is a tint, a sign in the gutter and, in high
+ * contrast, a bar on the left of its code (solid for added, dashed for removed), so no line is told apart by colour alone.
+ * Every code cell keeps a 3px transparent bar so the code doesn't shift between themes.
+ */
+@layer components {
+	[data-diff-line] {
+		border-left: 3px solid transparent;
+	}
+	:root[data-theme="high-contrast"] [data-diff-line="added"] {
+		border-left-color: var(--color-diff-added-ink);
+	}
+	:root[data-theme="high-contrast"] [data-diff-line="removed"] {
+		border-left-style: dashed;
+		border-left-color: var(--color-diff-removed-ink);
+	}
+	@media (prefers-contrast: more) {
+		:root:not([data-theme]) [data-diff-line="added"] {
+			border-left-color: var(--color-diff-added-ink);
+		}
+		:root:not([data-theme]) [data-diff-line="removed"] {
+			border-left-style: dashed;
+			border-left-color: var(--color-diff-removed-ink);
+		}
+	}
+}

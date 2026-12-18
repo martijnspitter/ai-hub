@@ -49,6 +49,13 @@ export const colorRoles = [
 	"unit-7",
 	"unit-8",
 	"unit-ink",
+	"diff-added",
+	"diff-added-gutter",
+	"diff-added-ink",
+	"diff-removed",
+	"diff-removed-gutter",
+	"diff-removed-ink",
+	"diff-number",
 	"code-foreground",
 	"code-token-comment",
 	"code-token-constant",
@@ -232,8 +239,26 @@ export function generateTheme(inputs: ThemeInputs): Theme {
 		);
 	};
 
-	// Code: Shiki's css-variables theme reads these; each keeps AA on the code background and the surfaces around it.
-	const codeBackgrounds = [sunken, surface, canvas, panel];
+	// Diff (#443): an added or removed row is a faint tint of the success or danger hue, its gutter a step stronger. The
+	// tints get lighter (light) or darker (high contrast) with contrast: there the left bars and the +/− signs carry
+	// the meaning, never the colour alone. Signs and counts (`-ink`) and line numbers hold AA on the tints and the page.
+	const diffTint = (hue: number) => {
+		const row = dark
+			? color(surface.l + 0.06 - 0.035 * extra, 0.045, hue)
+			: color(0.962 + 0.025 * extra, 0.03, hue);
+		const gutter = dark
+			? color(surface.l + 0.11 - 0.045 * extra, 0.06, hue)
+			: color(0.915 + 0.045 * extra, 0.05, hue);
+		return { row, gutter };
+	};
+	const diffAdded = diffTint(150);
+	const diffRemoved = diffTint(25);
+	const diffInk = (hue: number, chroma: number, tint: { row: Oklch; gutter: Oklch }) =>
+		solveText(hue, chroma, [...surfaces, tint.row, tint.gutter], textTarget, mode);
+
+	// Code: Shiki's css-variables theme reads these; each keeps AA on the code background, the surfaces around it and
+	// the rows of a diff.
+	const codeBackgrounds = [sunken, surface, canvas, panel, diffAdded.row, diffRemoved.row];
 	const code = (hue: number, chroma: number) =>
 		solveText(hue, chroma, codeBackgrounds, textTarget, mode);
 
@@ -269,6 +294,19 @@ export function generateTheme(inputs: ThemeInputs): Theme {
 		"unit-7": unit(6),
 		"unit-8": unit(7),
 		"unit-ink": unitInk,
+		"diff-added": diffAdded.row,
+		"diff-added-gutter": diffAdded.gutter,
+		"diff-added-ink": diffInk(150, 0.13, diffAdded),
+		"diff-removed": diffRemoved.row,
+		"diff-removed-gutter": diffRemoved.gutter,
+		"diff-removed-ink": diffInk(25, 0.19, diffRemoved),
+		"diff-number": solveText(
+			base.hue,
+			base.chroma,
+			[sunken, surface, panel, diffAdded.gutter, diffRemoved.gutter],
+			textTarget,
+			mode,
+		),
 		"code-foreground": solveText(base.hue, base.chroma, codeBackgrounds, 9 + 4 * extra, mode),
 		"code-token-comment": solveText(base.hue, base.chroma, codeBackgrounds, textTarget, mode),
 		"code-token-constant": code(
