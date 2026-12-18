@@ -135,7 +135,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30 # temporary (#825): a run with 33 missing or moved baselines outlasts 20 min before it uploads the screenshots; reverted in this PR
+    timeout-minutes: 20
     permissions:
       contents: read
       pull-requests: write # the screenshots comment
