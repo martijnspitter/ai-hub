@@ -33,7 +33,8 @@ offer the thread's pull requests, and the prompt gets the one picked on one line
 ## How they answer: one result card (#752, ADR-0038 amendment 2)
 
 Each command declares `[commands.output]` (a layout, outcomes, sections with the elements each allows) and its prompt tells the agent
-to build the answer as JSON and post it with `hub command result <invocation id> --from-file -`. The hub checks it against the
+to build the answer as JSON and post it with `hub command result --from-file -` (the invocation comes from the prompt's frame and from the `hub` process's own
+environment; `hub command context` prints what the run is about). The hub checks it against the
 declared output (a missing required section, an element a section doesn't allow or an unknown outcome is a 422 whose hint names the
 field, so the agent fixes it and posts again), adds the frame (the command, who asked, the agent, the pull request) and shows
 one card in the thread. The headline is the message's text. A run that ends without a result is recorded as failed.

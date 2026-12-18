@@ -53,7 +53,7 @@ effects = "read"
 prompt = "prompts/review.md"
 
 # A reference (#732): the thread's pull requests are offered in ⌘K and for /review; owner/repo#12, #12 or a URL works too. The
-# prompt gets it on one line with its state and CI, HUB_COMMAND_CONTEXT_JSON the whole item under references.pr.
+# prompt gets it on one line with its state and CI, `hub command context` (JSON) the whole item under references.pr.
 [[commands.args]]
 id = "pr"
 title = "Pull request"

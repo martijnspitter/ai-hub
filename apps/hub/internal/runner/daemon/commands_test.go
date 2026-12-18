@@ -222,6 +222,11 @@ func TestAQueuedCommandRunsAsAnOwnerTriggerTurnFromTheLocalPromptAndNeverSendsTh
 	if !slices.Contains(turn.Args, "dontAsk") || slices.Contains(turn.Args, "acceptEdits") || turn.Dir != r.workdir {
 		t.Fatalf("a command's turn runs in talk mode in the home folder: %+v", turn)
 	}
+	// A command without an output answers with a reply; the frame still names the invocation (#819).
+	if !strings.Contains(turn.Prompt, "Post the result in the thread with `hub reply "+thread.ThreadId) || strings.Contains(turn.Prompt, "hub command result") ||
+		!strings.Contains(turn.Prompt, "Your invocation is `"+inv.Id+"`") {
+		t.Fatalf("the frame of a command without an output: %s", turn.Prompt)
+	}
 	var ctxJSON struct {
 		Command, Invocation, Thread, Message string
 		Invoker                              struct{ ID, Type, Handle, Name string }
@@ -278,6 +283,17 @@ func TestAHubCommandRunsWithThePromptFromTheHubAndNothingLinked(t *testing.T) {
 	if !strings.Contains(turns[0].Prompt, want) || !strings.Contains(turns[0].Prompt, "one of the hub's own commands") ||
 		strings.Contains(turns[0].Prompt, "linked on this machine") || turns[0].Thread != thread.ThreadId {
 		t.Fatalf("the turn's prompt: %s", turns[0].Prompt)
+	}
+	// #819: a talk-mode Claude Code run can't read HUB_COMMAND_CONTEXT_JSON, so the frame names the invocation and sends the answer
+	// through `hub command result`: no instruction to post it as a loose reply, and none to read the variable.
+	id := resp.JSON201.Id
+	if !strings.HasPrefix(id, "cmi_") || !slices.Contains(turns[0].Args, "dontAsk") ||
+		!strings.Contains(turns[0].Prompt, "Your invocation is `"+id+"`") ||
+		!strings.Contains(turns[0].Prompt, "`hub command result "+id+" --from-file -`") ||
+		!strings.Contains(turns[0].Prompt, "`hub command context`") ||
+		strings.Contains(turns[0].Prompt, "Post the result in the thread with `hub reply") ||
+		strings.Contains(turns[0].Prompt, "environment variable") {
+		t.Fatalf("the turn's prompt doesn't carry the invocation: %s", turns[0].Prompt)
 	}
 	eventually(t, "the agent answered", func() bool { return len(agentReplies(t, r.anna, thread.ThreadId)) == 1 })
 }

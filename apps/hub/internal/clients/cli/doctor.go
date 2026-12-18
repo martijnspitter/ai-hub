@@ -42,7 +42,8 @@ func newDoctorCmd(opts *options, stdout io.Writer) *cobra.Command {
   signed in     you are signed in as a person (hub login)
   hub skill     the hub skill is installed and current for each harness found (hub skill install)
   harness       the harness the daemon runs is found and starts: pi --version, claude --version
-                (hub daemon start --harness <other> when it isn't, and another is)
+                (hub daemon start --harness <other> when it isn't, and another is), and its recipe lets the agent run
+                hub in every mode (Claude Code: --allowedTools "Bash(hub *)"; hub update when this binary's doesn't)
   daemon        the daemon's background service is installed and running, on this hub binary (hub daemon start,
                 hub daemon restart when it still runs an older one)
   runner        this machine's runner is registered and online on the hub (hub daemon login; hub daemon logs)
@@ -259,18 +260,26 @@ func harnessCheck(ctx context.Context, do *options) setupcheck.Result {
 	if bin := do.sys.env("HUB_DAEMON_HARNESS_BIN"); bin != "" {
 		use.Bin = bin
 	}
-	return harnessCheckOf(ctx, do, use)
+	return harnessCheckOf(ctx, do, use, recipe)
 }
 
-// harnessCheckOf checks that use is found and starts, and names the other harnesses the daemon knows when it is missing.
-func harnessCheckOf(ctx context.Context, do *options, use setupcheck.Harness) setupcheck.Result {
+// harnessCheckOf checks that use is found and starts, and names the other harnesses the daemon knows when it is missing; then that
+// its recipe lets the agent run hub.
+func harnessCheckOf(ctx context.Context, do *options, use setupcheck.Harness, recipe daemon.Recipe) setupcheck.Result {
 	var others []setupcheck.Harness
 	for _, n := range daemon.HarnessNames() {
 		if n != use.Name {
 			others = append(others, setupcheck.Harness{Name: n, Bin: daemon.Recipes[n].Bin})
 		}
 	}
-	return setupcheck.CheckHarness(ctx, do.sys.exec, do.sys.env("PATH"), use, others)
+	res := setupcheck.CheckHarness(ctx, do.sys.exec, do.sys.env("PATH"), use, others)
+	if res.Passed() {
+		// It starts; can its recipe run hub? Every prompt depends on it (#819). Same check, same id.
+		if modes := recipe.ModesWithoutHub(); len(modes) > 0 {
+			return setupcheck.HubBlocked(use, modes)
+		}
+	}
+	return res
 }
 
 func daemonCheck(ctx context.Context, do *options) setupcheck.Result {

@@ -57,6 +57,14 @@ func CheckHarness(ctx context.Context, run service.Exec, path string, use Harnes
 	return Pass(IDHarness, detail)
 }
 
+// HubBlocked is the harness check of a harness that starts but whose recipe can't run `hub` in some modes (#819): every prompt the
+// daemon sends tells the agent to run `hub`, so a session that is denied it can't read its thread or report that it is stuck. It is
+// part of the harness check (same id), and the recipe is part of the hub binary, so the fix is the binary the daemon runs.
+func HubBlocked(use Harness, modes []string) Result {
+	return Failure(IDHarness, use.Name+"'s recipe can't run `hub` in "+strings.Join(modes, ", ")+": the agent would be denied every hub command",
+		"hub update, then hub daemon restart (this hub binary's recipe for "+use.Name+" doesn't allow `Bash(hub *)`)")
+}
+
 func alsoFound(path string, others []Harness) []string {
 	var names []string
 	for _, o := range others {

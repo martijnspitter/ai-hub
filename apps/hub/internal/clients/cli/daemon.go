@@ -80,7 +80,8 @@ note in the thread and no session.
 Claude Code in work mode: your own Claude settings and permission rules apply. Headless runs can't prompt, so under
 --claude-permission-mode acceptEdits (the default) file edits are allowed and bash commands only as your allow rules
 in ~/.claude/settings.json say: allow the test and build commands your agent uses there, or opt in to
-bypassPermissions knowingly. That option applies to your own work-mode sessions only, never to talk mode.
+bypassPermissions knowingly. "hub *" is always allowed (the daemon adds --allowedTools "Bash(hub *)" to your own rules: every
+prompt it sends needs the hub CLI), so you don't have to. That option applies to your own work-mode sessions only, never to talk mode.
 Isolation (ADR-0029, #152): with --isolation nono (preferred) or srt, every session that isn't your own work mode
 (today: every talk session; later work done for others) runs inside an OS sandbox: it reads the system, the harness,
 --home (the session's worktree is the only place it writes) and the agent token file, gets a HOME of its own with a
