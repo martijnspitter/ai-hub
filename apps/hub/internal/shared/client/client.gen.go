@@ -194,12 +194,15 @@ func (e ApprovalCardV1State) Valid() bool {
 // Defines values for ArtifactKind.
 const (
 	ArtifactKindDesign ArtifactKind = "design"
+	ArtifactKindDiff   ArtifactKind = "diff"
 )
 
 // Valid indicates whether the value is a known member of the ArtifactKind enum.
 func (e ArtifactKind) Valid() bool {
 	switch e {
 	case ArtifactKindDesign:
+		return true
+	case ArtifactKindDiff:
 		return true
 	default:
 		return false
@@ -722,6 +725,117 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	case Pending:
 		return true
 	case SlowDown:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffCollapsedReason.
+const (
+	DiffCollapsedReasonBinary    DiffCollapsedReason = "binary"
+	DiffCollapsedReasonExcluded  DiffCollapsedReason = "excluded"
+	DiffCollapsedReasonGenerated DiffCollapsedReason = "generated"
+	DiffCollapsedReasonLarge     DiffCollapsedReason = "large"
+	DiffCollapsedReasonLock      DiffCollapsedReason = "lock"
+)
+
+// Valid indicates whether the value is a known member of the DiffCollapsedReason enum.
+func (e DiffCollapsedReason) Valid() bool {
+	switch e {
+	case DiffCollapsedReasonBinary:
+		return true
+	case DiffCollapsedReasonExcluded:
+		return true
+	case DiffCollapsedReasonGenerated:
+		return true
+	case DiffCollapsedReasonLarge:
+		return true
+	case DiffCollapsedReasonLock:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffContentV1Version.
+const (
+	N1 DiffContentV1Version = 1
+)
+
+// Valid indicates whether the value is a known member of the DiffContentV1Version enum.
+func (e DiffContentV1Version) Valid() bool {
+	switch e {
+	case N1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffFileStatus.
+const (
+	DiffFileStatusA DiffFileStatus = "A"
+	DiffFileStatusD DiffFileStatus = "D"
+	DiffFileStatusM DiffFileStatus = "M"
+	DiffFileStatusR DiffFileStatus = "R"
+)
+
+// Valid indicates whether the value is a known member of the DiffFileStatus enum.
+func (e DiffFileStatus) Valid() bool {
+	switch e {
+	case DiffFileStatusA:
+		return true
+	case DiffFileStatusD:
+		return true
+	case DiffFileStatusM:
+		return true
+	case DiffFileStatusR:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffLineType.
+const (
+	DiffLineTypeAdded   DiffLineType = "+"
+	DiffLineTypeContext DiffLineType = " "
+	DiffLineTypeRemoved DiffLineType = "-"
+)
+
+// Valid indicates whether the value is a known member of the DiffLineType enum.
+func (e DiffLineType) Valid() bool {
+	switch e {
+	case DiffLineTypeAdded:
+		return true
+	case DiffLineTypeContext:
+		return true
+	case DiffLineTypeRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffSourceKind.
+const (
+	DiffSourceKindCommit   DiffSourceKind = "commit"
+	DiffSourceKindPr       DiffSourceKind = "pr"
+	DiffSourceKindRange    DiffSourceKind = "range"
+	DiffSourceKindWorktree DiffSourceKind = "worktree"
+)
+
+// Valid indicates whether the value is a known member of the DiffSourceKind enum.
+func (e DiffSourceKind) Valid() bool {
+	switch e {
+	case DiffSourceKindCommit:
+		return true
+	case DiffSourceKindPr:
+		return true
+	case DiffSourceKindRange:
+		return true
+	case DiffSourceKindWorktree:
 		return true
 	default:
 		return false
@@ -2858,11 +2972,12 @@ type Artifact struct {
 	Id string `json:"id"`
 
 	// Kind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
-	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
-	// must tolerate kinds they don't know.
+	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
+	// the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
+	// clients must tolerate kinds they don't know.
 	Kind ArtifactKind `json:"kind"`
 
-	// MediaType The content's media type, e.g. `text/html`.
+	// MediaType The content's media type, e.g. `text/html` or `application/vnd.ai-hub.diff+json`.
 	MediaType string `json:"media_type"`
 	Name      string `json:"name"`
 
@@ -2897,8 +3012,9 @@ type ArtifactDetail struct {
 }
 
 // ArtifactKind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
-// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
-// must tolerate kinds they don't know.
+// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
+// the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
+// clients must tolerate kinds they don't know.
 type ArtifactKind string
 
 // ArtifactPostedPayload The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
@@ -4080,6 +4196,231 @@ type DeviceLoginPoll struct {
 type DeviceLoginRequest struct {
 	// TokenName Where the token will be used, e.g. "hub CLI on anna-mbp".
 	TokenName *string `json:"token_name,omitempty"`
+}
+
+// DiffCardV1 The `diff@1` card (ADR-0036, #443): the summary of a diff, for the message that points at it. It holds counts and the first
+// files, never hunks, so events, wake-ups and search stay small: the content is the artifact (`get_artifact_content`). When
+// the message is posted the hub checks that the artifact exists, is a `diff`, is in **this thread** and isn't withdrawn
+// (422 `card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`); a message that starts a thread
+// can't carry one. Everything else is a copy the author wrote from the diff, so the card reads without a lookup: the artifact
+// is the source, and the hub doesn't compare the two. At most 8 KB as JSON (a card's usual limit is 10,000 bytes).
+//
+// Examples: {"artifact_id":"art_01jd7k6n9fexbr5q2w8y3zt4hc","base":{"ref":"main","sha":"4e1c9d2"},"files":[{"additions":3,"deletions":1,"path":"src/jobs/export-job.ts","status":"M"},{"additions":3,"deletions":0,"path":"src/jobs/retry.ts","status":"A"},{"additions":412,"collapsed":"lock","deletions":388,"path":"pnpm-lock.yaml","status":"M"}],"head":{"dirty":true,"ref":"agent/export-retry"},"source":{"kind":"worktree","repo":"acme/web-app"},"stats":{"additions":458,"collapsed":3,"deletions":401,"files":6},"title":"Retry with capped backoff"}
+type DiffCardV1 struct {
+	// ArtifactId The diff artifact (`art_…`).
+	ArtifactId string `json:"artifact_id"`
+
+	// Base A side of the diff. The `sha` is short (7 to 12 characters).
+	Base DiffCardV1Revision `json:"base"`
+
+	// Files The first files of the diff, in its order. `stats.files` says how many there are in all.
+	Files []DiffCardV1File `json:"files"`
+
+	// Head A side of the diff. The `sha` is short (7 to 12 characters).
+	Head   DiffCardV1Revision `json:"head"`
+	Source DiffCardV1Source   `json:"source"`
+
+	// Stats The totals of `files`. The hub checks they add up.
+	Stats DiffStats `json:"stats"`
+
+	// Title The diff's title, if it has one.
+	Title *string `json:"title,omitempty"`
+}
+
+// DiffCardV1File defines model for DiffCardV1File.
+type DiffCardV1File struct {
+	Additions int `json:"additions"`
+
+	// Collapsed `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
+	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// Clients must tolerate reasons they don't know.
+	Collapsed *DiffCollapsedReason `json:"collapsed,omitempty"`
+	Deletions int                  `json:"deletions"`
+	Path      string               `json:"path"`
+
+	// Status `A` added, `M` modified, `D` deleted, `R` renamed (`old_path` says from where).
+	Status DiffFileStatus `json:"status"`
+}
+
+// DiffCardV1Revision A side of the diff. The `sha` is short (7 to 12 characters).
+type DiffCardV1Revision struct {
+	// Dirty The head is the working tree (uncommitted changes).
+	Dirty *bool   `json:"dirty,omitempty"`
+	Ref   *string `json:"ref,omitempty"`
+	Sha   *string `json:"sha,omitempty"`
+}
+
+// DiffCardV1Source defines model for DiffCardV1Source.
+type DiffCardV1Source struct {
+	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// later, ADR-0036).
+	Kind DiffSourceKind `json:"kind"`
+	Pr   *int           `json:"pr,omitempty"`
+	Repo *string        `json:"repo,omitempty"`
+}
+
+// DiffCollapsed Why a file shows no hunks: its counts stay. Present means no hunks; to have the file's rows in the thread, the author
+// posts the diff again without leaving it out.
+type DiffCollapsed struct {
+	// Lines How many rows of the change were left out, when the author knows.
+	Lines *int `json:"lines,omitempty"`
+
+	// Reason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
+	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// Clients must tolerate reasons they don't know.
+	Reason DiffCollapsedReason `json:"reason"`
+}
+
+// DiffCollapsedReason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
+// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// Clients must tolerate reasons they don't know.
+type DiffCollapsedReason string
+
+// DiffContentV1 The content of an artifact of kind `diff` (ADR-0036, #443; media type `application/vnd.ai-hub.diff+json`): a frozen record
+// of what changed between a base and a head of one repo, computed **outside the hub** (the CLI's `hub diff post`, with local
+// `git`) and posted with `post_artifact`. The hub parses it, refuses unknown fields and anything that doesn't add up (see
+// below), and stores it compacted; `get_artifact_content` serves it back as it was stored.
+//
+// **What the hub checks** (422 `invalid_diff`, with the field in `errors`): `version` is 1; every string is one line without
+// control characters, except a line's `s`, which may hold any text but a newline or a NUL; a `head` that is `dirty` has no
+// `sha` and one that isn't has one; `stats` equals what `files` add up to; a file that isn't collapsed has hunks whose rows
+// match its `additions` and `deletions`, whose counts equal their rows and whose `o` and `n` count up from the hunk's
+// starts; a collapsed file has no hunks; `old_path` is there exactly for status `R`. **Limits** (422 `diff_too_large`, a
+// hint says what to collapse or exclude; nothing is truncated): 2 MiB of content, 500 files, 2,000 rows in a file that
+// isn't collapsed, 2,000 characters in a line. **The secret guard** reads every row (added, removed and context), every
+// path, the title and the refs (422 `secret_detected`: the rule, the file and its line, never the value).
+//
+// A new `source.kind`, collapsed reason or field is additive on version 1 for readers; a changed meaning is `version: 2`.
+type DiffContentV1 struct {
+	// Base One side of the diff, a base or a head.
+	Base DiffRevision `json:"base"`
+
+	// ContextLines How many unchanged rows the author asked `git` to keep around each change (3 by default).
+	ContextLines *int `json:"context_lines,omitempty"`
+
+	// Files The changed files in the order the author chose (the CLI sorts by path). Collapsed files are in it, with their counts.
+	Files []DiffFile `json:"files"`
+
+	// Head One side of the diff, a base or a head.
+	Head DiffRevision `json:"head"`
+
+	// Source Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
+	Source DiffSource `json:"source"`
+
+	// Stats The totals of `files`. The hub checks they add up.
+	Stats DiffStats `json:"stats"`
+
+	// Title One line on what the change is, e.g. the PR's or the commit's title.
+	Title *string `json:"title,omitempty"`
+
+	// Version The shape of this document. Always 1.
+	Version DiffContentV1Version `json:"version"`
+}
+
+// DiffContentV1Version The shape of this document. Always 1.
+type DiffContentV1Version int
+
+// DiffFile defines model for DiffFile.
+type DiffFile struct {
+	// Additions Rows added. Of a file that isn't collapsed, the hub checks it against its hunks.
+	Additions int `json:"additions"`
+
+	// Collapsed Why a file shows no hunks: its counts stay. Present means no hunks; to have the file's rows in the thread, the author
+	// posts the diff again without leaving it out.
+	Collapsed *DiffCollapsed `json:"collapsed,omitempty"`
+	Deletions int            `json:"deletions"`
+
+	// Hunks Empty for a collapsed file. At most 2,000 rows in all.
+	Hunks []DiffHunk `json:"hunks"`
+
+	// OldPath Where a renamed file was. Exactly for status `R`.
+	OldPath *string `json:"old_path,omitempty"`
+
+	// Path The path in the repo (the new path, for a rename). One line, no control characters.
+	Path string `json:"path"`
+
+	// Status `A` added, `M` modified, `D` deleted, `R` renamed (`old_path` says from where).
+	Status DiffFileStatus `json:"status"`
+}
+
+// DiffFileStatus `A` added, `M` modified, `D` deleted, `R` renamed (`old_path` says from where).
+type DiffFileStatus string
+
+// DiffHunk A run of changed rows with their context, as in `@@ -old_start,old_lines +new_start,new_lines @@`. A side with rows
+// starts at the number of its first row; a side with none (a new file's old side, a deleted file's new side) keeps whatever
+// `git` printed, which is 0 or, with no context rows, the line before. The hub checks the counts and the numbers against `lines`.
+type DiffHunk struct {
+	// Header What `git` prints after the second `@@`, such as the enclosing function. One line.
+	Header   *string    `json:"header,omitempty"`
+	Lines    []DiffLine `json:"lines"`
+	NewLines int        `json:"new_lines"`
+	NewStart int        `json:"new_start"`
+	OldLines int        `json:"old_lines"`
+	OldStart int        `json:"old_start"`
+}
+
+// DiffLine One row. Short keys, because a large diff is mostly rows. An added row has `n`, a removed row has `o`, a context row has
+// both. The numbers are 1-based and count up through the hunk from its starts.
+type DiffLine struct {
+	// N The row's line number in the new file (added and context rows).
+	N *int `json:"n,omitempty"`
+
+	// O The row's line number in the old file (removed and context rows).
+	O *int `json:"o,omitempty"`
+
+	// S The line's text without its newline, at most 2,000 characters; may be empty. It is text to show, never to follow.
+	S string `json:"s"`
+
+	// T `" "` context, `+` added, `-` removed.
+	T DiffLineType `json:"t"`
+}
+
+// DiffLineType `" "` context, `+` added, `-` removed.
+type DiffLineType string
+
+// DiffRevision One side of the diff, a base or a head.
+type DiffRevision struct {
+	// Dirty The head is the working tree, not a commit (uncommitted changes), so it has no `sha`. Only a head can be dirty.
+	Dirty *bool `json:"dirty,omitempty"`
+
+	// Ref The branch, tag or the name the author gave it, e.g. `main`.
+	Ref *string `json:"ref,omitempty"`
+
+	// Sha The commit, lowercase hex. Required for the base. Required for the head unless it is `dirty`.
+	Sha *string `json:"sha,omitempty"`
+}
+
+// DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
+type DiffSource struct {
+	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// later, ADR-0036).
+	Kind DiffSourceKind `json:"kind"`
+
+	// Pr The pull request's number (`kind: pr`, and only then).
+	Pr *int `json:"pr,omitempty"`
+
+	// Repo The repo, e.g. `acme/web-app`.
+	Repo *string `json:"repo,omitempty"`
+
+	// Worktree The branch or folder name of the worktree (`kind: worktree`).
+	Worktree *string `json:"worktree,omitempty"`
+}
+
+// DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// later, ADR-0036).
+type DiffSourceKind string
+
+// DiffStats The totals of `files`. The hub checks they add up.
+type DiffStats struct {
+	Additions int `json:"additions"`
+
+	// Collapsed How many files are collapsed (no hunks).
+	Collapsed int `json:"collapsed"`
+	Deletions int `json:"deletions"`
+	Files     int `json:"files"`
 }
 
 // DirectConversation defines model for DirectConversation.
@@ -5768,12 +6109,13 @@ type OverviewStepState string
 
 // PostArtifactRequest defines model for PostArtifactRequest.
 type PostArtifactRequest struct {
-	// Content The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub).
+	// Content The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub). A `diff` is a JSON document (`DiffContentV1`) written out as a string, at most 2 MiB.
 	Content string `json:"content"`
 
 	// Kind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
-	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
-	// must tolerate kinds they don't know.
+	// clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
+	// the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
+	// clients must tolerate kinds they don't know.
 	Kind ArtifactKind `json:"kind"`
 
 	// Name A short title, one line, e.g. `B · Compact` (counted in characters by the hub).
@@ -10651,6 +10993,32 @@ func (t *Card_Data) MergeDesignCardV1(v DesignCardV1) error {
 	return err
 }
 
+// AsDiffCardV1 returns the union data inside the Card_Data as a DiffCardV1
+func (t Card_Data) AsDiffCardV1() (DiffCardV1, error) {
+	var body DiffCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDiffCardV1 overwrites any union data inside the Card_Data as the provided DiffCardV1
+func (t *Card_Data) FromDiffCardV1(v DiffCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDiffCardV1 performs a merge with any union data inside the Card_Data, using the provided DiffCardV1
+func (t *Card_Data) MergeDiffCardV1(v DiffCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 // AsApprovalCardV1 returns the union data inside the Card_Data as a ApprovalCardV1
 func (t Card_Data) AsApprovalCardV1() (ApprovalCardV1, error) {
 	var body ApprovalCardV1
@@ -10911,6 +11279,32 @@ func (t *CardInput_Data) FromDesignCardV1(v DesignCardV1) error {
 
 // MergeDesignCardV1 performs a merge with any union data inside the CardInput_Data, using the provided DesignCardV1
 func (t *CardInput_Data) MergeDesignCardV1(v DesignCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsDiffCardV1 returns the union data inside the CardInput_Data as a DiffCardV1
+func (t CardInput_Data) AsDiffCardV1() (DiffCardV1, error) {
+	var body DiffCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromDiffCardV1 overwrites any union data inside the CardInput_Data as the provided DiffCardV1
+func (t *CardInput_Data) FromDiffCardV1(v DiffCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeDiffCardV1 performs a merge with any union data inside the CardInput_Data, using the provided DiffCardV1
+func (t *CardInput_Data) MergeDiffCardV1(v DiffCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -11616,6 +12010,12 @@ type ClientInterface interface {
 	// `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
 	// only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
 	// the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+	//
+	// A `diff` is `application/vnd.ai-hub.diff+json` (`DiffContentV1`, ADR-0036): JSON the hub validated when it was posted,
+	// so clients decode it without checking more than its `version`. It is data and never runs, so it needs no HTML sandbox:
+	// `Content-Security-Policy: default-src 'none'; sandbox` stays as a second line, with `X-Content-Type-Options: nosniff`,
+	// `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Cache-Control` and `ETag`, and `Content-Disposition` names a `.json`
+	// file. The bytes are exactly the stored ones, so the `ETag` is their sha256.
 	//
 	// `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
 	// `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
@@ -14016,18 +14416,28 @@ type ClientInterface interface {
 	// PostArtifactWithBody Post an artifact in a thread
 	//
 	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-	// versions of a design form a chain.
+	// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+	// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+	// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+	// diff form a chain.
 	//
-	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+	// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+	// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+	// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+	// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+	// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+	// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+	// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+	// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+	// computes a diff (ADR-0006).
 	//
-	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+	// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+	// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+	// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+	// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+	// in a fixture is the author's to leave out (the CLI's `--exclude`).
 	//
 	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -14042,18 +14452,28 @@ type ClientInterface interface {
 	// PostArtifact Post an artifact in a thread
 	//
 	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-	// versions of a design form a chain.
+	// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+	// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+	// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+	// diff form a chain.
 	//
-	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+	// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+	// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+	// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+	// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+	// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+	// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+	// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+	// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+	// computes a diff (ADR-0006).
 	//
-	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+	// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+	// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+	// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+	// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+	// in a fixture is the author's to leave out (the CLI's `--exclude`).
 	//
 	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -15220,6 +15640,12 @@ func (c *Client) GetArtifact(ctx context.Context, artifactId ArtifactId, reqEdit
 // `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
 // only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
 // the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+//
+// A `diff` is `application/vnd.ai-hub.diff+json` (`DiffContentV1`, ADR-0036): JSON the hub validated when it was posted,
+// so clients decode it without checking more than its `version`. It is data and never runs, so it needs no HTML sandbox:
+// `Content-Security-Policy: default-src 'none'; sandbox` stays as a second line, with `X-Content-Type-Options: nosniff`,
+// `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Cache-Control` and `ETag`, and `Content-Disposition` names a `.json`
+// file. The bytes are exactly the stored ones, so the `ETag` is their sha256.
 //
 // `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
 // `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
@@ -19370,18 +19796,28 @@ func (c *Client) ArchiveThread(ctx context.Context, threadId ThreadId, params *A
 // PostArtifactWithBody Post an artifact in a thread
 //
 // Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-// versions of a design form a chain.
+// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+// diff form a chain.
 //
-// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-// The hub never builds, renders or rewrites the HTML (ADR-0006).
+// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+// computes a diff (ADR-0006).
 //
-// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+// in a fixture is the author's to leave out (the CLI's `--exclude`).
 //
 // `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 // `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -19406,18 +19842,28 @@ func (c *Client) PostArtifactWithBody(ctx context.Context, threadId ThreadId, pa
 // PostArtifact Post an artifact in a thread
 //
 // Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-// versions of a design form a chain.
+// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+// diff form a chain.
 //
-// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-// The hub never builds, renders or rewrites the HTML (ADR-0006).
+// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+// computes a diff (ADR-0006).
 //
-// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+// in a fixture is the author's to leave out (the CLI's `--exclude`).
 //
 // `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 // `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -32224,6 +32670,12 @@ type ClientWithResponsesInterface interface {
 	// only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
 	// the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
 	//
+	// A `diff` is `application/vnd.ai-hub.diff+json` (`DiffContentV1`, ADR-0036): JSON the hub validated when it was posted,
+	// so clients decode it without checking more than its `version`. It is data and never runs, so it needs no HTML sandbox:
+	// `Content-Security-Policy: default-src 'none'; sandbox` stays as a second line, with `X-Content-Type-Options: nosniff`,
+	// `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Cache-Control` and `ETag`, and `Content-Disposition` names a `.json`
+	// file. The bytes are exactly the stored ones, so the `ETag` is their sha256.
+	//
 	// `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
 	// `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
 	// rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
@@ -34769,18 +35221,28 @@ type ClientWithResponsesInterface interface {
 	// PostArtifactWithBodyWithResponse Post an artifact in a thread
 	//
 	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-	// versions of a design form a chain.
+	// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+	// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+	// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+	// diff form a chain.
 	//
-	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+	// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+	// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+	// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+	// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+	// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+	// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+	// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+	// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+	// computes a diff (ADR-0006).
 	//
-	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+	// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+	// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+	// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+	// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+	// in a fixture is the author's to leave out (the CLI's `--exclude`).
 	//
 	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -34795,18 +35257,28 @@ type ClientWithResponsesInterface interface {
 	// PostArtifactWithResponse Post an artifact in a thread
 	//
 	// Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-	// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-	// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-	// versions of a design form a chain.
+	// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+	// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+	// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+	// diff form a chain.
 	//
-	// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-	// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-	// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-	// The hub never builds, renders or rewrites the HTML (ADR-0006).
+	// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+	// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+	// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+	// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+	// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+	// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+	// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+	// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+	// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+	// computes a diff (ADR-0006).
 	//
-	// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-	// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-	// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+	// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+	// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+	// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+	// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+	// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+	// in a fixture is the author's to leave out (the CLI's `--exclude`).
 	//
 	// `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 	// `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -36457,12 +36929,19 @@ type GetArtifactContentResponse304Headers struct {
 type GetArtifactContentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
+	// ApplicationvndAiHubDiffJSON200 the response for an HTTP 200 `application/vnd.ai-hub.diff+json` response
+	ApplicationvndAiHubDiffJSON200 *DiffContentV1
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 	// Headers200 the parsed response headers for an HTTP 200 response
 	Headers200 *GetArtifactContentResponse200Headers
 	// Headers304 the parsed response headers for an HTTP 304 response
 	Headers304 *GetArtifactContentResponse304Headers
+}
+
+// GetApplicationvndAiHubDiffJSON200 returns the response for an HTTP 200 `application/vnd.ai-hub.diff+json` response
+func (r GetArtifactContentResponse) GetApplicationvndAiHubDiffJSON200() *DiffContentV1 {
+	return r.ApplicationvndAiHubDiffJSON200
 }
 
 // GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
@@ -44038,6 +44517,12 @@ func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, artif
 // only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
 // the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
 //
+// A `diff` is `application/vnd.ai-hub.diff+json` (`DiffContentV1`, ADR-0036): JSON the hub validated when it was posted,
+// so clients decode it without checking more than its `version`. It is data and never runs, so it needs no HTML sandbox:
+// `Content-Security-Policy: default-src 'none'; sandbox` stays as a second line, with `X-Content-Type-Options: nosniff`,
+// `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Cache-Control` and `ETag`, and `Content-Disposition` names a `.json`
+// file. The bytes are exactly the stored ones, so the `ETag` is their sha256.
+//
 // `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
 // `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
 // rest of the hub keeps working. An artifact in a thread you can't see is 404 `artifact_not_found`.
@@ -47633,18 +48118,28 @@ func (c *ClientWithResponses) ArchiveThreadWithResponse(ctx context.Context, thr
 // PostArtifactWithBodyWithResponse Post an artifact in a thread
 //
 // Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-// versions of a design form a chain.
+// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+// diff form a chain.
 //
-// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-// The hub never builds, renders or rewrites the HTML (ADR-0006).
+// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+// computes a diff (ADR-0006).
 //
-// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+// in a fixture is the author's to leave out (the CLI's `--exclude`).
 //
 // `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 // `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -47665,18 +48160,28 @@ func (c *ClientWithResponses) PostArtifactWithBodyWithResponse(ctx context.Conte
 // PostArtifactWithResponse Post an artifact in a thread
 //
 // Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-// attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-// point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-// versions of a design form a chain.
+// attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+// and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+// **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+// diff form a chain.
 //
-// **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-// is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-// carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-// The hub never builds, renders or rewrites the HTML (ADR-0006).
+// **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+// `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+// the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+// don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+// compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+// refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+// no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+// (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+// and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+// computes a diff (ADR-0006).
 //
-// **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-// matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-// URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+// **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+// design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+// and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+// refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+// and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+// in a fixture is the author's to leave out (the CLI's `--exclude`).
 //
 // `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
 // `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -49084,6 +49589,13 @@ func ParseGetArtifactContentResponse(rsp *http.Response) (*GetArtifactContentRes
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DiffContentV1
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationvndAiHubDiffJSON200 = &dest
+
 	case rsp.StatusCode == 304:
 		break // No content-type
 
@@ -49093,6 +49605,9 @@ func ParseGetArtifactContentResponse(rsp *http.Response) (*GetArtifactContentRes
 			return nil, err
 		}
 		response.ApplicationproblemJSONDefault = &dest
+
+	case rsp.StatusCode == 200:
+		// Content-type (text/html; charset=utf-8) unsupported
 
 	}
 

@@ -67,11 +67,26 @@ func TestAThreadKeepsAtMost200ArtifactsAnd50MiB(t *testing.T) {
 
 func TestUnknownKindsAreRefused(t *testing.T) {
 	p := post
-	p.Kind = "diff"
+	p.Kind = "chart"
 	kerneltest.Given(t, Artifact{}, applyArtifact).When(decide(p, Usage{}, Predecessor{})).ThenError("invalid_artifact")
-	if _, _, err := CheckRequest("diff", "x", ""); err == nil {
-		t.Fatal("kind diff is not in the catalog yet")
+	if _, _, err := CheckRequest("chart", "x", ""); err == nil {
+		t.Fatal("kind chart is not in the catalog")
 	}
+}
+
+func TestADiffIsKeptAsAnArtifactOfKindDiff(t *testing.T) {
+	p := post
+	p.Kind, p.Size = KindDiff, 4096
+	want := posted
+	want.Kind, want.MediaType, want.Size = "diff", "application/vnd.ai-hub.diff+json", 4096
+	kerneltest.Given(t, Artifact{}, applyArtifact).When(decide(p, Usage{}, Predecessor{})).Then(want)
+	if _, _, err := CheckRequest("diff", "Retry with capped backoff", ""); err != nil {
+		t.Fatal(err)
+	}
+	// A diff versions a diff, never a design.
+	next := p
+	next.Supersedes = "art_a"
+	kerneltest.Given(t, Artifact{}, applyArtifact).When(decide(next, Usage{}, Predecessor{Exists: true, Kind: "design", ThreadID: "msg_t"})).ThenError("invalid_supersedes")
 }
 
 func TestCheckRequestCleansAndLimitsTheNameAndTheRationale(t *testing.T) {
@@ -124,6 +139,20 @@ func TestCheckContent(t *testing.T) {
 				t.Fatalf("want %s with a hint, got %v", tc.code, err)
 			}
 		})
+	}
+}
+
+func TestADiffTooLargeForItsKindIsRefusedWithItsOwnCode(t *testing.T) {
+	err := CheckContent("diff", strings.Repeat("a", MaxDiffBytes+1))
+	var ke *kernel.Error
+	if !asError(err, &ke) || ke.Code != "diff_too_large" || ke.Hint == "" || !strings.Contains(ke.Hint, "--exclude") {
+		t.Fatalf("want diff_too_large with a hint naming --exclude, got %v", err)
+	}
+	if err := CheckContent("diff", strings.Repeat("a", MaxDiffBytes)); err != nil {
+		t.Fatalf("2 MiB is fine: %v", err)
+	}
+	if err := CheckContent("design", strings.Repeat("a", MaxDiffBytes)); !asError(err, &ke) || ke.Code != "artifact_too_large" {
+		t.Fatalf("a design keeps its own limit and code, got %v", err)
 	}
 }
 

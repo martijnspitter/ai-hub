@@ -1087,18 +1087,28 @@ export interface paths {
         /**
          * Post an artifact in a thread
          * @description Keeps an **artifact** beside the thread's messages (ADR-0039, #786): content that is neither a message nor an
-         *     attachment. Today the one kind is `design`, an HTML page an agent built to show a UI, for the `design@1` card to
-         *     point at. Artifacts are **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the
-         *     versions of a design form a chain.
+         *     attachment. The kinds are `design`, an HTML page an agent built to show a UI, for the `design@1` card to point at,
+         *     and `diff` (ADR-0036, #443), a code change computed outside the hub, for the `diff@1` card. Artifacts are
+         *     **immutable**: "B, but with a smaller header" is a new artifact with `supersedes`, so the versions of a design or a
+         *     diff form a chain.
          *
-         *     **The content is a JSON string** of at most 1 MiB of UTF-8 (inline images included; `artifact_too_large`). It
-         *     is stored once per sha256 as a file in the hub's data directory (`HUB_DATA_DIR`), never in an event: `artifact.posted`
-         *     carries the metadata only. A thread keeps at most 200 artifacts and 50 MiB of content (`artifact_thread_full`).
-         *     The hub never builds, renders or rewrites the HTML (ADR-0006).
+         *     **The content is a JSON string.** A `design` is HTML of at most 1 MiB of UTF-8 (inline images included;
+         *     `artifact_too_large`). A `diff` is a JSON document (`DiffContentV1`, media type `application/vnd.ai-hub.diff+json`) that
+         *     the hub **parses and validates**: unknown fields, a stats block that doesn't add up, hunks whose line numbers or counts
+         *     don't match, and every limit are 422 `invalid_diff` or `diff_too_large` with the field in `errors`; it is stored
+         *     compacted. A diff is at most 2 MiB, 500 files, 2,000 lines per file and 2,000 characters per line; over a limit the hub
+         *     refuses it and the hint names what to collapse (`collapsed`: `large`, `generated`, `lock`, `binary` or `excluded`, with
+         *     no hunks); nothing is truncated silently. The content is stored once per sha256 as a file in the hub's data directory
+         *     (`HUB_DATA_DIR`), never in an event: `artifact.posted` carries the metadata only. A thread keeps at most 200 artifacts
+         *     and 50 MiB of content (`artifact_thread_full`). The hub never builds, renders or rewrites a design's HTML, and never
+         *     computes a diff (ADR-0006).
          *
-         *     **The secret guard reads the whole HTML, the name and the rationale** before anything is stored (ADR-0012): rule-based
-         *     matches everywhere; entropy detection skips only the payload of `data:image/…;base64,` and `data:font/…;base64,`
-         *     URIs. A hit is 422 `secret_detected` with the line number, never the value, and no override.
+         *     **The secret guard reads the whole content, the name and the rationale** before anything is stored (ADR-0012). For a
+         *     design: rule-based matches everywhere over the HTML; entropy detection skips only the payload of `data:image/…;base64,`
+         *     and `data:font/…;base64,` URIs. For a diff: **every line** (added, removed and context), every path, the title and the
+         *     refs. A hit is 422 `secret_detected` with the rule and where (a design: the line number; a diff: the file, its line
+         *     and which side), never the value, and no override: the whole diff is refused and nothing is stored. A false positive
+         *     in a fixture is the author's to leave out (the CLI's `--exclude`).
          *
          *     `supersedes` must be an artifact of the same kind in the same thread that isn't withdrawn (422 `invalid_supersedes`,
          *     `supersedes_withdrawn`). `thread_id` is the id of any message in the thread. Whoever may reply in the thread may post one;
@@ -1151,6 +1161,12 @@ export interface paths {
          *     `data:` images, fonts and media only; `form-action 'none'`; `base-uri 'none'`; `frame-ancestors 'self'`. Clients show it
          *     only in an `<iframe src="…/content" sandbox="allow-scripts">`, never as `srcdoc` and never in their own DOM. It works with
          *     the web session cookie (a GET, so no `Hub-CSRF`) and with a bearer token.
+         *
+         *     A `diff` is `application/vnd.ai-hub.diff+json` (`DiffContentV1`, ADR-0036): JSON the hub validated when it was posted,
+         *     so clients decode it without checking more than its `version`. It is data and never runs, so it needs no HTML sandbox:
+         *     `Content-Security-Policy: default-src 'none'; sandbox` stays as a second line, with `X-Content-Type-Options: nosniff`,
+         *     `Referrer-Policy`, `Cross-Origin-Resource-Policy`, `Cache-Control` and `ETag`, and `Content-Disposition` names a `.json`
+         *     file. The bytes are exactly the stored ones, so the `ETag` is their sha256.
          *
          *     `ETag` is the content's sha256 in quotes; with `If-None-Match` the answer is 304. A withdrawn artifact has no content: 410
          *     `artifact_withdrawn`. A file the data directory lost (a restore that left it behind) is 410 `artifact_content_missing`; the
@@ -4243,7 +4259,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["DesignCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["DesignCardV1"] | components["schemas"]["DiffCardV1"];
         };
         /** @description A card on a message (ADR-0026). Clients that don't know `type@version` show the body only. */
         Card: {
@@ -4251,7 +4267,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["DesignCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"] | components["schemas"]["CommandResultCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["DesignCardV1"] | components["schemas"]["DiffCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"] | components["schemas"]["ExternalEventCardV1"] | components["schemas"]["CommandResultCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
              *     framing). Several lines, no trailing newline.
@@ -4599,6 +4615,88 @@ export interface components {
             id: string;
             name: string;
             rationale?: string;
+        };
+        /**
+         * @description The `diff@1` card (ADR-0036, #443): the summary of a diff, for the message that points at it. It holds counts and the first
+         *     files, never hunks, so events, wake-ups and search stay small: the content is the artifact (`get_artifact_content`). When
+         *     the message is posted the hub checks that the artifact exists, is a `diff`, is in **this thread** and isn't withdrawn
+         *     (422 `card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`); a message that starts a thread
+         *     can't carry one. Everything else is a copy the author wrote from the diff, so the card reads without a lookup: the artifact
+         *     is the source, and the hub doesn't compare the two. At most 8 KB as JSON (a card's usual limit is 10,000 bytes).
+         * @example {
+         *       "artifact_id": "art_01jd7k6n9fexbr5q2w8y3zt4hc",
+         *       "title": "Retry with capped backoff",
+         *       "source": {
+         *         "kind": "worktree",
+         *         "repo": "acme/web-app"
+         *       },
+         *       "base": {
+         *         "ref": "main",
+         *         "sha": "4e1c9d2"
+         *       },
+         *       "head": {
+         *         "ref": "agent/export-retry",
+         *         "dirty": true
+         *       },
+         *       "stats": {
+         *         "files": 6,
+         *         "additions": 458,
+         *         "deletions": 401,
+         *         "collapsed": 3
+         *       },
+         *       "files": [
+         *         {
+         *           "path": "src/jobs/export-job.ts",
+         *           "status": "M",
+         *           "additions": 3,
+         *           "deletions": 1
+         *         },
+         *         {
+         *           "path": "src/jobs/retry.ts",
+         *           "status": "A",
+         *           "additions": 3,
+         *           "deletions": 0
+         *         },
+         *         {
+         *           "path": "pnpm-lock.yaml",
+         *           "status": "M",
+         *           "additions": 412,
+         *           "deletions": 388,
+         *           "collapsed": "lock"
+         *         }
+         *       ]
+         *     }
+         */
+        DiffCardV1: {
+            /** @description The diff artifact (`art_…`). */
+            artifact_id: string;
+            /** @description The diff's title, if it has one. */
+            title?: string;
+            source: components["schemas"]["DiffCardV1Source"];
+            base: components["schemas"]["DiffCardV1Revision"];
+            head: components["schemas"]["DiffCardV1Revision"];
+            stats: components["schemas"]["DiffStats"];
+            /** @description The first files of the diff, in its order. `stats.files` says how many there are in all. */
+            files: components["schemas"]["DiffCardV1File"][];
+        };
+        DiffCardV1Source: {
+            kind: components["schemas"]["DiffSourceKind"];
+            repo?: string;
+            pr?: number;
+        };
+        /** @description A side of the diff. The `sha` is short (7 to 12 characters). */
+        DiffCardV1Revision: {
+            ref?: string;
+            sha?: string;
+            /** @description The head is the working tree (uncommitted changes). */
+            dirty?: boolean;
+        };
+        DiffCardV1File: {
+            path: string;
+            status: components["schemas"]["DiffFileStatus"];
+            additions: number;
+            deletions: number;
+            collapsed?: components["schemas"]["DiffCollapsedReason"];
         };
         /**
          * @description The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
@@ -5615,11 +5713,12 @@ export interface components {
         };
         /**
          * @description What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
-         *     clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. A new kind is a hub change; clients
-         *     must tolerate kinds they don't know.
+         *     clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
+         *     the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
+         *     clients must tolerate kinds they don't know.
          * @enum {string}
          */
-        ArtifactKind: "design";
+        ArtifactKind: "design" | "diff";
         /**
          * @description Content a thread keeps beside its messages (ADR-0039): immutable, with its metadata only here. The content is
          *     `get_artifact_content`.
@@ -5634,7 +5733,7 @@ export interface components {
             name: string;
             /** @description One line on why this variant, when the author said. */
             rationale?: string;
-            /** @description The content's media type, e.g. `text/html`. */
+            /** @description The content's media type, e.g. `text/html` or `application/vnd.ai-hub.diff+json`. */
             media_type: string;
             /** @description The content's size in bytes. */
             size: number;
@@ -5660,11 +5759,145 @@ export interface components {
             name: string;
             /** @description Optional, one line, on why this variant. */
             rationale?: string;
-            /** @description The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub). */
+            /** @description The content as a JSON string. A `design` is HTML, at most 1 MiB of UTF-8 (counted by the hub). A `diff` is a JSON document (`DiffContentV1`) written out as a string, at most 2 MiB. */
             content: string;
             /** @description `art_…`: the earlier artifact this one is a new version of. Same kind, same thread, not withdrawn. */
             supersedes?: string;
         };
+        /**
+         * @description The content of an artifact of kind `diff` (ADR-0036, #443; media type `application/vnd.ai-hub.diff+json`): a frozen record
+         *     of what changed between a base and a head of one repo, computed **outside the hub** (the CLI's `hub diff post`, with local
+         *     `git`) and posted with `post_artifact`. The hub parses it, refuses unknown fields and anything that doesn't add up (see
+         *     below), and stores it compacted; `get_artifact_content` serves it back as it was stored.
+         *
+         *     **What the hub checks** (422 `invalid_diff`, with the field in `errors`): `version` is 1; every string is one line without
+         *     control characters, except a line's `s`, which may hold any text but a newline or a NUL; a `head` that is `dirty` has no
+         *     `sha` and one that isn't has one; `stats` equals what `files` add up to; a file that isn't collapsed has hunks whose rows
+         *     match its `additions` and `deletions`, whose counts equal their rows and whose `o` and `n` count up from the hunk's
+         *     starts; a collapsed file has no hunks; `old_path` is there exactly for status `R`. **Limits** (422 `diff_too_large`, a
+         *     hint says what to collapse or exclude; nothing is truncated): 2 MiB of content, 500 files, 2,000 rows in a file that
+         *     isn't collapsed, 2,000 characters in a line. **The secret guard** reads every row (added, removed and context), every
+         *     path, the title and the refs (422 `secret_detected`: the rule, the file and its line, never the value).
+         *
+         *     A new `source.kind`, collapsed reason or field is additive on version 1 for readers; a changed meaning is `version: 2`.
+         */
+        DiffContentV1: {
+            /**
+             * @description The shape of this document. Always 1.
+             * @enum {integer}
+             */
+            version: 1;
+            /** @description One line on what the change is, e.g. the PR's or the commit's title. */
+            title?: string;
+            source: components["schemas"]["DiffSource"];
+            base: components["schemas"]["DiffRevision"];
+            head: components["schemas"]["DiffRevision"];
+            /** @description How many unchanged rows the author asked `git` to keep around each change (3 by default). */
+            context_lines?: number;
+            stats: components["schemas"]["DiffStats"];
+            /** @description The changed files in the order the author chose (the CLI sorts by path). Collapsed files are in it, with their counts. */
+            files: components["schemas"]["DiffFile"][];
+        };
+        /** @description Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006). */
+        DiffSource: {
+            kind: components["schemas"]["DiffSourceKind"];
+            /** @description The repo, e.g. `acme/web-app`. */
+            repo?: string;
+            /** @description The branch or folder name of the worktree (`kind: worktree`). */
+            worktree?: string;
+            /** @description The pull request's number (`kind: pr`, and only then). */
+            pr?: number;
+        };
+        /**
+         * @description `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+         *     `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+         *     later, ADR-0036).
+         * @enum {string}
+         */
+        DiffSourceKind: "worktree" | "commit" | "pr" | "range";
+        /** @description One side of the diff, a base or a head. */
+        DiffRevision: {
+            /** @description The branch, tag or the name the author gave it, e.g. `main`. */
+            ref?: string;
+            /** @description The commit, lowercase hex. Required for the base. Required for the head unless it is `dirty`. */
+            sha?: string;
+            /** @description The head is the working tree, not a commit (uncommitted changes), so it has no `sha`. Only a head can be dirty. */
+            dirty?: boolean;
+        };
+        /** @description The totals of `files`. The hub checks they add up. */
+        DiffStats: {
+            files: number;
+            additions: number;
+            deletions: number;
+            /** @description How many files are collapsed (no hunks). */
+            collapsed: number;
+        };
+        DiffFile: {
+            /** @description The path in the repo (the new path, for a rename). One line, no control characters. */
+            path: string;
+            /** @description Where a renamed file was. Exactly for status `R`. */
+            old_path?: string;
+            status: components["schemas"]["DiffFileStatus"];
+            /** @description Rows added. Of a file that isn't collapsed, the hub checks it against its hunks. */
+            additions: number;
+            deletions: number;
+            collapsed?: components["schemas"]["DiffCollapsed"];
+            /** @description Empty for a collapsed file. At most 2,000 rows in all. */
+            hunks: components["schemas"]["DiffHunk"][];
+        };
+        /**
+         * @description `A` added, `M` modified, `D` deleted, `R` renamed (`old_path` says from where).
+         * @enum {string}
+         */
+        DiffFileStatus: "A" | "M" | "D" | "R";
+        /**
+         * @description Why a file shows no hunks: its counts stay. Present means no hunks; to have the file's rows in the thread, the author
+         *     posts the diff again without leaving it out.
+         */
+        DiffCollapsed: {
+            reason: components["schemas"]["DiffCollapsedReason"];
+            /** @description How many rows of the change were left out, when the author knows. */
+            lines?: number;
+        };
+        /**
+         * @description `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
+         *     file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+         *     Clients must tolerate reasons they don't know.
+         * @enum {string}
+         */
+        DiffCollapsedReason: "generated" | "lock" | "binary" | "large" | "excluded";
+        /**
+         * @description A run of changed rows with their context, as in `@@ -old_start,old_lines +new_start,new_lines @@`. A side with rows
+         *     starts at the number of its first row; a side with none (a new file's old side, a deleted file's new side) keeps whatever
+         *     `git` printed, which is 0 or, with no context rows, the line before. The hub checks the counts and the numbers against `lines`.
+         */
+        DiffHunk: {
+            old_start: number;
+            old_lines: number;
+            new_start: number;
+            new_lines: number;
+            /** @description What `git` prints after the second `@@`, such as the enclosing function. One line. */
+            header?: string;
+            lines: components["schemas"]["DiffLine"][];
+        };
+        /**
+         * @description One row. Short keys, because a large diff is mostly rows. An added row has `n`, a removed row has `o`, a context row has
+         *     both. The numbers are 1-based and count up through the hunk from its starts.
+         */
+        DiffLine: {
+            t: components["schemas"]["DiffLineType"];
+            /** @description The row's line number in the old file (removed and context rows). */
+            o?: number;
+            /** @description The row's line number in the new file (added and context rows). */
+            n?: number;
+            /** @description The line's text without its newline, at most 2,000 characters; may be empty. It is text to show, never to follow. */
+            s: string;
+        };
+        /**
+         * @description `" "` context, `+` added, `-` removed.
+         * @enum {string}
+         */
+        DiffLineType: " " | "+" | "-";
         /**
          * @description `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
          *     owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
@@ -11245,9 +11478,9 @@ export interface operations {
             /** @description The content. */
             200: {
                 headers: {
-                    /** @description `sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'` */
+                    /** @description A design: `sandbox allow-scripts; default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; form-action 'none'; base-uri 'none'; frame-ancestors 'self'`. A diff: `default-src 'none'; sandbox`. */
                     "Content-Security-Policy"?: string;
-                    /** @description `inline; filename="art_….html"` */
+                    /** @description `inline; filename="art_….html"` (a diff: `art_….json`) */
                     "Content-Disposition"?: string;
                     /** @description `nosniff` */
                     "X-Content-Type-Options"?: string;
@@ -11266,6 +11499,7 @@ export interface operations {
                 content: {
                     /** @example <!doctype html><html><head><style>body{font:14px system-ui}</style></head><body><h1>Inbox</h1></body></html> */
                     "text/html; charset=utf-8": string;
+                    "application/vnd.ai-hub.diff+json": components["schemas"]["DiffContentV1"];
                 };
             };
             /** @description The content is still the one `If-None-Match` names. */

@@ -88,8 +88,9 @@ type PostInput struct {
 }
 
 // Post keeps a new artifact in the thread that ref (any message in it) belongs to, as a. The checks that need no database
-// come first (kind, name, size, the secret guard, over the whole HTML), then the blob is written, then the event is appended
-// (ADR-0039 decision 3: file first, event second; a post that fails afterwards leaves an orphan the sweep deletes).
+// come first (kind, name, size, what the kind's content must be, the secret guard over all of it), then the blob is written,
+// then the event is appended (ADR-0039 decision 3: file first, event second; a post that fails afterwards leaves an orphan the
+// sweep deletes).
 func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref string, in PostInput) (View, error) {
 	threadID, scope, err := s.place(ctx, a, ref)
 	if err != nil {
@@ -99,25 +100,23 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref string, i
 	if err != nil {
 		return View{}, err
 	}
-	if err := domain.CheckContent(in.Kind, in.Content); err != nil {
-		return View{}, err
-	}
-	if err := guard(in.Content, name, rationale); err != nil {
+	content, err := checkContent(in.Kind, in.Content, name, rationale)
+	if err != nil {
 		return View{}, err
 	}
 	kind, _ := domain.KindOf(in.Kind)
-	sum := sha256.Sum256([]byte(in.Content))
+	sum := sha256.Sum256(content)
 	hash := hex.EncodeToString(sum[:])
 
 	// The blob's stripe is held until the event is committed, so a reactor can't erase the blob of an artifact that was just
 	// withdrawn (same bytes) between this write and this commit.
 	defer s.locks.Lock(hash)()
-	if _, err := s.blobs.Put(ctx, kind.MediaType, []byte(in.Content)); err != nil {
+	if _, err := s.blobs.Put(ctx, kind.MediaType, content); err != nil {
 		return View{}, err
 	}
 	post := domain.Post{
 		ID: kernel.NewID("art"), ThreadID: threadID, Kind: in.Kind, Name: name, Rationale: rationale,
-		Size: int64(len(in.Content)), SHA256: hash, Supersedes: in.Supersedes,
+		Size: int64(len(content)), SHA256: hash, Supersedes: in.Supersedes,
 	}
 	cmd := a.Command("post_artifact", idemKey, eventstore.HashRequest(threadID, in.Kind, name, rationale, hash, in.Supersedes))
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -150,14 +149,42 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref string, i
 	return s.view(ctx, out.Result)
 }
 
-// guard is the secret guard (ADR-0012) over what an artifact says, before anything is stored: the whole HTML, the name and the rationale.
-func guard(content, name, rationale string) error {
-	for _, f := range []struct{ field, text string }{{"/content", content}, {"/name", name}, {"/rationale", rationale}} {
+// checkContent checks the content of an artifact of the kind, the secret guard included, and returns the bytes to keep: a design's
+// HTML as sent, a diff's JSON as the domain compacted it (only the fields it knows).
+func checkContent(kind, content, name, rationale string) ([]byte, error) {
+	if err := domain.CheckContent(kind, content); err != nil {
+		return nil, err
+	}
+	if kind == domain.KindDiff {
+		// The guard reads a diff line by line, naming the file and the line (domain.CheckDiff); the name and the rationale are text too.
+		if err := guardText(name, rationale); err != nil {
+			return nil, err
+		}
+		return domain.CheckDiff(content, scanDiff)
+	}
+	if err := secretguard.CheckDocument("/content", content); err != nil {
+		return nil, err
+	}
+	return []byte(content), guardText(name, rationale)
+}
+
+// guardText is the secret guard (ADR-0012) over the name and the rationale of an artifact.
+func guardText(name, rationale string) error {
+	for _, f := range []struct{ field, text string }{{"/name", name}, {"/rationale", rationale}} {
 		if err := secretguard.CheckDocument(f.field, f.text); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// scanDiff wires the secret guard's rules into the domain's check of a diff (the domain stays pure).
+func scanDiff(text string) []domain.SecretFinding {
+	var out []domain.SecretFinding
+	for _, f := range secretguard.Scan(text) {
+		out = append(out, domain.SecretFinding{Rule: f.Rule, Description: f.Description, Line: f.Line, Column: f.Column})
+	}
+	return out
 }
 
 // Get returns an artifact and its versions, if a may read its thread (ADR-0007). Anyone else is told it doesn't exist.

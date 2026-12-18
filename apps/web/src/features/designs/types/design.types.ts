@@ -5,13 +5,14 @@ interface ArtifactAuthor {
 }
 
 /**
- * An artifact (ADR-0039, `get_artifact`): immutable content a thread keeps beside its messages. Only kind `design`
- * (`text/html`) exists. `versions` is its chain, oldest to newest, itself included; a withdrawn artifact keeps its
- * metadata and loses its content.
+ * An artifact (ADR-0039, `get_artifact`): immutable content a thread keeps beside its messages. The kinds are `design`
+ * (`text/html`, shown by this feature) and `diff` (ADR-0036, `application/vnd.ai-hub.diff+json`, the diff view's).
+ * `versions` is its chain, oldest to newest, itself included; a withdrawn artifact keeps its metadata and loses its
+ * content.
  */
 export interface Artifact {
 	readonly id: string;
-	readonly kind: "design";
+	readonly kind: "design" | "diff";
 	readonly threadId: string;
 	readonly author: ArtifactAuthor;
 	readonly name: string;
