@@ -124,3 +124,30 @@ func TestRunnersShowTheHubsVersionVerdict(t *testing.T) {
 		t.Errorf("a daemon that matches has no verdict line:\n%s", text)
 	}
 }
+
+// A harness that starts but whose recipe can't run hub in some mode is a failed harness check, with its fix (#819); the real recipes pass.
+func TestTheHarnessCheckFailsARecipeThatCantRunHub(t *testing.T) {
+	t.Parallel()
+	e := newDaemonEnv(t)
+	setenv(t, "HUB_TOKEN", "")
+	setenv(t, "HOME", t.TempDir())
+	sys := e.system(false)
+	sys.exec = func(context.Context, string, ...string) ([]byte, error) { return []byte("2.1.0\n"), nil }
+	opts := &options{sys: sys, server: e.server}
+
+	harness := func(recipe daemon.Recipe) map[string]setupcheck.Result {
+		return map[string]setupcheck.Result{"harness": daemonSetupChecks(opts, recipe)(context.Background())[1]}
+	}
+	wantCheck(t, harness(daemon.ClaudeCode), "harness", setupcheck.OK, "claude-code starts", "")
+
+	broken := daemon.ClaudeCode // the work-mode flags of before #819: nothing allows hub unless the owner's own rules do
+	broken.WorkStart = []string{"-p", "{prompt}", "--session-id", "{session}", "--permission-mode", "{permission_mode}", "--output-format", "json"}
+	broken.WorkResume = []string{"-p", "{prompt}", "--resume", "{session}", "--permission-mode", "{permission_mode}", "--output-format", "json"}
+	got := harness(broken)
+	wantCheck(t, got, "harness", setupcheck.Fail, "recipe can't run `hub` in work mode, work mode (resumed)", "hub update, then hub daemon restart (this hub binary's recipe for claude-code doesn't allow `Bash(hub *)`)")
+	if strings.Contains(got["harness"].Detail, "talk mode") {
+		t.Errorf("talk mode is fine: %q", got["harness"].Detail)
+	}
+	// pi can't restrict its shell (ADR-0029): nothing to check.
+	wantCheck(t, harness(daemon.Pi), "harness", setupcheck.OK, "pi starts", "")
+}

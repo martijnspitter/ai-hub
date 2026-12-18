@@ -228,3 +228,11 @@ func TestResultsHaveTheStableShape(t *testing.T) {
 		t.Errorf("%+v", r)
 	}
 }
+
+// A recipe that can't run hub fails the harness check, under the harness check's id (ids stay stable, #813), with a fix that
+// contains no path and no secret (#819).
+func TestHubBlocked(t *testing.T) {
+	t.Parallel()
+	got := setupcheck.HubBlocked(setupcheck.Harness{Name: "claude-code", Bin: "claude"}, []string{"work mode", "work mode (resumed)"})
+	wantResult(t, got, "harness", setupcheck.Fail, "claude-code's recipe can't run `hub` in work mode, work mode (resumed)", "hub update, then hub daemon restart (this hub binary's recipe for claude-code doesn't allow `Bash(hub *)`)")
+}

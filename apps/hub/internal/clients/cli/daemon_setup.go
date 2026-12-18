@@ -13,6 +13,6 @@ import (
 func daemonSetupChecks(opts *options, recipe daemon.Recipe) func(ctx context.Context) []setupcheck.Result {
 	return func(ctx context.Context) []setupcheck.Result {
 		use := setupcheck.Harness{Name: recipe.Harness, Bin: recipe.Bin}
-		return []setupcheck.Result{skillCheck(opts), harnessCheckOf(ctx, opts, use), daemonCheck(ctx, opts)}
+		return []setupcheck.Result{skillCheck(opts), harnessCheckOf(ctx, opts, use, recipe), daemonCheck(ctx, opts)}
 	}
 }

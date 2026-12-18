@@ -76,8 +76,8 @@ func TestWorkModeRecipes(t *testing.T) {
 	}{
 		{Pi, false, "", []string{"-p", "--mode", "json", "--session-id", id, "--", prompt}},
 		{Pi, true, PermissionBypassPermissions, []string{"-p", "--mode", "json", "--session-id", id, "--", prompt}},
-		{ClaudeCode, false, "", []string{"-p", prompt, "--session-id", id, "--permission-mode", "acceptEdits", "--output-format", "json"}},
-		{ClaudeCode, true, PermissionBypassPermissions, []string{"-p", prompt, "--resume", id, "--permission-mode", "bypassPermissions", "--output-format", "json"}},
+		{ClaudeCode, false, "", []string{"-p", prompt, "--session-id", id, "--permission-mode", "acceptEdits", "--allowedTools", "Bash(hub *)", "--output-format", "json"}},
+		{ClaudeCode, true, PermissionBypassPermissions, []string{"-p", prompt, "--resume", id, "--permission-mode", "bypassPermissions", "--allowedTools", "Bash(hub *)", "--output-format", "json"}},
 	}
 	for _, tc := range cases {
 		if got := tc.recipe.WorkArgs(tc.resume, id, prompt, tc.mode); !slices.Equal(got, tc.want) {
@@ -159,5 +159,85 @@ func TestThePromptSaysHowToReadByHowTheSessionStarts(t *testing.T) {
 				t.Errorf("kind %d: no reply instruction: %s", tc.kind, p)
 			}
 		}
+	}
+}
+
+// Every wake prompt depends on `hub`, so work mode never depends on the owner's own rules (#819): `Bash(hub *)` is always allowed,
+// next to them (--allowedTools adds, it doesn't replace) and in every permission mode, for a start and a resume.
+func TestClaudeCodeWorkModeAlwaysAllowsHub(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"", PermissionAcceptEdits, PermissionBypassPermissions} {
+		for _, resume := range []bool{false, true} {
+			args := ClaudeCode.WorkArgs(resume, "id", "go", mode)
+			i := slices.Index(args, "--allowedTools")
+			if i < 0 || i+1 >= len(args) || args[i+1] != "Bash(hub *)" {
+				t.Errorf("work mode (resume=%v, mode=%q) doesn't allow `Bash(hub *)`: %q", resume, mode, args)
+			}
+			if slices.Contains(args, "--tools") || slices.Contains(args, "--disallowedTools") {
+				t.Errorf("work mode restricts the harness's tools: %q", args)
+			}
+		}
+	}
+}
+
+func TestTheBuiltInRecipesCanRunHubInEveryMode(t *testing.T) {
+	t.Parallel()
+	for name, r := range Recipes {
+		if got := r.ModesWithoutHub(); len(got) != 0 {
+			t.Errorf("%s can't run hub in: %v", name, got)
+		}
+	}
+}
+
+func TestARecipeWhoseFlagsCantRunHubIsFound(t *testing.T) {
+	t.Parallel()
+	const prompt = "{prompt}"
+	cases := []struct {
+		name string
+		args []string
+		want bool
+	}{
+		{"talk mode today", ClaudeCode.Start, true},
+		{"allowed after others", []string{"-p", prompt, "--allowedTools", "Read,Grep,Bash(hub *)"}, true},
+		{"all of bash", []string{"-p", prompt, "--allowedTools", "Bash"}, true},
+		{"nothing allowed", []string{"-p", prompt, "--permission-mode", "acceptEdits", "--output-format", "json"}, false},
+		{"another command allowed", []string{"-p", prompt, "--allowedTools", "Bash(git status)", "--output-format", "json"}, false},
+		{"bypass allows everything", []string{"-p", prompt, "--permission-mode", "bypassPermissions"}, true},
+		{"bash isn't a tool", []string{"-p", prompt, "--tools", "Read,Grep", "--allowedTools", "Bash(hub *)"}, false},
+		{"hub is disallowed", []string{"-p", prompt, "--allowedTools", "Bash(hub *)", "--disallowedTools", "Bash(hub *)"}, false},
+		{"only hub swarm is disallowed", []string{"-p", prompt, "--allowedTools", "Bash(hub *)", "--disallowedTools", "Bash(hub swarm *)"}, true},
+	}
+	for _, tc := range cases {
+		if got := claudeRunsHub(tc.args); got != tc.want {
+			t.Errorf("%s: claudeRunsHub(%q) = %v", tc.name, tc.args, got)
+		}
+	}
+	// A recipe built from the old work-mode flags is reported by mode, a start and a resume apart.
+	old := ClaudeCode
+	old.WorkStart = []string{"-p", "{prompt}", "--session-id", "{session}", "--permission-mode", "{permission_mode}", "--output-format", "json"}
+	if got := old.ModesWithoutHub(); !slices.Equal(got, []string{"work mode"}) {
+		t.Errorf("modes without hub: %v", got)
+	}
+}
+
+func TestACommandPromptNamesTheInvocationAndHowToAnswer(t *testing.T) {
+	t.Parallel()
+	frame := CommandFrame{Thread: "msg_1", Command: "hub/decide", Invocation: "cmi_01abc", Invoker: "Anna", FromHub: true, HasOutput: true, Instructions: "Decide."}
+	p := ClaudeCode.CommandPrompt(frame)
+	for _, want := range []string{
+		"Your invocation is `cmi_01abc`", "`hub command result cmi_01abc --from-file -`", "`hub command context`",
+		"If the hub refuses the card", "`hub reply msg_1 - <<'EOF'`", "Decide.",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("a command with an output: the prompt lacks %q:\n%s", want, p)
+		}
+	}
+	if strings.Contains(p, "Post the result in the thread with `hub reply") || strings.Contains(p, "environment variable") {
+		t.Errorf("a command with an output is told to reply, or to read the environment:\n%s", p)
+	}
+	frame.HasOutput = false
+	p = ClaudeCode.CommandPrompt(frame)
+	if !strings.Contains(p, "Post the result in the thread with `hub reply msg_1 - <<'EOF'`") || strings.Contains(p, "hub command result") {
+		t.Errorf("a command without an output answers with hub reply:\n%s", p)
 	}
 }
