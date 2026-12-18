@@ -16,7 +16,7 @@ const twoHunks = file("src/b.ts", {
 	hunks: [...file("x").hunks, ...file("x").hunks],
 });
 const rec = record([file("src/a.ts"), twoHunks, file("src/c.ts", { hunks: [] }), lockfile, binary]);
-const partition = partitionFiles(rec.document, initialDiffView);
+const partition = partitionFiles(rec.document);
 
 describe("adjacentFile", () => {
 	it("walks the tree's order: the stream, then the collapsed files", () => {
@@ -79,7 +79,7 @@ describe("toDiffActionData", () => {
 		return toDiffActionData({
 			diffId: "art_2",
 			viewModel,
-			partition: partitionFiles(rec.document, view),
+			partition: partitionFiles(rec.document),
 			viewed: view.viewed,
 			links,
 			search: { file: current, ...search },
@@ -96,12 +96,6 @@ describe("toDiffActionData", () => {
 			canSplit: "true",
 		});
 		expect(data("src/a.ts").previousFileHref).toBeUndefined();
-	});
-
-	it("offers show anyway only on a collapsed file that has content", () => {
-		expect(data("src/a.ts").showPath).toBeUndefined();
-		expect(data("pnpm-lock.yaml").showPath).toBe("pnpm-lock.yaml");
-		expect(data("assets/logo.png").showPath).toBeUndefined();
 	});
 
 	it("offers the mode link only while ?mode= decides the mode", () => {

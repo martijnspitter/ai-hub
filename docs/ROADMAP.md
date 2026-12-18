@@ -383,8 +383,14 @@ has added its own command without changing the hub.
   `hub design post`, `hub artifact get|withdraw`; the `/design` prompt (subject, 1–3 variants, repo) ends with a choice ask.
   PRs #788 (ADR), #792 (server), #791 and #796 (web), #794 (CLI), #795 (prompt). Used for real: the #443 diff view's layout
   (the owner picked A · Tree and stream from three designs, Dec 16).
-- **The diff view** (#401, proposal and ADR accepted, owner chose A/A/A): `diff@1` from the CLI and the read-only view
-  (#443), then anchored comments and "ask my agent about this" (#444); from the GitHub connector: #445 (M3).
+- **Done: the diff view, slice 1** (#443; #401 proposal and ADR-0036 accepted, owner chose A/A/A): a diff is an artifact of
+  **kind `diff`** (ADR-0039): `hub diff post` (a worktree, commit, range or pull request, computed on your machine with git
+  alone, lock/generated/binary/large and `--exclude`d files collapsed, the secret guard over every row), the hub's
+  `DiffContentV1` and the `diff@1` card (PRs #824, #826), and the read-only view in the web (#825 and the wiring): the card
+  in the thread, the panel beside it (`?panel=diff:<id>`) and the full page `/threads/<thread>/diff/<art_…>`, a file tree beside
+  every file in one scroll, unified or split, viewed marks (this browser), versions ("v2 of 2", a new one arrives live).
+  Left in #443: comparing two versions. Then anchored comments and "ask my agent about this" (#444); from the GitHub
+  connector: #445 (M3).
 - Editing a document together, people and agents.
 - Later, possibly a whiteboard.
 

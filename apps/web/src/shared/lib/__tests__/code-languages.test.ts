@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { codeLanguage, diffLineKind, fenceLanguage } from "../code-languages";
+import { codeLanguage, diffLineKind, fenceLanguage, languageOfPath } from "../code-languages";
 
 describe("fenceLanguage", () => {
 	it("reads the language a fence names, as written", () => {
@@ -33,5 +33,21 @@ describe("diffLineKind", () => {
 		expect(diffLineKind("+++ b/main.go")).toBeNull();
 		expect(diffLineKind("--- a/main.go")).toBeNull();
 		expect(diffLineKind(" unchanged")).toBeNull();
+	});
+});
+
+describe("languageOfPath", () => {
+	it("names the grammar of a file by its extension or, with none, its name", () => {
+		expect(languageOfPath("src/jobs/export-job.ts")).toBe("typescript");
+		expect(languageOfPath("cmd/hub/main.go")).toBe("go");
+		expect(languageOfPath("docs/jobs.MD")).toBe("markdown");
+		expect(languageOfPath("deploy/Dockerfile")).toBe("dockerfile");
+		expect(languageOfPath("Makefile")).toBe("makefile");
+	});
+
+	it("is null for a file we don't highlight, and a dotfile is not an extension", () => {
+		expect(languageOfPath("assets/logo.png")).toBeNull();
+		expect(languageOfPath("src/v1.2/notes")).toBeNull();
+		expect(languageOfPath(".gitignore")).toBeNull();
 	});
 });

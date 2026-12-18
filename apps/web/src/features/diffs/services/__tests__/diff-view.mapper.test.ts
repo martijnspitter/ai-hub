@@ -63,21 +63,13 @@ describe("toDiffViewModel", () => {
 		expect(toDiffViewModel(input({ search: { file: "nope.ts" } })).current).toBe("src/a.ts");
 	});
 
-	it("can be on a collapsed file, so its note can be shown", () => {
+	it("can be on a collapsed file, so its note shows", () => {
 		const vm = toDiffViewModel(input({ search: { file: "pnpm-lock.yaml" } }));
 		expect(vm.current).toBe("pnpm-lock.yaml");
 	});
 
-	it("shows a collapsed file in the stream once it is shown anyway", () => {
-		const vm = toDiffViewModel(
-			input({ view: { viewed: [], shown: ["pnpm-lock.yaml"] }, search: { file: "src/a.ts" } }),
-		);
-		expect(vm.files.map((f) => f.path)).toContain("pnpm-lock.yaml");
-		expect(vm.collapsedFiles.map((f) => f.path)).toEqual(["assets/logo.png"]);
-	});
-
 	it("folds a viewed file: no rows, no height, and the count says so", () => {
-		const vm = toDiffViewModel(input({ view: { viewed: ["src/a.ts"], shown: [] } }));
+		const vm = toDiffViewModel(input({ view: { viewed: ["src/a.ts"] } }));
 		const viewed = vm.files.find((f) => f.path === "src/a.ts");
 		expect(viewed).toMatchObject({ viewed: true, hunks: [], height: 0 });
 		expect(vm.viewedLabel).toBe("Viewed 1/4");
@@ -171,7 +163,7 @@ describe("effectiveMode", () => {
 
 describe("currentPath and partitionFiles", () => {
 	it("falls back to the first collapsed file when everything is collapsed", () => {
-		const partition = partitionFiles(record([lockfile, binary]).document, initialDiffView);
+		const partition = partitionFiles(record([lockfile, binary]).document);
 		expect(partition.stream).toEqual([]);
 		expect(currentPath(partition, undefined)).toBe("assets/logo.png");
 	});

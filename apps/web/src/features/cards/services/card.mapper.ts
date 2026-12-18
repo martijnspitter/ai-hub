@@ -4,7 +4,6 @@ import { toAskContextViewModel } from "@/features/asks";
 import type { Card } from "@/features/channels";
 import { toDesignEntries } from "@/features/designs";
 import { toDiffCardData, toDiffCardViewModel, toDiffOpenHref } from "@/features/diff-card";
-import { diffsAvailable } from "@/features/diffs";
 import { isKeyOf, isRecord, isStringArray, isWebLink } from "@/shared/lib/guards";
 import type {
 	ApprovalCardViewModel,
@@ -68,13 +67,13 @@ export function toCardViewModels(
 	return out;
 }
 
-/** `diff@1` (#443): a summary of a diff and the way in; drawn only where the web offers diffs, needs the thread to open in. */
+/** `diff@1` (#443): a summary of a diff and the way in; needs the thread to open in. */
 function toDiffV1(
 	data: unknown,
 	key: string,
 	where: { readonly threadId: string; readonly threadPath: string; readonly narrow: boolean },
 ): CardViewModel | null {
-	const card = diffsAvailable ? toDiffCardData(data) : null;
+	const card = toDiffCardData(data);
 	if (!card || where.threadId === "") {
 		return null;
 	}

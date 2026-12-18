@@ -7,7 +7,6 @@ import { useDiffsSpecimens } from "../use-cases/use-diffs-specimens.use-case";
 const noHandlers: DiffViewHandlers = {
 	onToggleMode: () => undefined,
 	onToggleViewed: () => undefined,
-	onShowAnyway: () => undefined,
 };
 
 /**

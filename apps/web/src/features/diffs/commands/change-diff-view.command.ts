@@ -2,7 +2,7 @@ import { type CommandHandler, defineCommand } from "@/core/commands/command";
 import { diffViewChanged } from "../store/diff-views.slice";
 import type { DiffViewChangePayload } from "../types/diff.types";
 
-/** Local command: one change to what a person did to a diff in this browser (viewed, shown anyway, the hunk). */
+/** Local command: one change to what a person did to a diff in this browser (viewed). */
 export const ChangeDiffViewCommand = defineCommand<DiffViewChangePayload, void>(
 	"change_diff_view",
 	"local",

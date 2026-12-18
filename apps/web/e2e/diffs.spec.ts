@@ -1,18 +1,21 @@
 // The diff view (#443, ADR-0036, docs/design/diff-view.md): a diff of a thread read beside it (`?panel=diff:<id>`) or full
 // width (`/threads/$threadId/diff/$diffId`), layout A "Tree and stream": a file tree and every file in one scroll with
-// sticky headers, windowed by file; unified or split; viewed files folded; collapsed files as notes. The hub's artifact
-// API for kind `diff` is not wired yet: the e2e build reads the stand-in's fixtures (`VITE_DIFFS=1`), and the `diff@1`
-// card is the one this spec mocks into the thread.
-import type { components } from "../src/shared/api/schema.gen";
+// sticky headers, windowed by file; unified or split; viewed files folded; collapsed files as notes; versions by the
+// artifact's chain. The hub is mocked (`mockDiffs`): `get_artifact` and `get_artifact_content` answer with the fixtures'
+// own JSON (`DiffContentV1`, the same the workshop draws), and the `diff@1` card (`DiffCardV1`) is the one this spec
+// mocks into the thread.
+import { diffCard, mockDiffs } from "./diffs-mocks";
 import { expect, type Page, test } from "./fixtures";
 import {
 	annasAgent,
 	channel,
+	hubEvent,
 	message,
 	mockChannels,
 	mockChannelThreads,
 	mockEventStream,
 	mockInbox,
+	mockLiveEventStream,
 	mockMarkThreadRead,
 	mockServerInfo,
 	mockSession,
@@ -22,36 +25,12 @@ import {
 import { screenshotPath } from "./screenshots";
 import { animationsDone, quietPeriod } from "./settle";
 
-type Card = components["schemas"]["Card"];
-
 const dev = channel("dev");
 const themes = ["light", "dark", "high-contrast"] as const;
 
 const small = "art_fixture_small_2";
 const large = "art_fixture_large";
 const pageUrl = (id: string, search = "") => `/threads/msg_root/diff/${id}${search}`;
-
-/** A `diff@1` card (docs/design/diff-view.md §4): the summary of a diff, never its hunks. */
-function diffCard(id: string): Card {
-	return {
-		type: "diff",
-		version: 1,
-		data: {
-			id,
-			title: "Retry with capped backoff",
-			source: { kind: "worktree", repo: "acme/web-app", worktree: "agent/export-retry" },
-			version_number: 2,
-			base: { ref: "main", sha: "4e1c9d2a7b0f3c58e6d19a24b7f0c3e85d2a1b69" },
-			stats: { files: 6, additions: 451, deletions: 392, collapsed: 2 },
-			files: [
-				{ path: "src/jobs/export-job.ts", status: "modified", additions: 11, deletions: 3 },
-				{ path: "src/jobs/retry.ts", status: "added", additions: 18, deletions: 0 },
-				{ path: "src/jobs/export-job.test.ts", status: "modified", additions: 9, deletions: 1 },
-			],
-		},
-		text: "Diff of acme/web-app",
-	} as unknown as Card;
-}
 
 const rootMessage = () => ({
 	...message(
@@ -75,6 +54,7 @@ async function openThread(page: Page, search = "") {
 test.use({ viewport: { width: 1440, height: 900 } });
 
 test.beforeEach(async ({ page }) => {
+	await mockDiffs(page);
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockEventStream(page);
@@ -101,12 +81,12 @@ test("the card summarises the diff and opens it in the panel beside the thread",
 
 	const card = page.getByRole("region", { name: "Diff" });
 	await expect(card).toContainText("Diff · worktree of acme/web-app");
-	await expect(card).toContainText("v2");
+	await expect(card).toContainText("Retry with capped backoff");
 	await expect(card.getByRole("listitem").filter({ hasText: "src/jobs/retry.ts" })).toContainText(
-		"+18 −0",
+		"+12 −0",
 	);
 	await expect(card).toContainText("+ 3 more files, 2 collapsed");
-	await expect(card).toContainText("6 files · +451 −392 · base main@4e1c9d2");
+	await expect(card).toContainText("6 files · +455 −391 · base main@4e1c9d2");
 
 	await card.getByRole("button", { name: "Open diff" }).click();
 	await expect(page).toHaveURL(
@@ -148,7 +128,7 @@ test("the panel folds the tree into a file switcher above one scroll of every fi
 	await expect(test.locator('span[style*="color"]').first()).toBeAttached();
 });
 
-test("a lock or generated file is a note with its count, and Show anyway draws its hunks", async ({
+test("a lock, generated or binary file is a note with its count, and has no rows to show", async ({
 	page,
 }) => {
 	await openThread(page, "?panel=diff%3Aart_fixture_small_2");
@@ -156,11 +136,16 @@ test("a lock or generated file is a note with its count, and Show anyway draws i
 	const lock = file(page, "pnpm-lock.yaml");
 	await expect(lock).toContainText("Lock file · 800 lines not shown");
 	await expect(lock.locator("table")).toHaveCount(0);
-	await lock.getByRole("button", { name: "Show anyway" }).click();
-	await expect(lock.locator("table")).toHaveCount(1);
-	await expect(lock).not.toContainText("lines not shown");
-	// It joined the stream, in its place by path; one collapsed file is left.
-	await expect(stream(page).getByRole("heading", { name: "Collapsed · 1" })).toBeVisible();
+	await expect(file(page, "src/api/client.gen.ts")).toContainText(
+		"Generated file · 16 lines not shown",
+	);
+	await expect(stream(page).getByRole("heading", { name: "Collapsed · 2" })).toBeVisible();
+
+	// The hub keeps no rows of a collapsed file: nothing to "show anyway".
+	await expect(page.getByRole("button", { name: "Show anyway" })).toHaveCount(0);
+	await page.goto(pageUrl(large, "?file=assets%2Flogo.png"));
+	await expect(file(page, "assets/logo.png")).toContainText("Binary file");
+	await expect(file(page, "config/local.env")).toContainText("Excluded by its author");
 });
 
 test("the full page has the file tree, collapsed files under their own heading, and a path to every file", async ({
@@ -192,9 +177,7 @@ test("the full page has the file tree, collapsed files under their own heading, 
 	);
 });
 
-test("j and k move between files, n and p between changes, x marks viewed, e shows a collapsed file", async ({
-	page,
-}) => {
+test("j and k move between files, n and p between changes, x marks viewed", async ({ page }) => {
 	await page.goto(pageUrl(small));
 	await expect(stream(page)).toBeVisible();
 
@@ -225,15 +208,6 @@ test("j and k move between files, n and p between changes, x marks viewed, e sho
 	await page.keyboard.press("x");
 	await expect(page.locator("[data-diff-viewed]")).toHaveText("Viewed 0/6");
 	await expect(file(page, "src/jobs/export-job.test.ts").locator("table")).toHaveCount(1);
-
-	// A collapsed file is the end of the tree's order; `e` shows it anyway.
-	await page.goto(pageUrl(small, "?file=src%2Fapi%2Fclient.gen.ts"));
-	await expect(file(page, "src/api/client.gen.ts")).toContainText(
-		"Generated file · 16 lines not shown",
-	);
-	await page.keyboard.press("e");
-	await expect(file(page, "src/api/client.gen.ts").locator("table")).toHaveCount(1);
-	await expect(tree(page).getByRole("heading", { name: "Files · 5" })).toBeVisible();
 
 	// Esc leaves for the thread.
 	await expect(page.getByRole("link", { name: "Thread" })).toBeVisible();
@@ -334,16 +308,52 @@ test("versions: v2 of 2 says where it is, and v1 is one link away", async ({ pag
 	]);
 });
 
-test("a diff the hub doesn't have says so in words", async ({ page }) => {
+test("a new version arrives as an event: the chain grows, and the version label says where this one is", async ({
+	page,
+}) => {
+	const hub = await mockDiffs(page);
+	const live = await mockLiveEventStream(page);
+	await page.goto(pageUrl(small));
+	const versions = page.getByRole("navigation", { name: "Versions" });
+	await expect(versions).toContainText("v2 of 2");
+
+	// The author posts a third version while this one is open: no reload, no polling.
+	hub.addSmallVersion();
+	live.publish(
+		hubEvent(1, "artifact.posted", "thread:msg_root", {
+			artifact_id: "art_fixture_small_3",
+			kind: "diff",
+			thread_id: "msg_root",
+			name: "Retry with capped backoff",
+			media_type: "application/vnd.ai-hub.diff+json",
+			size: 4096,
+			sha256: "sha-art_fixture_small_3",
+			supersedes: "art_fixture_small_2",
+		}),
+	);
+	await expect(versions).toContainText("v2 of 3");
+	await versions.getByRole("link", { name: "v3", exact: true }).click();
+	await expect(page).toHaveURL(/\/diff\/art_fixture_small_3$/);
+	await expect(versions).toContainText("v3 of 3");
+	await expect(stream(page).locator("[data-diff-file]").first()).toBeVisible();
+});
+
+test("a diff the hub doesn't have, a withdrawn one and a design in its place say so in words", async ({
+	page,
+}) => {
 	await page.goto(pageUrl("art_nope"));
 	await expect(page.getByRole("alert")).toContainText("This diff isn't there");
+	await page.goto(pageUrl("art_withdrawn"));
+	await expect(page.getByRole("alert")).toContainText("Its author withdrew this diff.");
+	await page.goto(pageUrl("art_design"));
+	await expect(page.getByRole("alert")).toContainText("This isn't a diff.");
 });
 
 test("in the panel the keys work as on the page, f goes full width and Esc closes the panel", async ({
 	page,
 }) => {
 	await openThread(page, "?panel=diff%3Aart_fixture_small_2");
-	await expect(panel(page)).toBeVisible();
+	await expect(panel(page).locator("[data-diff-file]").first()).toBeVisible();
 
 	await page.keyboard.press("j");
 	await expect(page).toHaveURL(/file=src%2Fjobs%2Fexport-job\.test\.ts$/);
@@ -357,7 +367,7 @@ test("in the panel the keys work as on the page, f goes full width and Esc close
 	await expect(page.getByRole("complementary", { name: "Overview" })).toBeVisible();
 
 	await openThread(page, "?panel=diff%3Aart_fixture_small_2&file=src%2Fjobs%2Fretry.ts");
-	await expect(panel(page)).toBeVisible();
+	await expect(panel(page).locator("[data-diff-file]").first()).toBeVisible();
 	await page.keyboard.press("f");
 	await expect(page).toHaveURL(
 		/\/threads\/msg_root\/diff\/art_fixture_small_2\?file=src%2Fjobs%2Fretry\.ts$/,

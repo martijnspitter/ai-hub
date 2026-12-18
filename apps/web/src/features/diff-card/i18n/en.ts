@@ -2,6 +2,7 @@
 export const en = {
 	"card.diff": "Diff",
 	"diffCard.heading": "Diff · {source} of {repo}",
+	"diffCard.headingNoRepo": "Diff · {source}",
 	"diffCard.collapsed": "collapsed",
 	"diffCard.more": "+ {count} more files, {collapsed} collapsed",
 	"diffCard.summary": "{files} files · +{additions} −{deletions} · base {base}",

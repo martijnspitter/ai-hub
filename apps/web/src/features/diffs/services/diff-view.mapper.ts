@@ -1,10 +1,10 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
+import type { DiffDocument, DiffFile } from "@/features/diff-code";
 import { type DiffMode, hunksHeight, toHunkViewModel } from "@/features/diff-code";
+import { languageOfPath } from "@/shared/lib/code-languages";
 import type { DiffSearch } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import type {
-	DiffDocument,
-	DiffFile,
 	DiffFileViewModel,
 	DiffRecord,
 	DiffViewModel,
@@ -40,11 +40,11 @@ export interface DiffPartition {
 	readonly collapsed: readonly DiffFile[];
 }
 
-export function partitionFiles(document: DiffDocument, view: DiffViewState): DiffPartition {
+export function partitionFiles(document: DiffDocument): DiffPartition {
 	const files = sortedFiles(document.files);
 	return {
-		stream: files.filter((file) => !isCollapsed(file, view.shown)),
-		collapsed: files.filter((file) => isCollapsed(file, view.shown)),
+		stream: files.filter((file) => !isCollapsed(file)),
+		collapsed: files.filter(isCollapsed),
 	};
 }
 
@@ -70,7 +70,7 @@ const sourceText: Readonly<Record<DiffDocument["source"]["kind"], TranslationKey
 	commit: "diffs.source.commit",
 	worktree: "diffs.source.worktree",
 	range: "diffs.source.range",
-	proposal: "diffs.source.proposal",
+	other: "diffs.source.other",
 };
 
 const shortSha = (sha: string | null) => (sha ? sha.slice(0, 7) : "");
@@ -128,7 +128,7 @@ function toFileViewModel(
 		viewedLabel: translate(viewed ? "diffs.viewed.unmark" : "diffs.viewed.mark", {
 			path: file.path,
 		}),
-		language: file.language,
+		language: languageOfPath(file.path),
 		note: input.note ? toNote(file) : null,
 		hunks: shownHunks
 			? file.hunks.map((hunk, index) =>
@@ -144,6 +144,8 @@ function toFileViewModel(
 const failureText: Readonly<Record<string, TranslationKey>> = {
 	artifact_not_found: "diffs.failed.notFound",
 	artifact_content_missing: "diffs.failed.contentMissing",
+	artifact_withdrawn: "diffs.failed.withdrawn",
+	artifact_not_a_diff: "diffs.failed.notADiff",
 };
 
 const emptyView = {
@@ -187,7 +189,7 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 		};
 	}
 	const { document } = record;
-	const partition = partitionFiles(document, input.view);
+	const partition = partitionFiles(document);
 	const current = currentPath(partition, search.file);
 	const currentIndex = partition.stream.findIndex((file) => file.path === current);
 	const draw = (file: DiffFile, index: number, note: boolean) =>
@@ -210,7 +212,7 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 		viewed: input.view.viewed.includes(file.path),
 		href: diffHref(links, { file: file.path }),
 	});
-	const position = record.versions.indexOf(document.id) + 1;
+	const position = record.versions.indexOf(record.id) + 1;
 	const total = document.files.length;
 	const panel = links.surface === "panel";
 	const fileSearch = current === null ? {} : { file: current };
@@ -240,7 +242,7 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 						id,
 						label: translate("diffs.version", { number: String(index + 1) }),
 						href: diffHref(links, {}, id),
-						current: id === document.id,
+						current: id === record.id,
 					}))
 				: [],
 		viewedLabel: translate("diffs.viewed.count", {

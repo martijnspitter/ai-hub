@@ -4,8 +4,10 @@
 
 export { designSamples, designSampleUrl } from "./adapters/design-samples";
 export { designsFeature } from "./designs.feature";
+export { useArtifactsRepository } from "./repositories/use-artifacts.repository";
 export { toDesignEntries } from "./services/design-card.mapper";
 export { toDesignViewerViewModel } from "./services/design-viewer.mapper";
+export { DesignsServiceToken, type IDesignsService } from "./services/designs.service";
 export type {
 	Artifact,
 	DesignCardEntry,

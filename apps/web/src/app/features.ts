@@ -26,7 +26,6 @@ import { diffCardFeature } from "@/features/diff-card";
 import { diffCodeFeature } from "@/features/diff-code";
 import { diffsFeature } from "@/features/diffs";
 import { diffsSpecimensFeature } from "@/features/diffs-specimens";
-import { diffsStandinFeature } from "@/features/diffs-standin";
 import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
 import { hubCommandsFeature } from "@/features/hub-commands";
@@ -69,8 +68,7 @@ export const features = [
 	serverInfoFeature,
 	noticesFeature,
 	// A diff's keys (`j`/`k`/`n`/`x`/`f`…) win over the thread's (`channels` has `f`) and an ask's while a diff is on screen
-	// (core/actions/action-contexts.ts): they register before those, the stand-in before the feature that reads from it.
-	diffsStandinFeature,
+	// (core/actions/action-contexts.ts): they register before those.
 	diffsFeature,
 	diffCodeFeature,
 	diffCardFeature,

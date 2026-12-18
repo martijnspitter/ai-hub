@@ -12,7 +12,7 @@ export function DiffStreamView({
 	handlers,
 }: {
 	viewModel: DiffViewModel;
-	handlers: Pick<DiffViewHandlers, "onToggleViewed" | "onShowAnyway">;
+	handlers: Pick<DiffViewHandlers, "onToggleViewed">;
 }) {
 	return (
 		<ScrollArea

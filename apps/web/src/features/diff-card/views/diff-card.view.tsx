@@ -1,5 +1,4 @@
 import { translate } from "@/core/i18n/translate";
-import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import type { DiffCardViewModel } from "../types/diff-card.types";
 import { useDiffCard } from "../use-cases/use-diff-card.use-case";
@@ -18,9 +17,9 @@ export function DiffCardBodyView({
 			aria-label={translate("card.diff")}
 			className="flex max-w-xl flex-col rounded-panel border border-line bg-surface-sunken text-sm"
 		>
-			<header className="flex items-center justify-between gap-2 border-line border-b px-3 py-2">
+			<header className="flex flex-col gap-0.5 border-line border-b px-3 py-2">
 				<p className="min-w-0 truncate font-medium">{card.heading}</p>
-				<Badge>{card.version}</Badge>
+				{card.title && <p className="min-w-0 truncate text-ink-muted text-xs">{card.title}</p>}
 			</header>
 			<ul className="flex flex-col px-3 py-1.5 font-mono text-xs">
 				{card.rows.map((row) => (
