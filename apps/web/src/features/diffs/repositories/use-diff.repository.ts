@@ -1,11 +1,12 @@
 import { useSelector } from "react-redux";
+import type { DiffDocument } from "@/features/diff-code";
 import { type DiffViewsRootState, selectDiffView } from "../store/diff-views.slice";
-import { type DiffsRootState, selectDiffFailures, selectDiffs } from "../store/diffs.slice";
-import type { DiffRecord, DiffViewState } from "../types/diff.types";
+import { type DiffsRootState, selectDiffDocuments, selectDiffFailures } from "../store/diffs.slice";
+import type { DiffViewState } from "../types/diff.types";
 
-/** The diffs read so far, by id. */
-export function useDiffsRepository(): Readonly<Record<string, DiffRecord>> {
-	return useSelector((state: DiffsRootState) => selectDiffs(state));
+/** The diff documents read so far, by artifact id. */
+export function useDiffDocumentsRepository(): Readonly<Record<string, DiffDocument>> {
+	return useSelector((state: DiffsRootState) => selectDiffDocuments(state));
 }
 
 /** The problem code of the last refused read of each diff, by id. */

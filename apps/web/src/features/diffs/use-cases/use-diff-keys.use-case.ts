@@ -37,7 +37,7 @@ export function useDiffKeys(args: {
 			? toDiffActionData({
 					diffId: input.diffId,
 					viewModel,
-					partition: partitionFiles(record.document, view),
+					partition: partitionFiles(record.document),
 					viewed: view.viewed,
 					links,
 					search: input.search,
@@ -63,11 +63,6 @@ export function useDiffKeys(args: {
 			void actions.runById(
 				"diff.markViewed",
 				contextOf({ diffId: input.diffId, viewedPath: path }),
-			),
-		onShowAnyway: (path) =>
-			void actions.runById(
-				"diff.expandCollapsed",
-				contextOf({ diffId: input.diffId, showPath: path }),
 			),
 	};
 }

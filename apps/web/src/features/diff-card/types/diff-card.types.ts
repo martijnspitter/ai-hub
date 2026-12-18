@@ -3,16 +3,14 @@ import type {
 	DiffDocument,
 	DiffFileStatus,
 	DiffSourceKind,
-} from "@/features/diffs";
+} from "@/features/diff-code";
 
-/** The `diff@1` card (docs/design/diff-view.md §4): a summary of the diff, and the way in. */
+/** The `diff@1` card (`DiffCardV1`): a summary of the diff, and the way in. */
 export interface DiffCardData {
 	readonly id: string;
 	readonly title: string;
 	readonly source: DiffSourceKind;
 	readonly repo: string;
-	/** Its number in the chain of versions (v2 of 2: 2). */
-	readonly version: number;
 	readonly base: { readonly ref: string; readonly sha: string | null };
 	readonly stats: DiffDocument["stats"];
 	readonly files: readonly {
@@ -28,8 +26,8 @@ export interface DiffCardViewModel {
 	readonly id: string;
 	/** "Diff · worktree of acme/web-app". */
 	readonly heading: string;
-	/** "v1". */
-	readonly version: string;
+	/** What the change is, in the author's words; empty without one. */
+	readonly title: string;
 	readonly rows: readonly {
 		readonly key: string;
 		readonly status: { readonly letter: string; readonly label: string };

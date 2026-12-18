@@ -110,7 +110,8 @@ func TestDiffPostWorktreePostsTheDocumentAndTheCard(t *testing.T) {
 		"--message", "Please look at the retry")
 	id := artifactIDRe.FindString(out)
 	if code != ExitOK || id == "" || !strings.Contains(out, "Posted diff "+id+" in thread "+thread) || !strings.Contains(out, "Retry with capped backoff") ||
-		!strings.Contains(out, "files, +") || !strings.Contains(out, "supersedes "+id) {
+		!strings.Contains(out, "files, +") || !strings.Contains(out, "supersedes "+id) ||
+		!strings.Contains(out, "  open: "+getenvFor(t)("HUB_SERVER")+"/threads/"+thread+"/diff/"+id+"\n") {
 		t.Fatalf("diff post: %d\n%s%s", code, out, errOut)
 	}
 

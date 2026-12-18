@@ -1,4 +1,3 @@
-import { translate } from "@/core/i18n/translate";
 import { DiffHunkView } from "@/features/diff-code";
 import { cx } from "@/shared/lib/cx";
 import { Icon } from "@/shared/ui/icon";
@@ -17,7 +16,7 @@ export function DiffFileView({
 	handlers,
 }: {
 	file: DiffFileViewModel;
-	handlers: Pick<DiffViewHandlers, "onToggleViewed" | "onShowAnyway">;
+	handlers: Pick<DiffViewHandlers, "onToggleViewed">;
 }) {
 	return (
 		<ScrollIntoViewWhen
@@ -64,15 +63,6 @@ export function DiffFileView({
 				{file.note ? (
 					<p className="flex items-center gap-3 px-3 py-2 text-ink-muted text-xs">
 						<span data-diff-note>{file.note.text}</span>
-						{file.note.canShow && (
-							<button
-								type="button"
-								onClick={() => handlers.onShowAnyway(file.path)}
-								className="font-medium text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus"
-							>
-								{translate("diffs.showAnyway")}
-							</button>
-						)}
 					</p>
 				) : (
 					file.hunks.length > 0 && (

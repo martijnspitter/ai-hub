@@ -157,7 +157,7 @@ func runDiffPost(cmd *cobra.Command, opts *options, stdin io.Reader, stdout io.W
 			Message  client.Message  `json:"message"`
 		}{*art, *msg})
 	}
-	return printDiffPosted(stdout, art, computed, msg)
+	return printDiffPosted(stdout, s.server, art, computed, msg)
 }
 
 // diffSource is the one source the flags name.
@@ -279,13 +279,19 @@ func replyWithDiff(ctx context.Context, s *session, opts *options, thread, base,
 	return resp.JSON201, nil
 }
 
-func printDiffPosted(w io.Writer, art *client.Artifact, c *gitdiff.Computed, msg *client.Message) error {
+// diffURL is where the web app opens a diff full width, in the thread it was posted in. The route lives here and
+// nowhere else in the CLI.
+func diffURL(server, threadID, artifactID string) string {
+	return server + "/threads/" + threadID + "/diff/" + artifactID
+}
+
+func printDiffPosted(w io.Writer, server string, art *client.Artifact, c *gitdiff.Computed, msg *client.Message) error {
 	st := c.Content.Stats
 	counts := fmt.Sprintf("%s, +%d -%d", plural(st.Files, "file"), st.Additions, st.Deletions)
 	if st.Collapsed > 0 {
 		counts += fmt.Sprintf(", %d collapsed", st.Collapsed)
 	}
-	_, _ = fmt.Fprintf(w, "Posted diff %s in thread %s as %s: %s\n  %s\n", art.Id, msg.ThreadId, msg.Author.DisplayName, art.Name, counts)
+	_, _ = fmt.Fprintf(w, "Posted diff %s in thread %s as %s: %s\n  %s\n  open: %s\n", art.Id, msg.ThreadId, msg.Author.DisplayName, art.Name, counts, diffURL(server, msg.ThreadId, art.Id))
 	_, err := fmt.Fprintf(w, "A new version: run it again with --supersedes %s\n", art.Id)
 	return err
 }

@@ -14,7 +14,7 @@ function without(list: readonly string[], path: string): string[] {
 	return list.filter((item) => item !== path);
 }
 
-// What a person did to each diff in this browser (viewed marks, collapsed files shown), by
+// What a person did to each diff in this browser (viewed marks), by
 // diff id so the panel and the full page agree. Local until the hub keeps viewed marks (a later slice).
 const diffViewsSlice = createSlice({
 	name: "diffViews",
@@ -23,15 +23,12 @@ const diffViewsSlice = createSlice({
 		diffViewChanged(state, action: PayloadAction<DiffViewChangePayload>) {
 			const { diffId, change } = action.payload;
 			const view = { ...initialDiffView, ...state[diffId] };
-			const next: DiffViewState =
-				change.kind === "toggleViewed"
-					? {
-							...view,
-							viewed: view.viewed.includes(change.path)
-								? without(view.viewed, change.path)
-								: [...view.viewed, change.path],
-						}
-					: { ...view, shown: [...without(view.shown, change.path), change.path] };
+			const next: DiffViewState = {
+				...view,
+				viewed: view.viewed.includes(change.path)
+					? without(view.viewed, change.path)
+					: [...view.viewed, change.path],
+			};
 			return { ...state, [diffId]: next };
 		},
 	},

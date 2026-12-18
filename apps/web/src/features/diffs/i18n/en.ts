@@ -5,7 +5,6 @@ export const en = {
 	"actions.diff.nextHunk": "Go to the next change",
 	"actions.diff.previousHunk": "Go to the previous change",
 	"actions.diff.toggleMode": "Switch between unified and split",
-	"actions.diff.expandCollapsed": "Show the collapsed file anyway",
 	"actions.diff.markViewed": "Mark the file as viewed, or not",
 	"actions.diff.fullWidth": "Open the diff at full width",
 	"actions.diff.open": "Open the diff",
@@ -21,7 +20,7 @@ export const en = {
 	"diffs.source.commit": "commit",
 	"diffs.source.worktree": "worktree",
 	"diffs.source.range": "range",
-	"diffs.source.proposal": "proposal",
+	"diffs.source.other": "diff",
 	"diffs.uncommitted": "(uncommitted)",
 
 	"diffs.version": "v{number}",
@@ -29,16 +28,14 @@ export const en = {
 	"diffs.versions": "Versions",
 	"diffs.stats": "{files} files · +{additions} −{deletions}",
 
-	"diffs.collapsed.lockfile": "Lock file",
+	"diffs.collapsed.lock": "Lock file",
 	"diffs.collapsed.generated": "Generated file",
 	"diffs.collapsed.binary": "Binary file",
 	"diffs.collapsed.large": "Large file",
 	"diffs.collapsed.excluded": "Excluded by its author",
-	"diffs.collapsed.withheld": "Withheld: a secret was detected",
+	"diffs.collapsed.other": "Not shown",
 	"diffs.collapsed.lines": "{count} lines not shown",
-	"diffs.collapsed.sizes": "{before} → {after}",
 	"diffs.collapsed.note": "{reason} · {detail}",
-	"diffs.showAnyway": "Show anyway",
 
 	"diffs.viewed.mark": "Mark {path} as viewed",
 	"diffs.viewed.unmark": "Unmark {path} as viewed",
@@ -70,5 +67,7 @@ export const en = {
 		"This diff isn't there, or it belongs to a thread you can't see. Open it from the message that carries it.",
 	"diffs.failed.contentMissing":
 		"This diff's content is gone from the hub. Ask its author to send it again.",
+	"diffs.failed.withdrawn": "Its author withdrew this diff.",
+	"diffs.failed.notADiff": "This isn't a diff. Open a diff from the message that carries it.",
 	"diffs.failed.other": "Couldn't load this diff.",
 } as const;

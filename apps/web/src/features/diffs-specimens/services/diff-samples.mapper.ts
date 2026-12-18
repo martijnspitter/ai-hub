@@ -1,7 +1,8 @@
 import { translate } from "@/core/i18n/translate";
 import { type DiffCardViewModel, toDiffCardData, toDiffCardViewModel } from "@/features/diff-card";
+import { toDiffDocument } from "@/features/diff-code";
 import { type DiffRecord, type DiffViewModel, toDiffViewModel } from "@/features/diffs";
-import { fixtureDiffs, toDiffDocument } from "@/features/diffs-standin";
+import { fixtureDiffs } from "../types/diff-fixtures";
 
 /** One specimen: what it shows, its frame (a CSS width and height) and the view model of the surface it is drawn on. */
 interface DiffSpecimen {
@@ -20,17 +21,12 @@ export interface DiffSpecimens {
 }
 
 function recordOf(id: string): DiffRecord {
-	const fixture = fixtureDiffs.find(({ wire }) => wire.id === id);
-	const document = fixture ? toDiffDocument(fixture.wire) : null;
+	const fixture = fixtureDiffs.find((candidate) => candidate.id === id);
+	const document = fixture ? toDiffDocument(fixture.content) : null;
 	if (!fixture || !document) {
 		throw new Error(`diffs-specimens: no fixture ${id}`);
 	}
-	return {
-		document,
-		versions: fixture.versions,
-		author: { id: "usr_fixture_agent", displayName: "Anna's agent" },
-		createdAt: "2026-12-18T10:41:00.000Z",
-	};
+	return { id, document, versions: fixture.versions };
 }
 
 const thread = {
@@ -44,7 +40,6 @@ function view(
 	over: {
 		file?: string;
 		viewed?: readonly string[];
-		shown?: readonly string[];
 		narrow?: boolean;
 		mode?: "unified" | "split";
 	} = {},
@@ -52,12 +47,12 @@ function view(
 	return toDiffViewModel({
 		record,
 		failed: false,
-		view: { viewed: over.viewed ?? [], shown: over.shown ?? [] },
+		view: { viewed: over.viewed ?? [] },
 		links: {
 			surface,
 			threadId: thread.threadId,
 			threadPath: surface === "panel" ? thread.threadPath : "",
-			diffId: record.document.id,
+			diffId: record.id,
 			mode: undefined,
 		},
 		search: over.file ? { file: over.file } : {},
@@ -66,19 +61,20 @@ function view(
 	});
 }
 
-/** The `diff@1` card of a diff, as the thread carries it: the first files, the counts and the base. */
+/** The `diff@1` card of a diff, as the hub writes it: the first files, the counts and the base. */
 function cardOf(record: DiffRecord): DiffCardViewModel {
 	const { document } = record;
+	const letters = { added: "A", modified: "M", deleted: "D", renamed: "R" } as const;
 	const card = toDiffCardData({
-		id: document.id,
+		artifact_id: record.id,
 		title: document.title,
 		source: { kind: document.source.kind, repo: document.source.repo },
-		version_number: record.versions.indexOf(document.id) + 1,
 		base: document.base,
+		head: document.head,
 		stats: document.stats,
 		files: document.files.slice(0, 3).map((file) => ({
 			path: file.path,
-			status: file.status,
+			status: letters[file.status],
 			additions: file.additions,
 			deletions: file.deletions,
 			...(file.collapsed ? { collapsed: file.collapsed.reason } : {}),
@@ -87,10 +83,10 @@ function cardOf(record: DiffRecord): DiffCardViewModel {
 	if (!card) {
 		throw new Error("diffs-specimens: the sample card is not a card");
 	}
-	return toDiffCardViewModel(card, `${thread.threadPath}?panel=diff%3A${document.id}`);
+	return toDiffCardViewModel(card, `${thread.threadPath}?panel=diff%3A${record.id}`);
 }
 
-/** The workshop's specimens of the diff view (#443): sample data only, from the stand-in's fixtures. */
+/** The workshop's specimens of the diff view (#443): sample data only, from the fixtures. */
 export function diffSpecimens(): DiffSpecimens {
 	const small = recordOf("art_fixture_small_2");
 	const large = recordOf("art_fixture_large");
@@ -128,7 +124,7 @@ export function diffSpecimens(): DiffSpecimens {
 				caption: translate("diffs.specimens.collapsed"),
 				surface: "page",
 				frame: "h-[34rem] w-full max-w-6xl",
-				viewModel: view(collapsedOnly, "page", { shown: ["pnpm-lock.yaml"] }),
+				viewModel: view(collapsedOnly, "page"),
 			},
 			{
 				key: "phone",

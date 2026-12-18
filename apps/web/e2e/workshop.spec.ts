@@ -618,7 +618,7 @@ for (const theme of themes) {
 		});
 
 		// The diff view (#443, ADR-0036): the diff@1 card, the tree and stream, the panel, the collapsed files and a phone's
-		// width, from the live views with the stand-in's fixtures. Highlighting loads lazily: a shot waits for it.
+		// width, from the live views with the fixtures (the hub's own JSON). Highlighting loads lazily: a shot waits for it.
 		test.describe("diffs", () => {
 			const specimens = (page: Page) => page.locator("#workshop-diffs");
 
@@ -646,7 +646,7 @@ for (const theme of themes) {
 				await expect(panel.getByRole("group", { name: "Layout" })).toHaveCount(0);
 
 				const collapsed = specimens(page).locator('[data-specimen-part="collapsed"]');
-				await expect(collapsed).toContainText("Binary file · 4 KB → 5 KB");
+				await expect(collapsed).toContainText("Binary file");
 				await expect(collapsed).toContainText("Large file · 4812 lines not shown");
 				await expect(collapsed).toContainText("Excluded by its author");
 

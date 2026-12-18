@@ -1,31 +1,35 @@
-import { useEffect, useId } from "react";
+import { useEffect, useId, useMemo } from "react";
 import { diffSplitPref } from "@/core/commands/ui-prefs.command";
 import { useInjected } from "@/core/di/use-injected";
 import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useArtifactsRepository } from "@/features/designs";
 import {
+	useDiffDocumentsRepository,
 	useDiffFailuresRepository,
-	useDiffsRepository,
 	useDiffViewRepository,
 } from "../repositories/use-diff.repository";
 import type { DiffLinkContext } from "../services/diff-links.mapper";
+import { toDiffRecord } from "../services/diff-record.mapper";
 import { toDiffViewModel } from "../services/diff-view.mapper";
 import { DiffsServiceToken } from "../services/diffs.service";
 import type { DiffInput } from "../types/diff.types";
 import { useDiffKeys } from "./use-diff-keys.use-case";
 
 /**
- * A diff on screen, beside its thread or full width (#443): reads it, then draws its header, tree, stream and notes of
+ * A diff on screen, beside its thread or full width (#443): reads it (its artifact, whose chain of versions the event
+ * stream keeps current, and its content), then draws its header, tree, stream and notes of
  * collapsed files over one view model (the file in `?file=`, the mode unified or split). What the person did to it
- * (viewed marks, files shown anyway) is a slice by diff; the keys are actions published with the links they lead to.
+ * (viewed marks) is a slice by diff; the keys are actions published with the links they lead to.
  */
 export function useDiff(input: DiffInput) {
 	const service = useInjected(DiffsServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
-	const records = useDiffsRepository();
+	const artifacts = useArtifactsRepository();
+	const documents = useDiffDocumentsRepository();
 	const failures = useDiffFailuresRepository();
 	const view = useDiffViewRepository(input.diffId);
 	const { narrow } = useLayoutRepository();
@@ -37,7 +41,9 @@ export function useDiff(input: DiffInput) {
 	}, [service, scopes, scope, input.diffId]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 
-	const record = records[input.diffId];
+	const artifact = artifacts[input.diffId];
+	const document = documents[input.diffId];
+	const record = useMemo(() => toDiffRecord(artifact, document), [artifact, document]);
 	const links: DiffLinkContext = {
 		surface: input.surface,
 		threadId: input.threadId,

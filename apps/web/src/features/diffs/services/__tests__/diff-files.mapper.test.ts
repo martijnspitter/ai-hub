@@ -27,32 +27,23 @@ describe("sortedFiles", () => {
 });
 
 describe("isCollapsed", () => {
-	it("collapses a lock, generated or large file until it is shown anyway", () => {
-		expect(isCollapsed(lockfile, [])).toBe(true);
-		expect(isCollapsed(lockfile, ["pnpm-lock.yaml"])).toBe(false);
-		expect(isCollapsed(file("a.ts"), [])).toBe(false);
-	});
-
-	it("keeps a file without stored content collapsed even when asked for", () => {
-		expect(isCollapsed(binary, ["assets/logo.png"])).toBe(true);
-	});
-
-	it("never shows a withheld file", () => {
-		const withheld = file("secret.env", { collapsed: { reason: "withheld", lines: null } });
-		expect(isCollapsed(withheld, ["secret.env"])).toBe(true);
+	it("collapses a file the author collapsed, a lock, generated, large or binary one", () => {
+		expect(isCollapsed(lockfile)).toBe(true);
+		expect(isCollapsed(binary)).toBe(true);
+		expect(isCollapsed(file("a.ts"))).toBe(false);
 	});
 });
 
 describe("toNote", () => {
-	it("says why and how much is hidden, and offers the content only when it is stored", () => {
-		expect(toNote(lockfile)).toEqual({ text: "Lock file · 800 lines not shown", canShow: true });
-		expect(toNote(binary)).toEqual({ text: "Binary file · 4 KB → 5 KB", canShow: false });
+	it("says why and how much is hidden", () => {
+		expect(toNote(lockfile)).toEqual({ text: "Lock file · 800 lines not shown" });
+		expect(toNote(binary)).toEqual({ text: "Binary file" });
 		expect(toNote(file("a.ts"))).toBeNull();
 	});
 
-	it("never offers a withheld file", () => {
-		const withheld = file("secret.env", { collapsed: { reason: "withheld", lines: null } });
-		expect(toNote(withheld)).toEqual({ text: "Withheld: a secret was detected", canShow: false });
+	it("names a reason a newer hub adds as not shown", () => {
+		const other = file("a.bin", { hunks: [], collapsed: { reason: "other", lines: null } });
+		expect(toNote(other)).toEqual({ text: "Not shown" });
 	});
 });
 

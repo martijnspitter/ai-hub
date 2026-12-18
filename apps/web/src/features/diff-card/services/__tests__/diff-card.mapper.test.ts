@@ -1,41 +1,51 @@
 import { describe, expect, it } from "vitest";
 import { toDiffCardData, toDiffCardViewModel, toDiffOpenHref } from "../diff-card.mapper";
 
+// The spec's example of a `diff@1` card (`DiffCardV1`), as the hub's JSON has it.
 const data = {
-	id: "art_diff",
+	artifact_id: "art_01jd7k6n9fexbr5q2w8y3zt4hc",
 	title: "Retry with capped backoff",
-	source: { kind: "worktree", repo: "acme/web-app", worktree: "agent/export-retry" },
-	version_number: 1,
-	base: { ref: "main", sha: "4e1c9d2a7b0f3c58e6d19a24b7f0c3e85d2a1b69" },
-	stats: { files: 6, additions: 451, deletions: 392, collapsed: 2 },
+	source: { kind: "worktree", repo: "acme/web-app" },
+	base: { ref: "main", sha: "4e1c9d2" },
+	head: { ref: "agent/export-retry", dirty: true },
+	stats: { files: 6, additions: 458, deletions: 401, collapsed: 3 },
 	files: [
-		{ path: "src/jobs/export-job.ts", status: "modified", additions: 11, deletions: 3 },
-		{ path: "src/jobs/retry.ts", status: "added", additions: 18, deletions: 0 },
-		{
-			path: "pnpm-lock.yaml",
-			status: "modified",
-			additions: 412,
-			deletions: 388,
-			collapsed: "lockfile",
-		},
+		{ path: "src/jobs/export-job.ts", status: "M", additions: 3, deletions: 1 },
+		{ path: "src/jobs/retry.ts", status: "A", additions: 3, deletions: 0 },
+		{ path: "pnpm-lock.yaml", status: "M", additions: 412, deletions: 388, collapsed: "lock" },
 	],
 };
 
 describe("toDiffCardData", () => {
 	it("reads the summary of a diff", () => {
 		expect(toDiffCardData(data)).toMatchObject({
-			id: "art_diff",
+			id: "art_01jd7k6n9fexbr5q2w8y3zt4hc",
+			title: "Retry with capped backoff",
 			source: "worktree",
 			repo: "acme/web-app",
-			version: 1,
-			stats: { files: 6, additions: 451, deletions: 392, collapsed: 2 },
+			base: { ref: "main", sha: "4e1c9d2" },
+			stats: { files: 6, additions: 458, deletions: 401, collapsed: 3 },
 		});
-		expect(toDiffCardData(data)?.files.map((f) => f.collapsed)).toEqual([null, null, "lockfile"]);
+		expect(toDiffCardData(data)?.files.map((f) => [f.status, f.collapsed])).toEqual([
+			["modified", null],
+			["added", null],
+			["modified", "lock"],
+		]);
 	});
 
-	it("refuses what it doesn't know: no id, an unknown source or status, no files", () => {
-		expect(toDiffCardData({ ...data, id: 3 })).toBeNull();
-		expect(toDiffCardData({ ...data, source: { kind: "ftp" } })).toBeNull();
+	it("tolerates a kind of source or a reason a newer hub adds, and has no title without one", () => {
+		const card = toDiffCardData({
+			...data,
+			title: undefined,
+			source: { kind: "proposal" },
+			files: [{ ...data.files[2], collapsed: "huge" }],
+		});
+		expect(card).toMatchObject({ title: "", source: "other" });
+		expect(card?.files[0]?.collapsed).toBe("other");
+	});
+
+	it("refuses what it can't draw: no artifact, an unknown status, no files", () => {
+		expect(toDiffCardData({ ...data, artifact_id: 3 })).toBeNull();
 		expect(toDiffCardData({ ...data, files: [{ path: "a", status: "moved" }] })).toBeNull();
 		expect(toDiffCardData({ ...data, files: undefined })).toBeNull();
 		expect(toDiffCardData(null)).toBeNull();
@@ -66,14 +76,14 @@ describe("toDiffCardViewModel", () => {
 		}
 		const vm = toDiffCardViewModel(card, "/open");
 		expect(vm.heading).toBe("Diff · worktree of acme/web-app");
-		expect(vm.version).toBe("v1");
+		expect(vm.title).toBe("Retry with capped backoff");
 		expect(vm.rows.map((r) => [r.status.letter, r.path, r.counts])).toEqual([
-			["M", "src/jobs/export-job.ts", "+11 −3"],
-			["A", "src/jobs/retry.ts", "+18 −0"],
+			["M", "src/jobs/export-job.ts", "+3 −1"],
+			["A", "src/jobs/retry.ts", "+3 −0"],
 			["M", "pnpm-lock.yaml", "collapsed"],
 		]);
-		expect(vm.more).toBe("+ 3 more files, 2 collapsed");
-		expect(vm.summary).toBe("6 files · +451 −392 · base main@4e1c9d2");
+		expect(vm.more).toBe("+ 3 more files, 3 collapsed");
+		expect(vm.summary).toBe("6 files · +458 −401 · base main@4e1c9d2");
 		expect(vm.openHref).toBe("/open");
 	});
 

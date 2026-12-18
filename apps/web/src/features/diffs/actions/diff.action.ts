@@ -66,20 +66,6 @@ export const diffActions = [
 		},
 	}),
 	defineAction({
-		id: "diff.expandCollapsed",
-		group: "diff",
-		label: "actions.diff.expandCollapsed",
-		where: "diff",
-		keybinding: "e",
-		command: ({ data }) =>
-			data.diffId && data.showPath
-				? ChangeDiffViewCommand({
-						diffId: data.diffId,
-						change: { kind: "show", path: data.showPath },
-					})
-				: null,
-	}),
-	defineAction({
 		id: "diff.markViewed",
 		group: "diff",
 		label: "actions.diff.markViewed",

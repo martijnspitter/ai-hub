@@ -81,6 +81,19 @@ export function codeLanguage(fence: string | null): CodeLanguage | null {
 	return aliases[name] ?? (known.has(name) ? (name as CodeLanguage) : null);
 }
 
+/** Files with no extension that a grammar knows by their name. */
+const named: Readonly<Record<string, CodeLanguage>> = {
+	dockerfile: "dockerfile",
+	makefile: "makefile",
+};
+
+/** The grammar for a file by its path (`src/a.ts` → `typescript`, `Makefile` → `makefile`), or null when we don't highlight it. */
+export function languageOfPath(path: string): CodeLanguage | null {
+	const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+	const dot = name.lastIndexOf(".");
+	return dot > 0 ? codeLanguage(name.slice(dot + 1)) : (named[name] ?? null);
+}
+
 /** A diff line that adds or removes something (not the `+++`/`---` file headers); null for the rest. */
 export function diffLineKind(line: string): "added" | "removed" | null {
 	if (line.startsWith("+") && !line.startsWith("+++")) {

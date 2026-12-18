@@ -1,46 +1,23 @@
 import { translate } from "@/core/i18n/translate";
-import type { DiffCollapseReason, DiffFileStatus, DiffSourceKind } from "@/features/diffs";
+import { collapseReasonOf, fileStatusOf, sourceKindOf } from "@/features/diff-code";
 import { signed, toStatus } from "@/features/diffs";
-import { isKeyOf, isRecord } from "@/shared/lib/guards";
+import { isRecord } from "@/shared/lib/guards";
 import { panelValue, withPanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import type { DiffCardData, DiffCardViewModel } from "../types/diff-card.types";
-
-const statuses: Readonly<Record<DiffFileStatus, true>> = {
-	added: true,
-	modified: true,
-	deleted: true,
-	renamed: true,
-};
-const sources: Readonly<Record<DiffSourceKind, true>> = {
-	pr: true,
-	commit: true,
-	worktree: true,
-	range: true,
-	proposal: true,
-};
-const reasons: Readonly<Record<DiffCollapseReason, true>> = {
-	generated: true,
-	lockfile: true,
-	binary: true,
-	large: true,
-	excluded: true,
-	withheld: true,
-};
 
 const count = (value: unknown): number =>
 	typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : 0;
 
 /**
- * The data of a `diff@1` card (docs/design/diff-view.md §4: "id, source, counts, the first files"), or null when it
- * isn't one. The card is the summary and the way in; the hunks are in the artifact, never in the card.
+ * The data of a `diff@1` card (`DiffCardV1`: the artifact's id, source, base, counts and the first files), or null when
+ * it isn't one. The card is the summary and the way in; the hunks are in the artifact, never in the card.
  */
 export function toDiffCardData(data: unknown): DiffCardData | null {
 	if (
 		!isRecord(data) ||
-		typeof data.id !== "string" ||
+		typeof data.artifact_id !== "string" ||
 		!isRecord(data.source) ||
-		!isKeyOf(sources, data.source.kind) ||
 		!isRecord(data.stats) ||
 		!Array.isArray(data.files)
 	) {
@@ -48,24 +25,24 @@ export function toDiffCardData(data: unknown): DiffCardData | null {
 	}
 	const files: DiffCardData["files"][number][] = [];
 	for (const file of data.files) {
-		if (!isRecord(file) || typeof file.path !== "string" || !isKeyOf(statuses, file.status)) {
+		const status = isRecord(file) ? fileStatusOf(file.status) : null;
+		if (!isRecord(file) || typeof file.path !== "string" || !status) {
 			return null;
 		}
 		files.push({
 			path: file.path,
-			status: file.status,
+			status,
 			additions: count(file.additions),
 			deletions: count(file.deletions),
-			collapsed: isKeyOf(reasons, file.collapsed) ? file.collapsed : null,
+			collapsed: file.collapsed === undefined ? null : collapseReasonOf(file.collapsed),
 		});
 	}
 	const base = isRecord(data.base) ? data.base : {};
 	return {
-		id: data.id,
+		id: data.artifact_id,
 		title: typeof data.title === "string" ? data.title : "",
-		source: data.source.kind,
+		source: sourceKindOf(data.source.kind),
 		repo: typeof data.source.repo === "string" ? data.source.repo : "",
-		version: typeof data.version_number === "number" ? data.version_number : 1,
 		base: {
 			ref: typeof base.ref === "string" ? base.ref : "",
 			sha: typeof base.sha === "string" ? base.sha : null,
@@ -95,7 +72,7 @@ const sourceText = {
 	commit: "diffs.source.commit",
 	worktree: "diffs.source.worktree",
 	range: "diffs.source.range",
-	proposal: "diffs.source.proposal",
+	other: "diffs.source.other",
 } as const;
 
 /** The `diff@1` card as the thread shows it: the heading, the first files, what is more and the one-line summary. */
@@ -105,11 +82,11 @@ export function toDiffCardViewModel(card: DiffCardData, href: string): DiffCardV
 	const base = card.base.sha ? `${card.base.ref}@${card.base.sha.slice(0, 7)}` : card.base.ref;
 	return {
 		id: card.id,
-		heading: translate("diffCard.heading", {
+		heading: translate(card.repo === "" ? "diffCard.headingNoRepo" : "diffCard.heading", {
 			source: translate(sourceText[card.source]),
 			repo: card.repo,
 		}),
-		version: translate("diffs.version", { number: String(card.version) }),
+		title: card.title,
 		rows: card.files.map((file) => ({
 			key: file.path,
 			status: toStatus(file.status),

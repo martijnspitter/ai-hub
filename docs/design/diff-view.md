@@ -270,8 +270,8 @@ only, code scrolls sideways inside its block, the page never does (the narrow ru
 ### The parts (all in the prototypes)
 
 - **File tree** with status letter (`A`/`M`/`D`/`R`), change counts and a viewed tick. **Generated, lock and large files are
-  listed under "Collapsed"** and show "Lock file · 800 lines hidden" with "Show anyway": large files do not push the files you
-  came for out of view.
+  listed under "Collapsed"** and show "Lock file · 800 lines hidden" as a note (the hub keeps no rows of a collapsed file, so there is no "Show anyway",
+  #443): large files do not push the files you came for out of view.
 - **Unified and split**, a toggle (`v`), **remembered per browser** like the panel folds. Split needs width: below the panel's
   width it falls back to unified and says so.
 - **Highlighting** by Shiki, the highlighter the thread already uses (`03-thread-ui.md`; one shared instance, lazy). Added and
@@ -292,7 +292,6 @@ the same thing. Proposed:
 | `diff.nextFile` / `diff.prevFile` | `j` / `k` | `select_diff_file` | 1 |
 | `diff.nextHunk` / `diff.prevHunk` | `n` / `p` | `select_diff_hunk` | 1 |
 | `diff.toggleMode` | `v` | `set_diff_mode` | 1 |
-| `diff.expandCollapsed` | `e` | `expand_diff_file` | 1 |
 | `diff.markViewed` | `x` | `mark_diff_file_viewed` | 1 |
 | `diff.fullWidth` | `⌘↵` in the panel | `navigate` | 1 |
 | `diff.compare` | | `select_diff_version` | 1 |
@@ -431,7 +430,7 @@ PRs, each opening its diff, at no new concept.
 | Risk | Mitigation |
 |---|---|
 | A worktree diff leaks something before the guard knows it | pre-scan, `--exclude`, ignored files never read, no override; a secret caught is not stored (ADR-0012) |
-| Huge PRs make the page slow | per-file limits, collapse by rule, windowed rendering, a `large` reason with "Show anyway" |
+| Huge PRs make the page slow | per-file limits, collapse by rule, windowed rendering, a `large` reason (a note with its count; the rows are not in the diff) |
 | Review features creep (reviews, approvals, status checks) | out of scope: the hub shows, discusses, proposes; *merging and reviewing on GitHub stay on GitHub* (ADR-0010, #420) |
 | "Apply" becomes work mode for others by accident | the approver's own agent only; never the proposer's; ADR-0029 trigger 3 is a written precondition |
 | One more kind of thing to maintain (artifact, card, anchor, text form, TUI) | ADR-0026's rule: every card costs a schema, a Go text renderer, a web component, TUI rendering and tests. Slice 1 pays for the artifact once |

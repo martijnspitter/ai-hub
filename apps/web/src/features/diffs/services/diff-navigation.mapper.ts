@@ -88,8 +88,6 @@ export function toDiffActionData(input: {
 		previousHunk && diffHref(links, { file: previousHunk.path, hunk: previousHunk.index }),
 	);
 	set("viewedPath", viewModel.current);
-	const collapsed = viewModel.collapsedFiles.find((file) => file.path === viewModel.current);
-	set("showPath", collapsed?.note?.canShow ? collapsed.path : null);
 	set("fullWidthHref", viewModel.fullWidthHref);
 	set("closeHref", viewModel.closeHref ?? viewModel.threadHref);
 	if (viewModel.canSplit) {

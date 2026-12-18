@@ -61,19 +61,14 @@ describe("the diff's actions", () => {
 		expect(toggle.command(contextOf({}))).toBeNull();
 	});
 
-	it("mark viewed and show anyway change this diff's local state", () => {
+	it("mark viewed changes this diff's local state", () => {
 		expect(
 			action("diff.markViewed").command(contextOf({ diffId: "art_1", viewedPath: "a.ts" })),
 		).toMatchObject({
 			type: "change_diff_view",
 			payload: { diffId: "art_1", change: { kind: "toggleViewed", path: "a.ts" } },
 		});
-		expect(
-			action("diff.expandCollapsed").command(contextOf({ diffId: "art_1", showPath: "x.lock" })),
-		).toMatchObject({
-			payload: { diffId: "art_1", change: { kind: "show", path: "x.lock" } },
-		});
-		expect(action("diff.expandCollapsed").command(contextOf({ diffId: "art_1" }))).toBeNull();
+		expect(action("diff.markViewed").command(contextOf({ diffId: "art_1" }))).toBeNull();
 	});
 
 	it("escape leaves the diff: the panel closes, the page goes back to its thread", () => {

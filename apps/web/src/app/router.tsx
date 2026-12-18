@@ -11,7 +11,7 @@ import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { CommandViewLinkView } from "@/features/command-centre";
 import { DesignViewerView } from "@/features/designs";
-import { DiffPageView, diffsAvailable } from "@/features/diffs";
+import { DiffPageView } from "@/features/diffs";
 import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
@@ -405,7 +405,7 @@ const routeTree = rootRoute.addChildren([
 	inboxRoute,
 	scheduledRoute,
 	designRoute,
-	...(diffsAvailable ? [diffRoute] : []),
+	diffRoute,
 	threadLinkRoute,
 	getStartedRoute,
 	sessionsRoute,

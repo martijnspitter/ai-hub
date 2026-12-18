@@ -1,12 +1,6 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
-import { formatBytes } from "@/shared/lib/bytes";
-import type {
-	DiffCollapseReason,
-	DiffFile,
-	DiffFileStatus,
-	DiffNoteViewModel,
-	DiffTreeRowViewModel,
-} from "../types/diff.types";
+import type { DiffCollapseReason, DiffFile, DiffFileStatus } from "@/features/diff-code";
+import type { DiffNoteViewModel, DiffTreeRowViewModel } from "../types/diff.types";
 
 const statusOf: Readonly<Record<DiffFileStatus, { letter: string; label: TranslationKey }>> = {
 	added: { letter: "A", label: "diffs.status.added" },
@@ -42,45 +36,33 @@ export function sortedFiles(files: readonly DiffFile[]): readonly DiffFile[] {
 	});
 }
 
-/** Whether a file is drawn as a note instead of its hunks: collapsed by rule and not asked for (a withheld one never is). */
-export function isCollapsed(file: DiffFile, shown: readonly string[]): boolean {
-	if (!file.collapsed) {
-		return false;
-	}
-	return (
-		file.collapsed.reason === "withheld" || !shown.includes(file.path) || file.hunks.length === 0
-	);
+/** Whether a file is drawn as a note instead of its hunks: the author collapsed it, so the hub holds none. */
+export function isCollapsed(file: DiffFile): boolean {
+	return file.collapsed !== null;
 }
 
 const reasonText: Readonly<Record<DiffCollapseReason, TranslationKey>> = {
-	lockfile: "diffs.collapsed.lockfile",
+	lock: "diffs.collapsed.lock",
 	generated: "diffs.collapsed.generated",
 	binary: "diffs.collapsed.binary",
 	large: "diffs.collapsed.large",
 	excluded: "diffs.collapsed.excluded",
-	withheld: "diffs.collapsed.withheld",
+	other: "diffs.collapsed.other",
 };
 
-/** "Lock file · 800 lines not shown", "Binary file · 4 KB → 5 KB", and whether "Show anyway" has hunks to show. */
+/** "Lock file · 800 lines not shown". */
 export function toNote(file: DiffFile): DiffNoteViewModel | null {
 	const collapsed = file.collapsed;
 	if (!collapsed) {
 		return null;
 	}
 	const reason = translate(reasonText[collapsed.reason]);
-	let detail = "";
-	if (collapsed.reason === "binary") {
-		const { old, new: now } = file.size ?? { old: null, new: null };
-		detail =
-			old !== null && now !== null
-				? translate("diffs.collapsed.sizes", { before: formatBytes(old), after: formatBytes(now) })
-				: "";
-	} else if (collapsed.lines !== null && collapsed.reason !== "withheld") {
-		detail = translate("diffs.collapsed.lines", { count: String(collapsed.lines) });
-	}
+	const detail =
+		collapsed.lines === null
+			? ""
+			: translate("diffs.collapsed.lines", { count: String(collapsed.lines) });
 	return {
 		text: detail === "" ? reason : translate("diffs.collapsed.note", { reason, detail }),
-		canShow: file.hunks.length > 0 && collapsed.reason !== "withheld",
 	};
 }
 

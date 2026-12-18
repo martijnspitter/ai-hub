@@ -162,7 +162,6 @@ link, with the values its command needs; it appears in the command centre only w
 | `diff.nextHunk` | Go to the next change | In a diff | `n` | `navigate` |
 | `diff.previousHunk` | Go to the previous change | In a diff | `p` | `navigate` |
 | `diff.toggleMode` | Switch between unified and split | In a diff | `v` | `navigate` |
-| `diff.expandCollapsed` | Show the collapsed file anyway | In a diff | `e` | `change_diff_view` |
 | `diff.markViewed` | Mark the file as viewed, or not | In a diff | `x` | `change_diff_view` |
 | `diff.fullWidth` | Open the diff at full width | In a diff | `f` | `navigate` |
 | `diff.close` | Close the diff | In a diff | `escape` | `navigate` |
