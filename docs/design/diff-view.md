@@ -1,7 +1,8 @@
 # Diff view: proposal (issue #401, step 1)
 
-> **Status: a proposal, nothing is built.** The owner chooses ([the three questions](#owner-questions)); the ADR draft is
-> [ADR-0036](../adr/0036-diff-as-an-artifact.md) (Proposed). The prototypes are in
+> **Status: the owner chose (Dec 8: the recommended answer to [the three questions](#owner-questions); Dec 16: layout A · Tree
+> and stream); slice 1 is #443.** [ADR-0036](../adr/0036-diff-as-an-artifact.md) records it, with the diff as kind `diff` on
+> ADR-0039's artifacts (so no `post_diff`/`get_diff` of its own). The terms Diff and Artifact are in `GLOSSARY.md`. The prototypes are in
 > [`concepts/diff-view/`](concepts/diff-view/README.md) (Quiet, light, dark and high contrast). Step 2 (the slices) is at the end,
 > ready to file.
 

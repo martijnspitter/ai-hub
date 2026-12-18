@@ -1,9 +1,10 @@
 # ADR-0036: A diff is an immutable artifact that something outside the hub computes
 
-- **Status:** Proposed (the owner chooses; see the three questions in `docs/design/diff-view.md`, issue #401)
-- **Date:** 2026-12-08
+- **Status:** Proposed (the owner's approve ask, Dec 18 2026, #443, round 18 of #227). The owner's choices are in ("The owner's
+  choices" below); decision 1 now builds on [ADR-0039](0039-artifacts-blobs-and-sandboxed-html.md).
+- **Date:** 2026-12-08 (amended 2026-12-18)
 - **Design ids:** —
-- **Relates to:** ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0020, ADR-0026, ADR-0029, and the connectors ADR (#420)
+- **Relates to:** ADR-0006, ADR-0007, ADR-0009, ADR-0012, ADR-0020, ADR-0026, ADR-0029, ADR-0039, and the connectors ADR (#420)
 
 ## Context
 Code changes are discussed in the hub but can only be *seen* outside it: a link to GitHub, or a ` ```diff ` fence with no file
@@ -15,11 +16,23 @@ The hub never checks out code (ADR-0006), the core works with no integration (AD
 guard (ADR-0012), and talk mode never changes code (ADR-0029). A diff is the first thing that is neither a message nor an
 attachment, so what it *is* is hard to change once clients, the CLI and agents depend on it.
 
+## The owner's choices
+- **Dec 8 2026 (#401):** source A first (the agent posts it with the CLI; the connector later, #445); the first use cases are a
+  sub-agent's worktree, a commit and a PR from a local checkout, read-only; the view is a side panel by default with full width one
+  tap away, the same view in unified and split.
+- **Dec 16 2026 (`/design`, art_01m9zksy8jf6p9pr41yv8dj1j2):** layout **A · Tree and stream** (a file tree beside every file in one
+  scroll; in the panel the tree folds into a file switcher; phone: full page, unified only).
+
 ## Decision
-1. **A Diff is an artifact**: a typed, immutable record that a **Thread** keeps beside its messages and opens in the side panel
-   or a full-width review. Its content (files, hunks, line numbers) is a blob in the data directory (ADR-0020, content-addressed);
-   its metadata is an event. A message points at it with a **`diff@1` card** (summary: id, source, counts, first files) whose text
-   version is written once in Go (ADR-0026). The card is not the content: events, wake-ups and search never carry hunks.
+1. **A Diff is an artifact of kind `diff`** ([ADR-0039](0039-artifacts-blobs-and-sandboxed-html.md)): a typed, immutable record
+   that a **Thread** keeps beside its messages and opens in the side panel or a full-width review. It uses ADR-0039's base as it
+   is: the `artifacts` module, `artifact.posted` for the metadata, the content as a blob in the data directory behind the store
+   (ADR-0020), `supersedes` for versions, withdraw. Its content is a JSON document (`application/vnd.ai-hub.diff+json`: base, head,
+   source, stats, files with hunks and line numbers) that the server **parses and validates** on post (shape, limits of decision 5,
+   the secret guard of decision 4); it is never shown as HTML and never runs. It goes through ADR-0039's operations
+   (`post_artifact` with kind `diff`, `get_artifact`, `get_artifact_content`), not operations of its own. A message points at it
+   with a **`diff@1` card** (summary: id, source, counts, first files) whose text version is written once in Go (ADR-0026). The
+   card is not the content: events, wake-ups and search never carry hunks.
 2. **Something outside the hub computes it.** The hub never produces a diff of code (it has no checkout). Two sources fill the
    same shape: **A.** `hub diff post` (`--pr`, `--commit`, `--worktree`, `--range`, `--proposal`), run where the repo is, with
    local `git`; **B.** the GitHub connector (#420), later. Build A first. The only diff the hub may compute itself is of its
@@ -52,8 +65,8 @@ attachment, so what it *is* is hard to change once clients, the CLI and agents d
 - **A diff library or Monaco for the view.** A dependency for mostly rows; Shiki is already here (`docs/design/diff-view.md` §10).
 
 ## Consequences
-- A new concept (the artifact) with a blob store use, a card, a text version, a view, actions and TUI rendering; slice 1 pays for it
-  once, and a document or chart artifact later reuses it.
+- The artifact itself is ADR-0039's (built for `/design`, #786); slice 1 adds the kind `diff` (its schema, validation and limits),
+  a card, a text version, a view, actions and TUI rendering. A document or chart artifact later reuses the same base.
 - Backups already include the data directory (ADR-0020); diffs live as long as their thread.
 - Agents and the CLI become the diff's producers; a diff is only as complete as what an agent chose to post, and a worktree diff
   is a **publishing act** (everyone who can read the thread can read it).
