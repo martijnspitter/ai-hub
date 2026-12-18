@@ -69,6 +69,7 @@ export const en = {
 	"keyboard.where.inboxItem": "On the selected inbox item",
 	"keyboard.where.scheduledMessage": "On the selected scheduled message",
 	"keyboard.where.designViewer": "In a design, full size",
+	"keyboard.where.diff": "In a diff",
 	"keyboard.where.ask": "On the selected ask",
 	"keyboard.where.composer": "In the reply box",
 	"keyboard.where.composerAsk": "When a reply answers an ask",

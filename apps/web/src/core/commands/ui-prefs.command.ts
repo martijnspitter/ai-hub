@@ -8,6 +8,9 @@ export const LoadUiPrefsCommand = defineCommand<void, void>("load_ui_prefs", "lo
 /** The section whose fold means the thread's details panel is hidden beside the thread (from `xl`, #546). */
 export const overviewPref = "overview";
 
+/** The section whose fold means this browser draws diffs split, side by side (#443); absent, unified. */
+export const diffSplitPref = "diff.split";
+
 /** Local command: folds a sidebar section or opens it again. */
 export const ToggleSectionCommand = defineCommand<{ readonly section: string }, void>(
 	"toggle_section",

@@ -11,9 +11,12 @@ export function SidePanel({
 	className,
 	sheet,
 	contained,
+	wide,
 	children,
 	...props
 }: ComponentProps<"aside"> & {
+	/** Wide enough for code (a diff, about 560px) instead of the 288px of a summary; a wide panel has no padding of its own. */
+	readonly wide?: boolean;
 	/** Below `xl` the panel is a sheet over the page (fixed at its right edge) instead of beside it. */
 	readonly sheet?: boolean;
 	/** The panel does not scroll: its content does (a `FoldStack`, #549), so nothing in it leaves the screen. */
@@ -22,7 +25,8 @@ export function SidePanel({
 	return (
 		<aside
 			className={cx(
-				"flex w-(--size-side-panel) shrink-0 flex-col overflow-clip border-line border-l bg-panel",
+				"flex shrink-0 flex-col overflow-clip border-line border-l bg-panel",
+				wide ? "w-(--size-diff-panel) max-w-full" : "w-(--size-side-panel)",
 				scrollSurfaceClass.panel,
 				sheet && "max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-20 max-xl:shadow-lg",
 				className,
@@ -30,7 +34,7 @@ export function SidePanel({
 			{...props}
 		>
 			{contained ? (
-				<div className="flex min-h-0 flex-1 flex-col gap-2 p-4">{children}</div>
+				<div className={cx("flex min-h-0 flex-1 flex-col", !wide && "gap-2 p-4")}>{children}</div>
 			) : (
 				<ScrollArea className="flex-1" viewportClassName="flex flex-col gap-5 p-4">
 					{children}

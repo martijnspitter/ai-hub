@@ -27,6 +27,19 @@ export const excludedContexts: readonly (readonly [string, string])[] = [
 	["design-viewer", "thread"],
 	["design-viewer", "swarms"],
 	["design-viewer", "list"],
+	// A diff (#443, the panel beside a thread or its page) takes the keys of what shares the screen: the thread's `j`/`k`/`x`
+	// and an ask's `n` would otherwise move the thread. `features.ts` registers the diff before them, so while the diff is
+	// on screen its keys win; close it (`Esc`) and the thread's work again.
+	["diff", "thread"],
+	["diff", "ask"],
+	["diff", "list"],
+	["diff", "sidebar-row"],
+	["diff", "thread-row"],
+	["diff", "inbox-item"],
+	["diff", "scheduled-message"],
+	["diff", "design-viewer"],
+	["diff", "settings"],
+	["diff", "agent-panel"],
 	// The selected row of a list is one kind of item: a granted access, a sub-agent or a session.
 	// A channel's page has no list of your agent's sessions (`C` starts a thread there, `c` copies a session's command).
 	["channel", "own-session"],

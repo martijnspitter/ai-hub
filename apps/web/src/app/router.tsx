@@ -11,6 +11,7 @@ import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { CommandViewLinkView } from "@/features/command-centre";
 import { DesignViewerView } from "@/features/designs";
+import { DiffPageView, diffsAvailable } from "@/features/diffs";
 import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
@@ -20,7 +21,7 @@ import { SettingsSectionView } from "@/features/settings";
 import { AppShellView, NotFoundView } from "@/features/shell";
 import { SwarmChannelView, SwarmListView } from "@/features/swarms";
 import { WorkView } from "@/features/work";
-import { panelSearch } from "@/shared/lib/panel";
+import { diffSearch, panelSearch } from "@/shared/lib/panel";
 
 // Every link in the app goes through the command bus: the provider tells `CommandLink` how (#220).
 const rootRoute = createRootRoute({
@@ -58,16 +59,18 @@ const meThreadRoute = createRoute({
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.message === "string" ? { message: search.message } : {}),
 		...panelSearch(search.panel),
+		...diffSearch(search),
 	}),
 	component: function MeThreadRoute() {
 		const { threadId } = meThreadRoute.useParams();
-		const { message, panel } = meThreadRoute.useSearch();
+		const { message, panel, ...diff } = meThreadRoute.useSearch();
 		return (
 			<ChatView
 				space={{ kind: "self" }}
 				threadId={threadId}
 				messageId={message ?? ""}
 				panel={panel ?? ""}
+				diff={diff}
 			/>
 		);
 	},
@@ -98,16 +101,18 @@ const conversationThreadRoute = createRoute({
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.message === "string" ? { message: search.message } : {}),
 		...panelSearch(search.panel),
+		...diffSearch(search),
 	}),
 	component: function ConversationThreadRoute() {
 		const { conversationId, threadId } = conversationThreadRoute.useParams();
-		const { message, panel } = conversationThreadRoute.useSearch();
+		const { message, panel, ...diff } = conversationThreadRoute.useSearch();
 		return (
 			<ChatView
 				space={{ kind: "direct", conversationId }}
 				threadId={threadId}
 				messageId={message ?? ""}
 				panel={panel ?? ""}
+				diff={diff}
 			/>
 		);
 	},
@@ -145,16 +150,18 @@ const threadRoute = createRoute({
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.message === "string" ? { message: search.message } : {}),
 		...panelSearch(search.panel),
+		...diffSearch(search),
 	}),
 	component: function ThreadRoute() {
 		const { channel, threadId } = threadRoute.useParams();
-		const { message, panel } = threadRoute.useSearch();
+		const { message, panel, ...diff } = threadRoute.useSearch();
 		return (
 			<ChatView
 				space={{ kind: "channel", channel }}
 				threadId={threadId}
 				messageId={message ?? ""}
 				panel={panel ?? ""}
+				diff={diff}
 			/>
 		);
 	},
@@ -217,6 +224,19 @@ const designRoute = createRoute({
 		return (
 			<DesignViewerView artifactId={artifactId} variantIds={variants ? variants.split(",") : []} />
 		);
+	},
+});
+
+// A diff full width (#443, ADR-0036): the thread's own place for reading one, not beside it. `?file=`, `?hunk=` and `?mode=`
+// say where in it. Offered only where the web offers diffs; the artifact API for kind `diff` is not wired yet.
+const diffRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/threads/$threadId/diff/$diffId",
+	// Absent stays absent.
+	validateSearch: (search: Record<string, unknown>) => diffSearch(search),
+	component: function DiffRoute() {
+		const { threadId, diffId } = diffRoute.useParams();
+		return <DiffPageView threadId={threadId} diffId={diffId} search={diffRoute.useSearch()} />;
 	},
 });
 
@@ -385,6 +405,7 @@ const routeTree = rootRoute.addChildren([
 	inboxRoute,
 	scheduledRoute,
 	designRoute,
+	...(diffsAvailable ? [diffRoute] : []),
 	threadLinkRoute,
 	getStartedRoute,
 	sessionsRoute,

@@ -267,6 +267,7 @@ test("? shows the keyboard help with every action and its keys", async ({ page }
 		/^Inbox and asks/,
 		/^Scheduled messages/,
 		/^Designs/,
+		/^Diff/,
 		/^Agent/,
 		/^Extensions/,
 		/^Composer/,

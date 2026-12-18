@@ -476,6 +476,53 @@ in each state and the full-size view (full width, phone width, two versions, wit
 and navigating itself away; the app keeps its URL, cookies and storage, nothing but the frame's own navigation reaches the network, and the
 escape notice shows.
 
+## diffs, diff-code, diff-card, diffs-standin, diffs-specimens
+**The diff view** (#443, ADR-0036, `docs/design/diff-view.md`): a diff is an artifact of kind `diff` (ADR-0039), read-only here. **Not
+wired yet:** the hub's API for kind `diff` is not built, so everything is offered only where `diffsAvailable` (the dev server and the e2e
+build, `VITE_DIFFS=1`) and reads come from `diffs-standin`, an in-memory adapter over fixtures (small, 30 files with collapsed ones, a rename,
+a binary). The wiring swaps the stand-in for an adapter over `get_artifact` + `get_artifact_content` (the same `toDiffDocument` reads the
+JSON), projects `artifact.posted` into the chain of versions (`diffs` slice) and deletes the flag and the stand-in.
+
+**Five features, one view** (the budget is 2000 lines per feature): `diffs` (the model, the use case, the views of the page and the panel, the
+actions, the slices), `diff-code` (a hunk's rows, unified or split, highlighted, and the height they take), `diff-card` (the `diff@1`
+card), `diffs-standin` (the stand-in, its fixtures and `toDiffDocument`, the wire format's reader), `diffs-specimens` (the workshop).
+
+**Where it shows** (layout A, "Tree and stream"): the panel beside a thread, `?panel=diff:<id>` (about 560px, `--size-diff-panel`, unified
+only, a file switcher in place of the tree; below `xl` a sheet over the thread, on a phone it opens the full page instead), and the full
+width page `/threads/$threadId/diff/$diffId` (a file tree with folders, status letters, counts and viewed ticks; "Collapsed · n" for lock,
+generated, binary, large and excluded files, which are notes with their count and, where hunks are stored, "Show anyway"; every other file
+stacked in one scroll with sticky headers; viewed files folded). The URL says where the person is: `?file=`, `?hunk=`, `?mode=`
+(`shared/lib/panel.ts`: `diffSearch`, `withDiffSearch`; the thread routes and the diff route keep them). Unified or split (`v`) is remembered
+per browser (`UiPrefs.folded` holds `diff.split`, like the Overview's hide) unless `?mode=` is in the URL; split falls back to unified in the
+panel and on a phone and says so. "v2 of 2" and its links are the artifact's chain; comparing two versions is not built.
+
+**Windowing by file:** the stream knows each file's height before it draws it (rows never wrap: 20px a row, 24px a hunk header,
+`hunksHeight`), so `shared/ui/lazy-region.tsx` reserves it and draws the rows only while the file is within 1200px of the scroll area
+(an IntersectionObserver rooted in the stream; the file the person is on and the first are drawn at once). A jump to a far file lands right.
+Highlighting is the thread's own Shiki instance (`shared/ui/syntax-highlight.tsx`, lazy, per hunk, cached) over the grammar the file names.
+Colours: `--color-diff-*` (`added`, `added-gutter`, `added-ink`, `removed`…, `number`), generated per theme with AA against every row they sit
+on; `+`/`−` in a gutter column always, and in high contrast a solid (added) or dashed (removed) bar (`styles.css`).
+
+**Keys** (the context `diff`, `actions/diff.action.ts`): `j`/`k` files (the tree's order: the stream, then the collapsed ones), `n`/`p` changes,
+`v` mode, `e` show a collapsed file anyway, `x` viewed (this browser only, `diffViews` slice, by diff), `f` full width (from the panel; `⌘↵`
+is the composer's send, which works everywhere), `Esc` closes the panel or goes back to the thread. They are published with the links they
+lead to (`toDiffActionData`), so an action only navigates or changes local state. The diff registers before the thread's actions
+(`app/features.ts`) and the contexts exclude each other (`action-contexts.ts`): while a diff is on screen its keys win, close it and the
+thread's work again.
+
+**The card** (`DiffCardView` in `cards` through `toDiffCardData`): data `{id, title, source: {kind, repo}, version_number, base: {ref, sha},
+stats, files: [{path, status, additions, deletions, collapsed?}]}` (docs/design/diff-view.md §4: the summary and the way in, never hunks); its
+button is the action `diff.open`: the panel beside the thread, the full page on a phone.
+
+**State and port:** `diffs` slice (`byId`: `DiffRecord` = the document, its chain of versions, author; `failures` by problem code), read by
+`GetDiffCommand` (a read command), refusals kept by `RecordDiffFailureCommand` (the view says why in words). `diffViews` slice by diff:
+viewed paths and collapsed files shown anyway (`ChangeDiffViewCommand`). Port: `IDiffsAdapter.get(id)`. The pure parts: `diff-view.mapper`
+(the view model, `effectiveMode`), `diff-files.mapper` (order, collapse rule, notes, tree), `diff-navigation.mapper` (the next file and
+change), `diff-links.mapper`, `diff-card.mapper`, `diff-rows.mapper` (`diff-code`), `diff-document.mapper` (`diffs-standin`). Copy is `diffs.*`,
+`diffCard.*`, `card.diff` and `actions.diff.*`. The specimens (`DiffsSpecimensView` in the workshop): the card, tree and stream, the panel,
+the collapsed files and a phone's layout, in three themes. `e2e/diffs.spec.ts` walks the panel, the page, the keys, windowing, versions and a
+phone.
+
 ## scheduled-messages
 **Send later** (#309): a message written now and posted by the hub later, as you. **In the composer** (`chat`'s `ComposerView`, the
 smallest hook): **Send later…** in the chevron menu of the split Send button (#787, `useSendLaterMenu`: the menu's one item, with its keys; the chevron

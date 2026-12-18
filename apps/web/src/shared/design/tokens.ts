@@ -51,6 +51,7 @@ const cssNames: readonly [RegExp, (rest: string) => string][] = [
 	[/^component\.sidebar\.width$/, () => "--size-sidebar"],
 	[/^component\.sidebar\.background$/, () => "--color-sidebar"],
 	[/^component\.side-panel\.width$/, () => "--size-side-panel"],
+	[/^component\.diff-panel\.width$/, () => "--size-diff-panel"],
 ];
 
 export function cssNameOf(path: string): string | null {

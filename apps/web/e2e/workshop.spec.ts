@@ -617,6 +617,57 @@ for (const theme of themes) {
 			}
 		});
 
+		// The diff view (#443, ADR-0036): the diff@1 card, the tree and stream, the panel, the collapsed files and a phone's
+		// width, from the live views with the stand-in's fixtures. Highlighting loads lazily: a shot waits for it.
+		test.describe("diffs", () => {
+			const specimens = (page: Page) => page.locator("#workshop-diffs");
+
+			test("the card, the tree and stream, the panel, the collapsed files and the phone's layout are drawn", async ({
+				page,
+			}) => {
+				await open(page, theme);
+				await specimens(page).scrollIntoViewIfNeeded();
+				const card = specimens(page).locator('[data-specimen-part="card"]');
+				await expect(card.getByRole("button", { name: "Open diff" })).toBeVisible();
+				await expect(card).toContainText("+ 3 more files, 2 collapsed");
+
+				const tree = specimens(page).locator('[data-specimen-part="tree"]');
+				await expect(tree.getByRole("navigation", { name: "Files" })).toBeVisible();
+				await expect(
+					tree
+						.getByRole("navigation", { name: "Files" })
+						.getByRole("heading", { name: "Collapsed · 2" }),
+				).toBeVisible();
+				await expect(tree.getByRole("img", { name: "Viewed" })).toHaveCount(1);
+				await expect(tree.getByRole("group", { name: "Layout" })).toBeVisible();
+
+				const panel = specimens(page).locator('[data-specimen-part="panel"]');
+				await expect(panel.getByRole("navigation", { name: "Jump to a file" })).toBeVisible();
+				await expect(panel.getByRole("group", { name: "Layout" })).toHaveCount(0);
+
+				const collapsed = specimens(page).locator('[data-specimen-part="collapsed"]');
+				await expect(collapsed).toContainText("Binary file · 4 KB → 5 KB");
+				await expect(collapsed).toContainText("Large file · 4812 lines not shown");
+				await expect(collapsed).toContainText("Excluded by its author");
+
+				const phone = specimens(page).locator('[data-specimen-part="phone"]');
+				await expect(phone.getByRole("navigation", { name: "Files" })).toHaveCount(0);
+				await expect(phone.getByRole("navigation", { name: "Jump to a file" })).toBeVisible();
+			});
+
+			for (const part of ["card", "tree", "panel", "collapsed", "phone"]) {
+				test(`diffs: the ${part} as they look`, async ({ page }, info) => {
+					await open(page, theme);
+					const target = specimens(page).locator(`[data-specimen-part="${part}"]`);
+					await target.scrollIntoViewIfNeeded();
+					await expect(target).toBeVisible();
+					await expect(target.locator('table[data-highlighted="false"]')).toHaveCount(0);
+					await animationsDone(page);
+					await shoot(target, `workshop-diffs-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
 		// Get started, the proof steps (#800): each step ✓ and ✗, the test message's stages and a stall for each reason,
 		// All set, and a phone's width. The moment they are drawn at is fixed, so "last seen" reads the same everywhere.
 		test.describe("onboarding proof", () => {
