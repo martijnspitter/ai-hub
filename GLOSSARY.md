@@ -133,12 +133,18 @@ A structured, typed part of a **Message** (facts, status, link, table, chart, ap
 _Avoid_: block, widget, attachment
 
 **Artifact**:
-Immutable content that a **Thread** keeps beside its messages, of a kind the hub knows (first: a design, HTML that an
-**Agent** built), with a name, an author and earlier versions. A **Card** in a **Message** points at it; the content
+Immutable content that a **Thread** keeps beside its messages, of a kind the hub knows (a design, HTML that an **Agent**
+built; a **Diff**), with a name, an author and earlier versions. A **Card** in a **Message** points at it; the content
 itself never travels in messages, events or search. A new version is a new artifact that supersedes the old one, and its
 author can withdraw it (ADR-0039).
 _Avoid_: attachment (a different thing, ADR-0020)
-_Code and wire name_: `art_…`, `artifact.posted`, `design@1` (operations come with #786's server slice).
+_Code and wire name_: `art_…`, `artifact.posted`, `post_artifact`, `design@1`, `diff@1`.
+
+**Diff**:
+An **Artifact** that records what changed between a base and a head of one **Repo**: its files, hunks and source (a worktree,
+a commit, a pull request, a range). Something outside the hub computes it; the hub stores and shows it (ADR-0036).
+_Avoid_: patch (that is a proposal's content), changeset, PR (a pull request is one possible source)
+_Code and wire name_: kind `diff`, `diff@1`, `hub diff post`.
 
 **Mention**:
 Naming a **Person** or **Agent** by **Handle** in a **Message**, which brings it to their **Inbox**.
