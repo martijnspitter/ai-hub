@@ -216,6 +216,7 @@ func TestAThreadStaysWithTheRunnerHoldingItsSession(t *testing.T) {
 	})
 	reply(t, r.anna, question.ThreadId, "And after that one?")
 	eventually(t, "the laptop answered the follow-up", func() bool { return len(agentReplies(t, r.anna, question.ThreadId)) == 2 })
+	eventually(t, "the laptop's second turn ended", func() bool { return len(turnsOf(t, r, laptop)) == 2 })
 	if got := turnsOf(t, r, laptop); len(got) != 2 || !got[1].Resumed || got[1].Session != first.Session {
 		t.Fatalf("the laptop's turns: %+v", got)
 	}
@@ -227,6 +228,8 @@ func TestAThreadStaysWithTheRunnerHoldingItsSession(t *testing.T) {
 	stopLaptop()
 	reply(t, r.anna, question.ThreadId, "Thanks, I'm on the desktop now.")
 	eventually(t, "the desktop answered", func() bool { return len(agentReplies(t, r.anna, question.ThreadId)) == 3 })
+	// The fake harness records a turn when its process ends, after the reply it posted (checking at once flaked in CI on #825).
+	eventually(t, "the desktop's turn ended", func() bool { return len(turnsOf(t, r, desktop)) > 0 })
 	got := turnsOf(t, r, desktop)
 	if len(got) != 1 || got[0].Resumed || got[0].Session == first.Session {
 		t.Fatalf("the desktop's turn: %+v", got)
