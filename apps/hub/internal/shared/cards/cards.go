@@ -51,6 +51,7 @@ var catalog = map[string]entry{
 	"table@1":  {schema: "TableCardV1", check: checkTableV1, text: tableV1Text},
 	"chart@1":  {schema: "ChartCardV1", check: checkChartV1, text: chartV1Text},
 	"design@1": {schema: "DesignCardV1", check: checkDesignV1, text: designV1Text},
+	"diff@1":   {schema: "DiffCardV1", check: checkDiffV1, text: diffV1Text, maxBytes: diffMaxBytes},
 	"approval@1": {
 		schema: "ApprovalCardV1", check: checkApprovalV1, text: approvalV1Text, hubOnly: true,
 	},

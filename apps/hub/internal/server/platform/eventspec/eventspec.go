@@ -53,6 +53,22 @@ func Check(t *testing.T, events []kernel.Event) {
 	}
 }
 
+// CheckSchema fails unless the schema called name in components/schemas describes v exactly as the Go struct writes it with every
+// field set: the same properties, and types that match (a nested struct or list is walked the same way). It keeps a Go type that
+// is not an event, such as the content of a diff artifact, in step with the schema the web's types are generated from.
+func CheckSchema(t *testing.T, name string, v any) {
+	t.Helper()
+	doc := loadDoc(t)
+	schema := dig(doc, "components", "schemas", name)
+	if schema == nil {
+		t.Fatalf("packages/api/openapi.yaml has no schema %q", name)
+	}
+	rt := reflect.TypeOf(v)
+	full := reflect.New(rt).Elem()
+	fill(full)
+	walk(t, doc, schema, decode(t, marshal(t, full.Interface())), name, true)
+}
+
 // SpecTypes returns the event types EventPayloads describes, sorted.
 func SpecTypes(t *testing.T) []string {
 	t.Helper()

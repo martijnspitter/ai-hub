@@ -46,12 +46,17 @@ func TestInvalidDesignCardsNameTheField(t *testing.T) {
 	}
 }
 
-func TestArtifactIDsListsWhatDesignCardsName(t *testing.T) {
-	cs := []Card{card("facts", `{"rows":[{"label":"a","value":"b"}]}`), card("design", designOK)}
-	if got, want := ArtifactIDs(cs), []string{"art_01jd7k6n9fexbr5q2w8y3zt4ha", "art_01jd7k6n9fexbr5q2w8y3zt4hb"}; !slices.Equal(got, want) {
+func TestArtifactRefsListsWhatDesignAndDiffCardsName(t *testing.T) {
+	cs := []Card{card("facts", `{"rows":[{"label":"a","value":"b"}]}`), card("design", designOK), card("diff", diffOK)}
+	want := []ArtifactRef{
+		{ID: "art_01jd7k6n9fexbr5q2w8y3zt4ha", Kind: "design"},
+		{ID: "art_01jd7k6n9fexbr5q2w8y3zt4hb", Kind: "design"},
+		{ID: "art_01jd7k6n9fexbr5q2w8y3zt4hc", Kind: "diff"},
+	}
+	if got := ArtifactRefs(cs); !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
-	if got := ArtifactIDs(nil); len(got) != 0 {
+	if got := ArtifactRefs(nil); len(got) != 0 {
 		t.Fatalf("no cards name no artifacts, got %v", got)
 	}
 }

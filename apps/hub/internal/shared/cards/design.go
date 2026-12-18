@@ -98,22 +98,3 @@ func designV1Text(data []byte) (string, error) {
 	}
 	return strings.Join(lines, "\n"), nil
 }
-
-// ArtifactIDs lists the artifacts that the design@1 cards among cs name, in order (a card whose data doesn't decode names
-// none; Validate has refused such a card before). The messaging write path asks the artifacts module about them.
-func ArtifactIDs(cs []Card) []string {
-	var ids []string
-	for _, c := range cs {
-		if c.Key() != DesignKey {
-			continue
-		}
-		var d DesignV1
-		if json.Unmarshal(c.Data, &d) != nil {
-			continue
-		}
-		for _, a := range d.Artifacts {
-			ids = append(ids, a.ID)
-		}
-	}
-	return ids
-}

@@ -98,68 +98,106 @@ time). Those files arrive as *collapsed* with a link, exactly like generated fil
 | 3. A file attachment (`.patch`) | an attachment | zero hub work | the hub cannot understand it: no file tree, no anchors, no guard on lines, no versions |
 
 **Recommendation: 2.** The summary card is `diff@1` (id, source, counts, the first files), so terminals, agents and wake-ups lose
-nothing (ADR-0026's text version, written once in Go). The content is the artifact `diff@1`, fetched by `get_diff`.
+nothing (ADR-0026's text version, written once in Go). The content is the artifact of kind `diff` (`application/vnd.ai-hub.diff+json`, schema `DiffContentV1`), posted with `post_artifact` and fetched
+with `get_artifact_content` (ADR-0036).
 
 ### What it holds
 
+The artifact's own record (id, thread, author, name, `supersedes`) is ADR-0039's; the content is this document, as built in #443 (the
+schema is `DiffContentV1` in `packages/api/openapi.yaml`, an example there is the one below). The hub parses it, refuses unknown fields and
+numbers that don't add up, and stores it compacted.
+
 ```json
 {
-  "type": "diff",
   "version": 1,
-  "id": "dif_01m9a2k7ve6ptx6tse9xpqbz3x",
-  "thread_id": "thr_01m9a2f4r0gq8z7b2n5c6d1e4h",
-  "supersedes": null,
   "title": "Retry with capped backoff",
-  "source": {
-    "kind": "worktree",
-    "repo": "acme/web-app",
-    "worktree": "agent/export-retry",
-    "pr": null,
-    "proposal": false
-  },
+  "source": { "kind": "worktree", "repo": "acme/web-app", "worktree": "agent/export-retry" },
   "base": { "ref": "main", "sha": "4e1c9d2a7b0f3c58e6d19a24b7f0c3e85d2a1b69" },
-  "head": { "ref": "agent/export-retry", "sha": null, "dirty": true },
+  "head": { "ref": "agent/export-retry", "dirty": true },
   "context_lines": 3,
-  "stats": { "files": 6, "additions": 451, "deletions": 392, "collapsed": 2 },
+  "stats": { "files": 6, "additions": 458, "deletions": 401, "collapsed": 3 },
   "files": [
     {
       "path": "src/jobs/export-job.ts",
-      "old_path": null,
-      "status": "modified",
-      "binary": false,
-      "language": "typescript",
-      "additions": 11,
-      "deletions": 3,
-      "collapsed": null,
+      "status": "M",
+      "additions": 3,
+      "deletions": 1,
       "hunks": [
         {
-          "old_start": 14, "old_lines": 9, "new_start": 14, "new_lines": 17,
+          "old_start": 14,
+          "old_lines": 5,
+          "new_start": 14,
+          "new_lines": 7,
           "header": "export async function runExport(job: ExportJob)",
           "lines": [
             { "t": " ", "o": 14, "n": 14, "s": "import { storage } from '../storage';" },
             { "t": "+", "n": 15, "s": "import { withRetry } from './retry';" },
+            { "t": " ", "o": 15, "n": 16, "s": "" },
+            { "t": " ", "o": 16, "n": 17, "s": "export async function runExport(job: ExportJob) {" },
             { "t": "-", "o": 17, "s": "  const file = await storage.put(job.path, await render(job));" },
-            { "t": "+", "n": 19, "s": "  const file = await withRetry(() => storage.put(job.path, await render(job)), {" }
+            { "t": "+", "n": 18, "s": "  const body = await render(job);" },
+            { "t": "+", "n": 19, "s": "  const file = await withRetry(() => storage.put(job.path, body));" },
+            { "t": " ", "o": 18, "n": 20, "s": "  return file;" }
           ]
         }
       ]
     },
     {
+      "path": "src/jobs/retry.ts",
+      "status": "A",
+      "additions": 3,
+      "deletions": 0,
+      "hunks": [
+        {
+          "old_start": 0,
+          "old_lines": 0,
+          "new_start": 1,
+          "new_lines": 3,
+          "lines": [
+            {
+              "t": "+",
+              "n": 1,
+              "s": "export async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {"
+            },
+            {
+              "t": "+",
+              "n": 2,
+              "s": "  try { return await fn(); } catch (err) { if (attempts <= 1) throw err; return withRetry(fn, attempts - 1); }"
+            },
+            { "t": "+", "n": 3, "s": "}" }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "src/jobs/export.test.ts",
+      "old_path": "src/jobs/export-job.test.ts",
+      "status": "R",
+      "additions": 0,
+      "deletions": 0,
+      "hunks": []
+    },
+    {
       "path": "pnpm-lock.yaml",
-      "status": "modified",
-      "binary": false,
+      "status": "M",
       "additions": 412,
       "deletions": 388,
-      "collapsed": { "reason": "lockfile", "lines": 800 },
+      "collapsed": { "reason": "lock", "lines": 800 },
+      "hunks": []
+    },
+    {
+      "path": "src/api/schema.gen.ts",
+      "status": "M",
+      "additions": 40,
+      "deletions": 12,
+      "collapsed": { "reason": "generated", "lines": 52 },
       "hunks": []
     },
     {
       "path": "assets/logo.png",
-      "status": "modified",
-      "binary": true,
+      "status": "M",
       "additions": 0,
       "deletions": 0,
-      "size": { "old": 4096, "new": 5120 },
       "collapsed": { "reason": "binary" },
       "hunks": []
     }
@@ -167,29 +205,32 @@ nothing (ADR-0026's text version, written once in Go). The content is the artifa
 }
 ```
 
-(All values are made up.) Notes:
+(All values are made up.) Notes (what #443 built differs from the first sketch here in a few places, on purpose: the status is a letter, the
+tree shows it; `binary`, `language` and `size` are left out, since `collapsed.reason: binary` and the file's extension say the same; a head's `dirty`
+stands for "no commit"; the artifact's id, thread and `supersedes` are the artifact's, not the content's):
 - **Immutable.** Nothing in a diff changes after it is stored. A new push, or a re-run of `hub diff post`, is a **new diff in the
   same thread** with `supersedes` pointing at the previous one: they form a chain ("v2 of 2" in the prototype) and
   "Compare with v1" shows what changed *between the two diffs* (a diff of diffs, computed in the client on the two stored line
   lists; no server work).
 - **Line types** `" "`, `"+"`, `"-"` with `o` (old line) and `n` (new line); short keys because a large diff is mostly lines.
-- **`head.dirty`**: a worktree head is the working tree, not a commit, so the sha is `null` and the diff says so ("uncommitted").
+- **`head.dirty`**: a worktree head is the working tree, not a commit, so it has no `sha` and the diff says so ("uncommitted").
   The artifact is the proof of what the owner reviewed, so the CLI refuses a *dirty* `--pr` or `--commit` (those name commits).
-- **`source.kind`:** `pr`, `commit`, `worktree`, `range`, `proposal`; and later `message_edit`, `brief` (slice 6) with their
-  own `source` fields. A new kind is additive on v1; a field change is `diff@2`.
+- **`source.kind`:** `worktree`, `commit`, `pr`, `range`; later `proposal`, `message_edit`, `brief` (slice 6) with their
+  own `source` fields. A new kind is additive on v1 for readers; a field change is `version: 2`.
+- **`status`:** `A`, `M`, `D`, `R` (`old_path` for `R`, and only then).
 - **Collapsed reasons:** `generated` (a `@generated` header or a configured glob, and the repo's `.gitattributes`
-  `linguist-generated`), `lockfile`, `binary`, `large` (above the per-file limit), `excluded` (the author said `--exclude`),
-  `withheld` (connector source, secret guard, §3).
+  `linguist-generated`), `lock`, `binary`, `large` (above the per-file limit), `excluded` (the author said `--exclude`); later
+  `withheld` (connector source, secret guard, §3). A collapsed file has no hunks and keeps its counts.
 
 ### Limits and the secret guard
 
 | Limit | Proposal | Why |
 |---|---|---|
-| Content stored per diff | **2 MiB** of JSON after collapsing (gzip on disk) | a 20-file PR is a few hundred KB; 2 MiB is a very large human-sized review; to check against the attachment limit when slice 1 starts |
+| Content stored per diff | **2 MiB** of JSON after collapsing | a 20-file PR is a few hundred KB; 2 MiB is a very large human-sized review. Built (#443): the kind's own limit beside a design's 1 MiB, under the 8 MiB request cap and inside a thread's 50 MiB of content; stored as compact JSON, not compressed (the blob store, ADR-0020, keeps bytes as they are) |
 | Files listed | **500** | beyond that, a PR is not reviewed in a panel |
 | Lines shown per file | **2,000**; above, the file is `large` (collapsed, counts kept) | one generated file must never be what blocks a review |
 | Context | 3 lines; the CLI's `--context` up to 10 | |
-| Line length | 2,000 characters, longer lines are cut with a marker | minified files |
+| Line length | 2,000 characters; the server refuses a longer one (`diff_too_large`), the CLI cuts it with a marker or excludes the file before posting | minified files |
 | Summary card | 20 files listed, 8 KB | the message stays light |
 
 If the whole diff is over a limit, the **CLI says how**, before uploading ("12 MiB: 3 files are generated; use `--exclude

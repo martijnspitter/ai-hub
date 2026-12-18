@@ -254,7 +254,7 @@ func TestARefusedArtifactIsRefusedWithAHint(t *testing.T) {
 		"no name":         {func(r *client.PostArtifactRequest) { r.Name = " " }, 422, "invalid_artifact"},
 		"long name":       {func(r *client.PostArtifactRequest) { r.Name = strings.Repeat("n", 81) }, 422, "invalid_artifact"},
 		"long rationale":  {func(r *client.PostArtifactRequest) { r.Rationale = ptr(strings.Repeat("r", 281)) }, 422, "invalid_artifact"},
-		"unknown kind":    {func(r *client.PostArtifactRequest) { r.Kind = "diff" }, 422, "invalid_artifact"},
+		"unknown kind":    {func(r *client.PostArtifactRequest) { r.Kind = "chart" }, 422, "invalid_artifact"},
 		"over 1 MiB":      {func(r *client.PostArtifactRequest) { r.Content = strings.Repeat("a", 1<<20+1) }, 422, "artifact_too_large"},
 		"unknown parent":  {func(r *client.PostArtifactRequest) { r.Supersedes = ptr("art_01jd7k6n9fexbr5q2w8y3zt4zz") }, 422, "invalid_supersedes"},
 		"not a parent id": {func(r *client.PostArtifactRequest) { r.Supersedes = ptr("msg_1") }, 422, "invalid_supersedes"},

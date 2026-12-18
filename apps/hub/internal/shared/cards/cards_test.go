@@ -194,6 +194,11 @@ func TestCatalogMatchesTheSpec(t *testing.T) {
 		{"DesignCardV1Artifact", "id", "maxLength", designMaxID},
 		{"DesignCardV1Artifact", "name", "maxLength", designMaxName},
 		{"DesignCardV1Artifact", "rationale", "maxLength", designMaxRationale},
+		{"DiffCardV1", "title", "maxLength", diffMaxTitle},
+		{"DiffCardV1", "files", "maxItems", diffMaxFiles},
+		{"DiffCardV1Source", "repo", "maxLength", diffMaxName},
+		{"DiffCardV1Revision", "ref", "maxLength", diffMaxName},
+		{"DiffCardV1File", "path", "maxLength", diffMaxPath},
 	} {
 		if got := prop(c.schema, c.field)[c.limit]; got != float64(c.want) {
 			t.Errorf("%s.%s %s: spec %v, Go %d", c.schema, c.field, c.limit, got, c.want)
@@ -231,6 +236,15 @@ func TestCardEnumsAndNestedLimitsMatchTheSpec(t *testing.T) {
 		if linkKindNames[k] == "" {
 			t.Errorf("link kind %s has no name in the text version", k)
 		}
+	}
+	if got := schemas["DiffSourceKind"].(map[string]any); !slices.Equal(enum(got), diffSourceKinds) {
+		t.Errorf("diff source kinds: spec %v, Go %v", enum(got), diffSourceKinds)
+	}
+	if got := schemas["DiffFileStatus"].(map[string]any); !slices.Equal(enum(got), diffStatuses) {
+		t.Errorf("diff statuses: spec %v, Go %v", enum(got), diffStatuses)
+	}
+	if got := schemas["DiffCollapsedReason"].(map[string]any); !slices.Equal(enum(got), diffCollapsed) {
+		t.Errorf("diff collapsed reasons: spec %v, Go %v", enum(got), diffCollapsed)
 	}
 	column := prop("TableCardV1", "columns")["items"].(map[string]any)
 	row := prop("TableCardV1", "rows")["items"].(map[string]any)

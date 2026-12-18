@@ -229,7 +229,7 @@ runs), nothing else.
   transaction (profiles take a connection of their own); the invocation is locked and checked again inside.
 
 ## Artifacts (ADR-0039, #786)
-`artifacts` keeps **immutable content beside a thread**: today a `design` (an HTML page an agent built, `text/html`), later diffs, documents, charts. The
+`artifacts` keeps **immutable content beside a thread**: a `design` (an HTML page an agent built, `text/html`) and a `diff` (below), later documents, charts. The
 metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject of the thread, **never the content**) and a read model
 (`artifacts`); the bytes are a file in the data directory (`HUB_DATA_DIR`, `platform/blobstore`, `blobs/sha256/<ab>/<sha256>`).
 - **Write order: file first, event second** (`app/service.go` `Post`): the checks that need no database (kind, name, size, the secret guard over the
@@ -248,8 +248,25 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
 - **Limits** (`domain`): 1 MiB per design, 80/280 characters for name and rationale, 200 artifacts and 50 MiB of live content per thread (counted under an
   advisory lock per thread, so two posts can't pass them together). `limitArtifactBodies` (`internal/server/api.go`) caps the request at 8 MiB (JSON may
   escape the content six-fold) and answers 413 `body_too_large` before it fills memory.
-- **`design@1` cards** (`shared/cards/design.go`) name one to three artifacts. Messaging asks `ArtifactCards.CheckCards` (implemented by
-  `artifactsapp.TxArtifacts`) in the write's transaction, for every post, reply and scheduled send, and for an edit that changes the cards: every artifact
-  must be in **the message's own thread** (so a message that starts a thread can't carry one), kind `design` and not withdrawn
-  (`card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`). Another thread's artifact is answered as an unknown one.
-- Tests: `domain/artifact_test.go` (given/when/then), `internal/server/artifacts_test.go` (the API against real Postgres and a temporary data directory).
+- **`design@1` and `diff@1` cards** (`shared/cards/design.go`, `diff.go`) name one to three designs, or one diff (`cards.ArtifactRefs`: the id and the kind the card shows).
+  Messaging asks `ArtifactCards.CheckCards` (implemented by `artifactsapp.TxArtifacts`) in the write's transaction, for every post, reply and scheduled send, and for an
+  edit that changes the cards: every artifact must be in **the message's own thread** (so a message that starts a thread can't carry one), of the card's kind and not
+  withdrawn (`card_artifact_not_in_thread`, `card_artifact_wrong_kind`, `card_artifact_withdrawn`). Another thread's artifact is answered as an unknown one. A `diff@1`
+  card holds counts and the first 20 files, 8 KB at most, never a hunk; it is a copy the author wrote, **not compared with the diff** (the artifact is the source).
+- **A `diff` is the same artifact with content the hub parses** (ADR-0036, #443; no operations of its own: `post_artifact` with kind `diff`,
+  `get_artifact`, `get_artifact_content`). `domain/diff.go` `CheckDiff` is the whole check, pure, and the app calls it after `CheckContent` (`checkContent` in
+  `app/service.go`): it decodes with unknown fields refused, then in this order guards the names (title, repo, refs, every path and hunk header), checks the limits
+  (`MaxDiffBytes` 2 MiB, `MaxDiffFiles` 500, `MaxDiffFileRows` 2,000 for a file that isn't collapsed, `MaxDiffLineChars` 2,000: `diff_too_large`, never a truncation),
+  checks the shape and what must add up (`invalid_diff` with the field in `errors`: stats against files, a file's counts against its hunks, a hunk's counts and `o`/`n`
+  against its rows, `old_path` exactly for `R`, no hunks for a collapsed file), and last guards **every row** (a hunk at a time, one text, so a rule that spans lines still
+  hits). A hit is `secret_detected` naming the rule, the file, its line (the new file's, the old file's for a removed row) and the side, **never the value**, nothing stored.
+  The domain stays pure: the secret rules come in as a `SecretScanner` (`scanDiff` wires `secretguard.Scan`), so keep the refusal's code and advice the secret guard's
+  (`TestTheRefusalOfADiffIsTheSecretGuardsOwn`). What is stored is the domain's re-encoding (compact, only the fields it knows, `hunks: []` for a file with none), so a
+  stored diff is one shape. `domain.DiffContent` has to stay `DiffContentV1` in the spec (`eventspec.CheckSchema`, in `events/events_test.go`) and the spec's own example has to
+  pass `CheckDiff` (`app/diff_test.go`). Its content is served by `httpapi.diffContent`, which writes the stored bytes (so the ETag is their sha256) as
+  `application/vnd.ai-hub.diff+json` with `nosniff` and `default-src 'none'; sandbox`: the spec types that response with `DiffContentV1` for clients, and the generated
+  response type would re-encode it, so the handler returns its own response object. A new field, status or reason is a change to the schema, the domain's lists and the card's
+  (`shared/cards/diff.go`), checked by `TestCatalogMatchesTheSpec` and `TestCardEnumsAndNestedLimitsMatchTheSpec`.
+- Tests: `domain/artifact_test.go` and `domain/diff_test.go` (given/when/then, every limit, every shape rule, every place the guard looks, with a fake scanner),
+  `app/diff_test.go` (the real secret rules over a diff, no database), `internal/server/artifacts_test.go` and `artifacts_diff_test.go` (the API against real Postgres and a
+  temporary data directory: a refused diff leaves no event and no file).

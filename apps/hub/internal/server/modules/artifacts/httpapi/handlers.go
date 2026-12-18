@@ -3,9 +3,13 @@ package httpapi
 
 import (
 	"context"
+	"io"
+	"net/http"
+	"strconv"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
@@ -62,6 +66,38 @@ const (
 	permissionsPolicy = "camera=(), microphone=(), geolocation=(), usb=(), payment=(), clipboard-read=()"
 )
 
+// diffContentSecurityPolicy is the second line for a diff, which is data and never runs (ADR-0036): nothing may load or run if a browser
+// opens it on its own.
+const diffContentSecurityPolicy = "default-src 'none'; sandbox"
+
+// diffContent is the 200 of get_artifact_content for a diff: the stored bytes as they are (so the ETag, their sha256, is theirs), as
+// application/vnd.ai-hub.diff+json. The generated response for that media type would encode a DiffContentV1 again; the spec types the
+// body for clients, and this is the one place that serves it. It needs no HTML sandbox: nosniff, and a CSP that allows nothing.
+type diffContent struct {
+	body io.ReadCloser
+	size int64
+	id   string
+	etag string
+}
+
+// VisitGetArtifactContentResponse implements api.GetArtifactContentResponseObject.
+func (r diffContent) VisitGetArtifactContentResponse(w http.ResponseWriter) error {
+	defer r.body.Close()
+	h := w.Header()
+	h.Set("Content-Type", domain.DiffMediaType)
+	h.Set("Content-Length", strconv.FormatInt(r.size, 10))
+	h.Set("Content-Security-Policy", diffContentSecurityPolicy)
+	h.Set("Content-Disposition", `inline; filename="`+r.id+`.json"`)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
+	h.Set("Cache-Control", "private, no-cache")
+	h.Set("ETag", r.etag)
+	w.WriteHeader(http.StatusOK)
+	_, err := io.Copy(w, r.body)
+	return err
+}
+
 // GetArtifactContent implements get_artifact_content.
 func (h *Artifacts) GetArtifactContent(ctx context.Context, req api.GetArtifactContentRequestObject) (api.GetArtifactContentResponseObject, error) {
 	a, err := auth.Require(ctx)
@@ -79,6 +115,9 @@ func (h *Artifacts) GetArtifactContent(ctx context.Context, req api.GetArtifactC
 	etag := app.ETag(c.SHA256)
 	if c.NotModified {
 		return api.GetArtifactContent304Response{Headers: api.GetArtifactContent304ResponseHeaders{ETag: &etag}}, nil
+	}
+	if c.MediaType == domain.DiffMediaType {
+		return diffContent{body: c.Body, size: c.Size, id: req.ArtifactId, etag: etag}, nil
 	}
 	disposition := `inline; filename="` + req.ArtifactId + `.html"`
 	csp, nosniff, noReferrer, sameOrigin, permissions, cache := contentSecurityPolicy, "nosniff", "no-referrer", "same-origin", permissionsPolicy, "private, no-cache"

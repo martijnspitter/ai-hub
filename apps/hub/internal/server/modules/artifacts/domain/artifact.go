@@ -35,11 +35,14 @@ type Kind struct {
 	Name      string
 	MediaType string
 	MaxBytes  int
+	TooLarge  *kernel.Error // what a content over MaxBytes is refused with
 }
 
-// catalog lists the kinds. A new kind is a hub change with its own ticket and an amendment to ADR-0039.
+// catalog lists the kinds. A new kind is a hub change with its own ticket and an amendment to ADR-0039. A diff is the second
+// (ADR-0036); its content is parsed and checked by CheckDiff, which the app calls after CheckContent.
 var catalog = map[string]Kind{
-	KindDesign: {Name: KindDesign, MediaType: "text/html", MaxBytes: MaxDesignBytes},
+	KindDesign: {Name: KindDesign, MediaType: "text/html", MaxBytes: MaxDesignBytes, TooLarge: ErrTooLarge},
+	KindDiff:   {Name: KindDiff, MediaType: DiffMediaType, MaxBytes: MaxDiffBytes, TooLarge: ErrDiffTooLarge},
 }
 
 // KindOf returns the catalog's kind.
@@ -78,15 +81,15 @@ func (ArtifactWithdrawn) EventType() string { return TypeArtifactWithdrawn }
 // Errors. A hint says what to do next.
 var (
 	ErrUnknownKind = kernel.Invalid("invalid_artifact", "the kind of this artifact is not one the hub knows",
-		`Use kind "design" (an HTML page). Other kinds come with later versions of the hub.`)
+		`Use kind "design" (an HTML page) or "diff" (a code change, hub diff post). Other kinds come with later versions of the hub.`)
 	ErrInvalidName = kernel.Invalid("invalid_artifact", "an artifact needs a name of 1 to 80 characters on one line",
 		"Give it a short title such as \"B · Compact\", without line breaks or control characters.")
 	ErrInvalidRationale = kernel.Invalid("invalid_artifact", "the rationale is 1 to 280 characters on one line, or left out",
 		"Say in one line why this variant, without line breaks or control characters, or leave it out.")
 	ErrEmptyContent = kernel.Invalid("invalid_artifact", "the content is empty",
-		"Send the HTML of the design as the content (a JSON string).")
+		"Send the content as a JSON string: the HTML of a design, or the JSON document of a diff.")
 	ErrBadContent = kernel.Invalid("invalid_artifact", "the content is not text the hub can keep (it has a NUL byte or isn't valid UTF-8)",
-		"Send the HTML as UTF-8 text, with images and fonts inline as data: URIs.")
+		"Send UTF-8 text: a design's HTML with images and fonts inline as data: URIs, or a diff's JSON document.")
 	ErrTooLarge = kernel.Invalid("artifact_too_large", "this design is larger than 1 MiB",
 		"Make it smaller: compress or shrink inline images, drop what the design doesn't need, or split it into variants.")
 	ErrThreadFull = kernel.Invalid("artifact_thread_full", "this thread holds as many artifacts or as much content as a thread may (200 artifacts, 50 MiB)",
@@ -105,12 +108,12 @@ var (
 		"The hub's data directory (HUB_DATA_DIR) was restored without it, or lost files. Restore the data directory from the same backup as the database, or ask the author to post the design again.")
 
 	// Cards that name artifacts (design@1, checked when the message is posted).
-	ErrCardArtifactNotInThread = kernel.Invalid("card_artifact_not_in_thread", "a design card names an artifact that is not in this thread",
-		"A design card may only name artifacts posted in the same thread, and never in the message that starts it. Post the artifact in this thread first (post_artifact, hub design post), then reply with the card.")
-	ErrCardArtifactWrongKind = kernel.Invalid("card_artifact_wrong_kind", "a design card names an artifact that is not a design",
-		"A design card names artifacts of kind design only.")
-	ErrCardArtifactWithdrawn = kernel.Invalid("card_artifact_withdrawn", "a design card names an artifact that was withdrawn",
-		"Name artifacts that are still there; post the design again if you need it.")
+	ErrCardArtifactNotInThread = kernel.Invalid("card_artifact_not_in_thread", "a card names an artifact that is not in this thread",
+		"A design@1 or diff@1 card may only name artifacts posted in the same thread, and never in the message that starts it. Post the artifact in this thread first (post_artifact, hub design post, hub diff post), then reply with the card.")
+	ErrCardArtifactWrongKind = kernel.Invalid("card_artifact_wrong_kind", "a card names an artifact of another kind than the card shows",
+		"A design@1 card names artifacts of kind design, a diff@1 card one of kind diff.")
+	ErrCardArtifactWithdrawn = kernel.Invalid("card_artifact_withdrawn", "a card names an artifact that was withdrawn",
+		"Name artifacts that are still there; post the artifact again if you need it.")
 )
 
 // Post is a request to keep a new artifact. Size and SHA256 are those of the content, which the app has checked (CheckContent)
@@ -181,7 +184,8 @@ func oneLine(s string, minRunes, maxRunes int, invalid error) (string, error) {
 	return s, nil
 }
 
-// CheckContent checks the content of an artifact of the kind: not empty, valid UTF-8 without NUL, and within the kind's size.
+// CheckContent checks the content of an artifact of the kind: not empty, valid UTF-8 without NUL, and within the kind's size. What a
+// kind's content must be beyond that is its own check (CheckDiff).
 func CheckContent(kind, content string) error {
 	k, ok := KindOf(kind)
 	if !ok {
@@ -191,7 +195,7 @@ func CheckContent(kind, content string) error {
 	case content == "":
 		return ErrEmptyContent
 	case len(content) > k.MaxBytes:
-		return ErrTooLarge
+		return k.TooLarge
 	case !utf8.ValidString(content) || strings.ContainsRune(content, 0):
 		return ErrBadContent
 	}
