@@ -30,6 +30,7 @@ func Topics() []Topic {
 		{"threads", "post and reply, send later, reactions, close, mute, follow, diagrams and charts"},
 		{"cards", "facts, link, table and chart cards on a message"},
 		{"designs", "show UIs as HTML designs in a thread: post, new versions, end with a choice ask"},
+		{"diffs", "show a code change in a thread: post a worktree, commit, range or pull request as a diff, --exclude, versions"},
 		{"overview", "the thread's Overview: where it stands, kept current by you"},
 		{"dms", "direct messages and mentions"},
 		{"swarms", "sub-agents for a job: start, add, status, stop"},

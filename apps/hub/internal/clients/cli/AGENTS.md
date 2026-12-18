@@ -82,6 +82,22 @@
   (`writeDesignLinks`; the card's text version itself comes from the hub). `artifact get` writes the content **byte for byte** when stdout is
   redirected (`options.raw`, `contentOut`) and through termsafe only on a terminal: sanitizing a redirect would corrupt the file the next
   version starts from. The artifact problem codes map to exit codes in `artifactProblems` (`client.go` `exitCodeFor`).
+- **`hub diff post`** (`diff.go`, `internal/clients/gitdiff`, ADR-0036, ADR-0039, #443): computes a diff with the **local `git` program only**
+  and posts it as an artifact of kind `diff` (`DiffContentV1`), then one reply with the `diff@1` card (`gitdiff.Card`: the same document's
+  counts and first 20 files, ≤ 8 KB), with design post's keys (`<base>-1` the artifact, `<base>-0` the reply). `gitdiff` asks git which files
+  changed (`git diff` against the merge base, `ls-files --others --exclude-standard` for new ones): **never walk the disk, never read a
+  path git ignores**; git runs with pinned settings (no prefix, color, relative or external diff; `GIT_DIR`-style variables dropped).
+  The patch is parsed as a stream by the hunk header's counts (a row that looks like `--- a/x` is a row). Collapse rules (`rules.go`):
+  `--exclude` > lock > generated (name, a marker in the first rows, `.gitattributes linguist-generated`) > binary > large (over 2,000 rows
+  or a row over 2,000 characters, which the hub refuses rather than cuts): counts stay, rows go. **The document is checked against
+  the hub's limits before anything is uploaded** (`limits.go`: 2 MiB, 500 files, with the biggest files and an `--exclude` example).
+  `--commit` and `--range` refuse (exit 2) when they end at the checked-out commit and tracked files have uncommitted changes (the
+  document would silently leave them out); `--worktree` marks its head `dirty` (no sha). `--pr` fetches `origin`'s `pull/<n>/head`;
+  `gh` (`system.gh`; nil in tests unless a test fakes it) names the base branch and the title, without it the default branch is used and
+  stderr says so. **There is no local secret pre-scan: the guard is the hub's** (ADR-0012); on `secret_detected` the CLI maps the
+  problem's `/files/<i>/…` pointer to the path and prints `--exclude '<path>'` (`gitdiff.ExcludeExample`), never a value. A new collapse reason or
+  source is a spec change first. Tests build real temporary git repositories (`gitdiff/gitrepo_test.go`) and check the document with the
+  server's own `domain.CheckDiff`; `diff_test.go` posts to a real hub and reads the stored document back.
 - **`hub extension` and `hub command`** (`extension.go`, `command.go`, `internal/shared/extmanifest`, ADR-0038, #430): `link` reads
   `hub-extension.toml` on this machine (`extmanifest.Load`: unknown keys, link handlers, hooks, schedules, connectors and script commands are
   refused) and sends the hub the declared catalog only. **A prompt's text and its path never leave the machine**: the request type has no field
