@@ -149,9 +149,9 @@ func (d *Daemon) prepareCommand(ctx context.Context, inv client.CommandInvocatio
 		vars["arg."+id] = ReferenceLine(ref) // a reference argument: the item as the hub resolved it (#732)
 	}
 	run.prompt = extmanifest.RenderPrompt(text, vars)
-	raw, err := json.Marshal(commandContext{
+	raw, err := json.Marshal(CommandContext{
 		Command: run.ref(), Invocation: inv.Id, Thread: thread, Message: thread,
-		Invoker: commandActor{ID: inv.Invoker.Id, Type: string(inv.Invoker.Type), Handle: inv.Invoker.Handle, Name: inv.Invoker.DisplayName}, Arguments: inv.Args,
+		Invoker: CommandActor{ID: inv.Invoker.Id, Type: string(inv.Invoker.Type), Handle: inv.Invoker.Handle, Name: inv.Invoker.DisplayName}, Arguments: inv.Args,
 		References: refs, Output: inv.Output,
 	})
 	if err != nil {
@@ -184,14 +184,14 @@ func (d *Daemon) commandPrompt(inv client.CommandInvocation) (string, error) {
 	return text, nil
 }
 
-// commandContext is HUB_COMMAND_CONTEXT_JSON (ADR-0038 decision 4): what the run is about. There is no selection yet, and the only
-// message a run is bound to is its thread's root.
-type commandContext struct {
+// CommandContext is HUB_COMMAND_CONTEXT_JSON (ADR-0038 decision 4): what the run is about. `hub command context` prints it and
+// `hub command result` takes the invocation from it. There is no selection yet, and the only message a run is bound to is its thread's root.
+type CommandContext struct {
 	Command    string            `json:"command"`
 	Invocation string            `json:"invocation"`
 	Thread     string            `json:"thread"`
 	Message    string            `json:"message"`
-	Invoker    commandActor      `json:"invoker"`
+	Invoker    CommandActor      `json:"invoker"`
 	Arguments  map[string]string `json:"arguments"`
 	// References: the pull request or issue each reference argument names, by argument id, as the hub resolved it (#732).
 	References map[string]client.CommandReference `json:"references,omitempty"`
@@ -212,7 +212,8 @@ func ReferenceLine(r client.CommandReference) string {
 	return references.Line(r.Label, title, r.State, ci)
 }
 
-type commandActor struct {
+// CommandActor is who ran a command.
+type CommandActor struct {
 	ID     string `json:"id"`
 	Type   string `json:"type"`
 	Handle string `json:"handle"`
@@ -362,7 +363,10 @@ func (d *Daemon) runCommandTurn(ctx context.Context, threadID string, run *comma
 	_, err = d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, false), execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: run.channelID, trigger: threadID,
 		mode: client.WakeModeTalk, dir: c.home.Dir, repo: c.repo, missing: c.home.missing, model: d.model(ctx, false), tokenFile: tokenFile, usage: &usage,
-		prompt:         d.cfg.Recipe.CommandPrompt(threadID, run.ref(), run.inv.Invoker.DisplayName, run.inv.Source == client.CommandSourceHub, run.prompt),
+		prompt: d.cfg.Recipe.CommandPrompt(CommandFrame{
+			Thread: threadID, Command: run.ref(), Invocation: run.inv.Id, Invoker: run.inv.Invoker.DisplayName,
+			FromHub: run.inv.Source == client.CommandSourceHub, HasOutput: run.inv.Output != nil, Instructions: run.prompt,
+		}),
 		commandContext: run.context,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)

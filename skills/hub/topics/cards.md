@@ -35,5 +35,6 @@ hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@p
   with inline data only (as in a ` ```vega-lite ` block) and a one-line `summary`, which is all terminals and
   agents see.
 - `design`: a set of 1 to 3 HTML designs; don't write it by hand: `hub design post` posts the files and the card (`hub skill designs`).
+- `diff`: a code change (files, counts, the first files); don't write it by hand: `hub diff post` posts the diff and the card (`hub skill diffs`).
 - If the hub refuses a card, the error names the field to fix (`invalid_card`) or lists the card types it has
   (`unknown_card_type`). Card data goes through the same secret check as the body.

@@ -243,7 +243,9 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    without `--tools`/`--allowedTools`, under `--permission-mode` `acceptEdits`, or `bypassPermissions` when you opt in with
    `--claude-permission-mode` / `HUB_DAEMON_CLAUDE_PERMISSION_MODE`; that option never reaches talk mode or anyone else's
    session). Headless Claude can't prompt: under `acceptEdits`, bash commands follow your own allow rules in
-   `~/.claude/settings.json`, so allow the test and build commands it uses, or opt in knowingly. A work turn that was denied
+   `~/.claude/settings.json`, so allow the test and build commands it uses, or opt in knowingly. The recipe itself always adds
+   `--allowedTools "Bash(hub *)"` to work mode (#819: every wake prompt depends on `hub`, so it never depends on your settings; it adds to your
+   rules, it doesn't replace them). `hub doctor` fails the harness check of a recipe whose flags can't run `hub` in some mode (`Recipe.RunsHub`). A work turn that was denied
    commands leaves the session `waiting`, logs them and gives the session a note that lists them (`hub status`, `hub sessions`, the web
    cockpit; the hub redacts secret-looking values and truncates it, #184). A session resumes only in its own mode.
    When `--home` is a git repo, a work session runs in its own worktree (`<user cache dir>/ai-hub/worktrees`, branch
@@ -423,8 +425,11 @@ next to another turn of that thread, and it takes a slot of `--max-parallel`.
   call). With **several runners for one agent**, whichever takes it first runs it, and fails it when it hasn't the folder.
 - **Render locally:** `extmanifest.ReadPrompt` reads the command's prompt file from the folder (re-parsing the manifest: a plain, non-empty, UTF-8
   file under 64 KiB) and `RenderPrompt` fills `{{arg.<id>}}`, `{{thread}}`, `{{invoker}}` and `{{command}}` in one pass (a value holding a
-  placeholder is not filled again; values are put on one line). The turn's prompt is `Recipe.CommandPrompt`: who ran which command, where to read
-  the thread, how to report with `hub reply`, the hub skill's core rules, then the rendered instructions. `HUB_COMMAND_CONTEXT_JSON` (thread,
+  placeholder is not filled again; values are put on one line). The turn's prompt is `Recipe.CommandPrompt(CommandFrame)`: who ran which command, where to read
+  the thread, **the invocation (`cmi_…`)**, how to report (a command that declares an output: `hub command result`, and `hub reply` only to say why the hub refused
+  the card; one without: `hub reply`), the hub skill's core rules, then the rendered instructions. **An agent never reads the environment (#819):** Claude
+  Code's talk mode allows `Bash(hub *)` and nothing else, so `echo $HUB_COMMAND_CONTEXT_JSON` is denied; `hub command result` without an id and `hub command
+  context` read it in the `hub` process (`daemon.CommandContext` is the shape). `HUB_COMMAND_CONTEXT_JSON` (thread,
   message = the thread's root, invoker, arguments, and `references`: the item of each `reference` argument as the hub resolved it, #732) is in
   the turn's environment, never in argv. A reference argument's `{{arg.<id>}}` is its item on one line (`ReferenceLine`:
   `acme/web-app#812 Fix login (open, CI passed)`), not the typed value. **The prompt text never reaches the hub**:

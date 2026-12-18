@@ -34,7 +34,8 @@ bare name and the hub's stays hub/<id>.
   hub command show hub/gate                 # the prompt your agent will follow
   hub command run summarize --thread msg_…
   hub command run acme-standup/standup --arg since=monday --thread msg_…
-  hub command result cmi_… --from-file result.json   # the agent that runs it posts its answer
+  hub command context                       # what this run is about (in an agent's command session)
+  hub command result --from-file result.json   # the agent that runs it posts its answer (cmi_… optional)
 
 A command that declares an output ([commands.output]) answers with one result card: hub command show lists its sections.
 
@@ -43,7 +44,7 @@ An admin offers more of the hub's commands (hub extension offer) and turns any o
   hub command off hub/standup
   hub command on hub/standup`,
 	}
-	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout), newCommandResultCmd(opts, stdin, stdout),
+	cmd.AddCommand(newCommandListCmd(opts, stdout), newCommandShowCmd(opts, stdout), newCommandRunCmd(opts, stdout), newCommandResultCmd(opts, stdin, stdout), newCommandContextCmd(opts, stdout),
 		newCommandSwitchCmd(opts, stdin, stdout, stderr, false), newCommandSwitchCmd(opts, stdin, stdout, stderr, true))
 	return cmd
 }

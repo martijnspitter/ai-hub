@@ -84,6 +84,10 @@ func TestATalkWakeInAThreadWithAnUnreachableRepoWorksInItsScratchFolder(t *testi
 	for _, reply := range agentReplies(t, u.bob, first.ThreadId) {
 		noGitText(t, "the thread", reply, u.reposRoot)
 	}
+	// The reply is posted during the turn: the session is idle only once the turn has ended (checking at once flaked in CI on #826).
+	eventually(t, "the session is idle", func() bool {
+		return len(sessions(t, u.anna, first.ThreadId, client.ThreadSessionStateIdle)) == 1
+	})
 	if got := sessions(t, u.anna, first.ThreadId, client.ThreadSessionStateIdle); len(got) != 1 || got[0].Mode != client.WakeModeTalk || (got[0].Repo != nil && *got[0].Repo != "") {
 		t.Fatalf("the session: %+v", got)
 	}

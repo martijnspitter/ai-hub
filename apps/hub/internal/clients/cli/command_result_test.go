@@ -111,7 +111,9 @@ func TestTheAgentPostsACommandsResultFromAFile(t *testing.T) {
 	if code, _, errOut := run(t, "command", "result", inv.Id, "--from-file", file); code != ExitConflict || !strings.Contains(errOut, "command_result_exists") {
 		t.Fatalf("a second result: %d %q", code, errOut)
 	}
-	code, out, errOut = run(t, "command", "result", inv.Id, "--from-file", file, "--if-match", "1", "--json")
+	// No id: this session's context (the daemon's HUB_COMMAND_CONTEXT_JSON) names the invocation, which `hub` reads itself (#819).
+	setenv(t, "HUB_COMMAND_CONTEXT_JSON", `{"command":"acme-review/summary","invocation":"`+inv.Id+`","thread":"`+thread+`"}`)
+	code, out, errOut = run(t, "command", "result", "--from-file", file, "--if-match", "1", "--json")
 	var m client.Message
 	if code != ExitOK || json.Unmarshal([]byte(out), &m) != nil || m.Version != 2 || m.Body != "Still one decision, one open point." {
 		t.Fatalf("replace: %d %q %q", code, out, errOut)

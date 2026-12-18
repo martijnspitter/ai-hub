@@ -95,7 +95,7 @@ woke you for gets 403 token_scope: ask your owner).`,
 // answers 422, and the CLI separates "fix what you sent" (usage) from "the state doesn't allow it" (conflict), and
 // what is gone (410) from what never was.
 var artifactProblems = map[string]int{
-	"invalid_artifact": ExitUsage, "artifact_too_large": ExitUsage, "invalid_supersedes": ExitUsage,
+	"invalid_artifact": ExitUsage, "artifact_too_large": ExitUsage, "invalid_diff": ExitUsage, "diff_too_large": ExitUsage, "invalid_supersedes": ExitUsage,
 	"card_artifact_not_in_thread": ExitUsage, "card_artifact_wrong_kind": ExitUsage,
 	"artifact_thread_full": ExitConflict, "supersedes_withdrawn": ExitConflict, "card_artifact_withdrawn": ExitConflict,
 	"artifact_withdrawn": ExitNotFound, "artifact_content_missing": ExitNotFound,
