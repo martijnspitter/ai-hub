@@ -3,6 +3,11 @@ export const en = {
 	"referenceTag.specimens": "Reference tag",
 	"referenceTag.specimens.description":
 		"A pull request is split: its GitHub or Linear mark and short label, its state, its CI. An issue, GitHub or Linear, is a rail: the circle dot (the check once done), a stripe in its status's colour, the mark and the number, and its status in words. Hover a label for its full name; where it doesn't fit, the repo is cut, never the number.",
+	"referenceTag.specimens.states": "States",
+	"referenceTag.specimens.titles": "Titles",
+	"referenceTag.specimens.titles.description":
+		"The item's title follows the label, on one line: cut with an ellipsis at a max width (24ch), and by the width the line has. It gives way first, then the repo, never the number, the state or CI. Its full text is the tooltip and in the accessible name. Without a title, or with one withheld because it held a secret, the tag is as it was.",
+	"referenceTag.specimens.phone": "On a phone's width",
 	"referenceTag.specimens.inMessage": "In a message",
 	"referenceTag.specimens.inOverview": "In the Overview",
 	"referenceTag.specimens.status.backlog": "Backlog",
@@ -15,8 +20,20 @@ export const en = {
 	"referenceTag.specimens.status.canceled": "Canceled",
 	"referenceTag.specimens.longRepo": "Pull request · a long repo name",
 	"referenceTag.specimens.title.pull": "Retry flaky uploads",
-	"referenceTag.specimens.title.issue": "Uploads fail on a slow network",
-	"referenceTag.specimens.title.linear": "Roll out the upload retries",
+	"referenceTag.specimens.title.issue": "Slow uploads fail",
+	"referenceTag.specimens.title.linear": "Roll out upload retries",
+	"referenceTag.specimens.titles.long": "A long title: cut at the max width",
+	"referenceTag.specimens.titles.short": "A short title: all of it",
+	"referenceTag.specimens.titles.none": "No title (the hub doesn't know it): the tag as it was",
+	"referenceTag.specimens.titles.withheld": "A title withheld (a secret): the tag as it was",
+	"referenceTag.specimens.titles.longRepo": "A long repo and a long title: the title goes first",
+	"referenceTag.specimens.title.pull.long":
+		"Retry flaky uploads with a backoff that survives a slow network and resumes where it stopped",
+	"referenceTag.specimens.title.issue.long":
+		"Uploads fail on a slow network and the retry never fires again",
+	"referenceTag.specimens.title.linear.long":
+		"Roll out the upload retries to every region once the canary is green",
+	"referenceTag.specimens.title.short": "Fix typo",
 	"referenceTag.specimens.prose.before": "Fixed in ",
 	"referenceTag.specimens.prose.middle": "; the rollout is ",
 	"referenceTag.specimens.prose.and": " and ",

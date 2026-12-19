@@ -49,11 +49,13 @@ export interface ReferenceCI {
 
 export interface ReferenceRowViewModel {
 	readonly key: string;
-	readonly title: string | null;
 	readonly url: string;
 	/** `acme/web-app#12`, `linear:ENG-1234`: marks the tag's state and CI parts. */
 	readonly itemKey: string;
-	/** Its kind, state and, for a pull request, CI, as one tag (#729); without a state part while it is unknown. */
+	/**
+	 * Its kind, title (#835), state and, for a pull request, CI, as one tag (#729); without a state part while it is
+	 * unknown, without a title while that is unknown or withheld.
+	 */
 	readonly tag: ReferenceTagViewModel;
 	/** A Linear issue: its key (`ENG-1234`), which the thread links or unlinks by; null for a pull request or GitHub issue. */
 	readonly linearKey: string | null;

@@ -62,7 +62,10 @@ function frameActions(state: ResultState, answered: boolean): ResultFrameViewMod
 
 /** A pull request or issue as a reference tag: its link from the URL (or the label), its state as resolved when it ran. */
 function toResultReference(
-	data: Pick<ResultReferenceData, "kind" | "label" | "state"> & { url?: string | undefined },
+	data: Pick<ResultReferenceData, "kind" | "label" | "state"> & {
+		url?: string | undefined;
+		title?: string | undefined;
+	},
 	key: string,
 ): ResultReference | null {
 	const linear = data.url?.includes("linear.app") === true;
@@ -83,6 +86,7 @@ function toResultReference(
 		status: null,
 		stateType: null,
 		ci: null,
+		title: data.title ?? null,
 	});
 	return { key, reference, tag };
 }
@@ -339,6 +343,7 @@ interface PendingRun {
 	readonly reason: string;
 	readonly references: readonly (Pick<ResultReferenceData, "kind" | "label" | "state"> & {
 		url?: string;
+		title?: string;
 	})[];
 	readonly sections: readonly { readonly id: string; readonly title: string }[];
 }

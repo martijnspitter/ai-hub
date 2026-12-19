@@ -446,7 +446,7 @@ for (const theme of themes) {
 			panel(page).locator('[data-section="progress"]').getByText("acme/web-app#12"),
 		).toHaveCount(0);
 		await expect(
-			panel(page).locator('[data-section="references"]').getByText("Retry migration"),
+			panel(page).locator('[data-section="references"] [data-reference-title]'),
 		).toBeVisible();
 		await page.screenshot({ path: screenshotPath(`390-thread-panel-${theme}.png`) });
 	});
