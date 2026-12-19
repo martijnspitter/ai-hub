@@ -17,7 +17,7 @@ function selectionData(selection: DiffSelection): Record<string, string> {
 
 /**
  * What the comment actions read of a diff: the context `diff` publishes (#444) while a place is picked: whether a box
- * is open, the words in it, and the place (`commentPath` with `commentSide`, `commentLine` and `commentEndLine`, or
+ * is open, whether the focus is in it, the words in it, and the place (`commentPath` with `commentSide`, `commentLine` and `commentEndLine`, or
  * `commentHunk`), so `c`, `⌘↵` and `Esc` need nothing else. Empty while nothing is picked.
  */
 export function toCommentContext(
@@ -32,6 +32,7 @@ export function toCommentContext(
 		diffId,
 		commentSelected: "true",
 		commentOpen: String(state.open),
+		commentFocused: String(state.boxFocused),
 		commentSending: String(state.status === "sending"),
 		commentBody: state.draft,
 		commentThreadId: threadId,

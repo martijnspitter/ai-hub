@@ -28,18 +28,22 @@ function pick(
  * box, write in it, or give it all up. A box that is sending can't be changed: its words are on their way.
  */
 export function applyChange(state: DiffCommentState, change: DiffCommentChange): DiffCommentState {
+	if (change.kind === "focus") {
+		return state.boxFocused === change.focused ? state : { ...state, boxFocused: change.focused };
+	}
 	if (state.status === "sending") {
 		return state;
 	}
 	const settled = { status: "idle", failure: null } as const;
 	switch (change.kind) {
 		case "select":
-			return { ...state, ...settled, selection: pick(state.selection, change) };
+			return { ...state, ...settled, selection: pick(state.selection, change), boxFocused: false };
 		case "selectHunk":
 			return {
 				...state,
 				...settled,
 				selection: { kind: "hunk", path: change.path, hunk: change.hunk },
+				boxFocused: false,
 			};
 		case "open":
 			return state.selection ? { ...state, ...settled, open: true } : state;

@@ -210,6 +210,7 @@ describe("toDiffCommentsViewModel", () => {
 					},
 					open: true,
 					draft: "Why?",
+					boxFocused: false,
 					status: "failed",
 					failure: {
 						code: "anchor_line_not_in_diff",

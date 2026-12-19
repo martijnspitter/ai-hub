@@ -20,6 +20,7 @@ import {
 	mockInbox,
 	mockLiveEventStream,
 	mockMarkThreadRead,
+	mockPost,
 	mockServerInfo,
 	mockSession,
 	mockThread,
@@ -229,6 +230,50 @@ test("⌘↵ asks your own agent about a range with no `to`, and the agent's ans
 	// One thread, under the range's last row.
 	await expect(page.getByRole("region", { name: /^Comments on / })).toHaveCount(1);
 	await page.screenshot({ path: screenshotPath("444-inline-thread.png") });
+});
+
+test("with a box open, ⌘↵ and Esc in the thread's composer are the composer's; in the box they are the box's", async ({
+	page,
+}) => {
+	const asked = await mockAskAgentAbout(page);
+	const replies = await mockPost(page, "/v1/threads/msg_root/replies", ({ body }) =>
+		message("msg_reply", "msg_root", anna, body, "2026-12-18T10:52:00Z"),
+	);
+	await mockLiveEventStream(page);
+	await mockChannelThreads(page, dev, [thread(root(), 0, "2026-12-18T10:41:00Z")]);
+	await mockThread(page, thread(root(), 0, "2026-12-18T10:41:00Z"), [root()]);
+	await page.goto(
+		`/channels/dev/threads/msg_root?panel=diff%3A${v2}&file=${encodeURIComponent(retryPath)}`,
+	);
+	await expect(file(page).locator("table")).toBeVisible();
+
+	await pick(page, 9).click();
+	await page.keyboard.press("c");
+	await expect(field(page)).toBeFocused();
+	// The box stays empty: asking from it now would post "Please explain this." to the agent.
+	const composer = page.getByRole("combobox", { name: "Reply in thread" });
+	await composer.click();
+	await composer.pressSequentially("Looks fine to me");
+
+	// Esc in the composer is not the diff's: the pick and the box stay.
+	await composer.press("Escape");
+	await expect(box(page)).toBeVisible();
+	await expect(pick(page, 9)).toHaveAttribute("aria-pressed", "true");
+
+	await composer.press("ControlOrMeta+Enter");
+	await expect.poll(() => replies.length).toBe(1);
+	expect(replies[0]?.postDataJSON()).toMatchObject({ body: "Looks fine to me" });
+	await expect(composer).toHaveValue("");
+	expect(asked).toHaveLength(0);
+	await expect(box(page)).toBeVisible();
+	await expect(field(page)).toHaveValue("");
+
+	// In the box, ⌘↵ asks the agent, as before.
+	await field(page).click();
+	await page.keyboard.press("ControlOrMeta+Enter");
+	await expect.poll(() => asked.length).toBe(1);
+	expect(replies).toHaveLength(1);
+	await expect(box(page)).toHaveCount(0);
 });
 
 test("asking about a hunk anchors to its numbers; no words asks the agent to explain", async ({

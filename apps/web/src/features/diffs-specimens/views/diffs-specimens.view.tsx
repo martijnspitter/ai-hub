@@ -10,6 +10,7 @@ const noHandlers: DiffViewHandlers = {
 	onSelectLine: () => undefined,
 	onSelectHunk: () => undefined,
 	onChangeDraft: () => undefined,
+	onFocusBox: () => undefined,
 	onAsk: () => undefined,
 	onComment: () => undefined,
 	onCancel: () => undefined,

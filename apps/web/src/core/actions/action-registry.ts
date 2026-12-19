@@ -1,6 +1,6 @@
 import { parseBinding } from "@/shared/lib/chord";
 import { createToken } from "../di/container";
-import { type ActionContext, type ActionDefinition, isAvailable } from "./action";
+import { type ActionContext, type ActionDefinition, firesWhileTyping, isAvailable } from "./action";
 import { excludes } from "./action-contexts";
 
 export const ActionRegistryToken = createToken<ActionRegistry>("ActionRegistry");
@@ -103,7 +103,7 @@ export class ActionRegistry {
 
 	/**
 	 * What `sequence` (the chords pressed so far) means in `context`: an action to run, the start of a longer binding,
-	 * or nothing. While the person types, only actions that say so (`whileTyping`) fire, and only on a single chord.
+	 * or nothing. While the person types, only actions that say so (`whileTyping`, here) fire, and only on a single chord.
 	 */
 	resolve(
 		sequence: readonly string[],
@@ -116,7 +116,7 @@ export class ActionRegistry {
 		const matches: ActionDefinition[] = [];
 		for (const action of this.available(context)) {
 			const keys = this.#bindings.get(action.id);
-			if (!keys || (typing && !action.whileTyping)) {
+			if (!keys || (typing && !firesWhileTyping(action, context))) {
 				continue;
 			}
 			if (keys.length === sequence.length && keys.every((chord, i) => chord === sequence[i])) {

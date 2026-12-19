@@ -19,6 +19,7 @@ describe("toCommentContext", () => {
 			diffId: "art_1",
 			commentSelected: "true",
 			commentOpen: "true",
+			commentFocused: "false",
 			commentSending: "false",
 			commentBody: "Why?",
 			commentThreadId: "msg_root",
@@ -27,6 +28,17 @@ describe("toCommentContext", () => {
 			commentLine: "9",
 			commentEndLine: "12",
 		});
+	});
+
+	it("says whether the focus is in the box", () => {
+		expect(
+			toCommentContext("art_1", "msg_root", {
+				...initialDiffComment,
+				open: true,
+				boxFocused: true,
+				selection: { kind: "hunk", path: "a.ts", hunk: "-14,9+14,17" },
+			}),
+		).toMatchObject({ commentFocused: "true" });
 	});
 
 	it("names a hunk by its numbers", () => {

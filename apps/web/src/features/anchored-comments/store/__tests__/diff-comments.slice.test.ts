@@ -67,6 +67,38 @@ describe("what is picked in a diff", () => {
 	});
 });
 
+describe("the focus in the box", () => {
+	const focus = (focused: boolean) =>
+		diffCommentChanged({ diffId: "art_1", change: { kind: "focus", focused } });
+
+	it("is kept while the box is open, also while it sends, and ends with a new pick or the box's end", () => {
+		let state = diffCommentsReducer(undefined, line(9));
+		state = diffCommentsReducer(
+			state,
+			diffCommentChanged({ diffId: "art_1", change: { kind: "open" } }),
+		);
+		state = diffCommentsReducer(state, focus(true));
+		expect(view(state).boxFocused).toBe(true);
+		state = diffCommentsReducer(state, diffCommentSending({ diffId: "art_1" }));
+		state = diffCommentsReducer(state, focus(false));
+		expect(view(state).boxFocused).toBe(false);
+		state = diffCommentsReducer(state, focus(true));
+		expect(view(state).boxFocused).toBe(true);
+		state = diffCommentsReducer(
+			state,
+			diffCommentSettled({ diffId: "art_1", failure: { code: "x", title: "x", status: 400 } }),
+		);
+		expect(view(state).boxFocused).toBe(true);
+	});
+
+	it("is lost when the box moves to another line", () => {
+		let state = diffCommentsReducer(undefined, line(9));
+		state = diffCommentsReducer(state, focus(true));
+		state = diffCommentsReducer(state, line(12));
+		expect(view(state).boxFocused).toBe(false);
+	});
+});
+
 describe("sending", () => {
 	const writing = () => {
 		let state = diffCommentsReducer(undefined, line(9));

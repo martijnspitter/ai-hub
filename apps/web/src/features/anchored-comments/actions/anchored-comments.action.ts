@@ -51,6 +51,7 @@ function ask(data: ActionContext["data"], to: "me" | "nobody") {
  * publishes the context `diff` with `diffId`, `commentSelected`, `commentOpen`, `commentBody`, `commentThreadId` and the
  * place (`toCommentContext`). `⌘↵` is the composer's send everywhere, so it overrides `message.send` while a box is open
  * under a line; `Esc` overrides `diff.close` while a place is picked.
+ * Typing in a field is the box's only while the focus is in it (`commentFocused`, the context `diff-comment-box`).
  */
 export const anchoredCommentActions = [
 	defineAction({
@@ -70,7 +71,8 @@ export const anchoredCommentActions = [
 		label: "actions.diff.askAgent",
 		where: "diff",
 		keybinding: "mod+enter",
-		whileTyping: true,
+		// While typing, only in the box's own field: in the thread's composer `⌘↵` sends its message.
+		whileTyping: "diff-comment-box",
 		overrides: "message.send",
 		command: ({ data }) => ask(data, "me"),
 	}),
@@ -88,7 +90,8 @@ export const anchoredCommentActions = [
 		label: "actions.diff.cancelComment",
 		where: "diff",
 		keybinding: "escape",
-		whileTyping: true,
+		// While typing, only in the box's own field: in the thread's composer `Esc` is not a diff's.
+		whileTyping: "diff-comment-box",
 		overrides: "diff.close",
 		command: ({ data }) =>
 			data.commentSelected === "true" && data.commentSending !== "true" && data.diffId

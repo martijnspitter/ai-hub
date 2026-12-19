@@ -40,7 +40,10 @@ export function PlaceCommentsView({
 	handlers,
 }: {
 	place: PlaceCommentsViewModel;
-	handlers: Pick<DiffCommentHandlers, "onChangeDraft" | "onAsk" | "onComment" | "onCancel">;
+	handlers: Pick<
+		DiffCommentHandlers,
+		"onChangeDraft" | "onFocusBox" | "onAsk" | "onComment" | "onCancel"
+	>;
 }) {
 	return (
 		<div className="flex flex-col px-2 py-1">

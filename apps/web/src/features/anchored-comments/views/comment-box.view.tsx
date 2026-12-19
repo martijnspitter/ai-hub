@@ -16,7 +16,10 @@ export function CommentBoxView({
 	handlers,
 }: {
 	box: CommentBoxViewModel;
-	handlers: Pick<DiffCommentHandlers, "onChangeDraft" | "onAsk" | "onComment" | "onCancel">;
+	handlers: Pick<
+		DiffCommentHandlers,
+		"onChangeDraft" | "onFocusBox" | "onAsk" | "onComment" | "onCancel"
+	>;
 }) {
 	return (
 		<section
@@ -35,6 +38,8 @@ export function CommentBoxView({
 				// Focus it when it opens (while it is empty); typing must not move the caret.
 				caret={box.draft === "" ? 0 : null}
 				onChange={(event) => handlers.onChangeDraft(event.target.value)}
+				onFocus={() => handlers.onFocusBox(true)}
+				onBlur={() => handlers.onFocusBox(false)}
 				className={`${fieldClass} max-h-48 min-h-16 resize-none`}
 			/>
 			{box.error && (

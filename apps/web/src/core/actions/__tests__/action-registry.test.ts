@@ -125,6 +125,40 @@ describe("ActionRegistry resolve", () => {
 	});
 });
 
+describe("ActionRegistry whileTyping", () => {
+	it("limits an action to the field of the context it names, and lets the overridden action run elsewhere", () => {
+		const send = action("message.send", { keybinding: "mod+enter", whileTyping: true });
+		const ask = action("diff.askAgent", {
+			where: "diff",
+			keybinding: "mod+enter",
+			whileTyping: "diff-comment-box",
+			overrides: "message.send",
+		});
+		const registry = new ActionRegistry().register(send, ask);
+		const id = (contexts: readonly string[], typing: boolean) => {
+			const found = registry.resolve(["mod+enter"], { contexts, data: {} }, typing);
+			return found.kind === "match" ? found.action.id : found.kind;
+		};
+		expect(id(["diff", "diff-comment-box"], true)).toBe("diff.askAgent");
+		expect(id(["diff"], true)).toBe("message.send");
+		expect(id(["diff"], false)).toBe("diff.askAgent");
+	});
+
+	it("runs the overridden action when the overrider's command can't be made", () => {
+		const send = action("message.send", { keybinding: "mod+enter", whileTyping: true });
+		const ask = action("diff.askAgent", {
+			where: "diff",
+			keybinding: "mod+enter",
+			whileTyping: true,
+			overrides: "message.send",
+			command: () => null,
+		});
+		const registry = new ActionRegistry().register(send, ask);
+		const found = registry.resolve(["mod+enter"], { contexts: ["diff"], data: {} }, true);
+		expect(found.kind === "match" && found.action.id).toBe("message.send");
+	});
+});
+
 describe("ActionRegistry overrides", () => {
 	const send = action("message.send", { keybinding: "mod+enter", whileTyping: true });
 	const ask = action("diff.askAgent", {

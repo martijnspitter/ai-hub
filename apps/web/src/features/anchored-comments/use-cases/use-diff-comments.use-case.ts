@@ -35,7 +35,13 @@ export function useDiffComments(args: {
 	const dataKey = JSON.stringify(data);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `dataKey` stands for `data`
 	useEffect(() => {
-		void actions.publish(scope, state.selection ? ["diff"] : [], data);
+		// `diff-comment-box` is while the focus is in the box's field: the only place `⌘↵` and `Esc` are the box's while typing.
+		const contexts = state.selection
+			? state.boxFocused
+				? ["diff", "diff-comment-box"]
+				: ["diff"]
+			: [];
+		void actions.publish(scope, contexts, data);
 	}, [actions, scope, dataKey]);
 
 	const viewModel = toDiffCommentsViewModel({ diffId, document, messages, links, state });
@@ -45,6 +51,7 @@ export function useDiffComments(args: {
 		onSelectHunk: (path, hunk) =>
 			void service.changeComment(diffId, { kind: "selectHunk", path, hunk }),
 		onChangeDraft: (draft) => void service.changeComment(diffId, { kind: "edit", draft }),
+		onFocusBox: (focused) => void service.changeComment(diffId, { kind: "focus", focused }),
 		onAsk: () => void actions.runById("diff.askAgent", contextOf(data)),
 		onComment: () => void actions.runById("diff.postComment", contextOf(data)),
 		onCancel: () => void actions.runById("diff.cancelComment", contextOf(data)),

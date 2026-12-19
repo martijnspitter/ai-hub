@@ -24,6 +24,8 @@ export interface DiffCommentState {
 	/** The comment box is open under the selection. */
 	readonly open: boolean;
 	readonly draft: string;
+	/** The focus is in the box's field: what `⌘↵` and `Esc` there mean is the box's, not the thread composer's. */
+	readonly boxFocused: boolean;
 	readonly status: "idle" | "sending" | "failed";
 	/** Why the hub refused the last attempt; null unless `failed`. */
 	readonly failure: CommandFailure | null;
@@ -33,6 +35,7 @@ export const initialDiffComment: DiffCommentState = {
 	selection: null,
 	open: false,
 	draft: "",
+	boxFocused: false,
 	status: "idle",
 	failure: null,
 };
@@ -49,6 +52,8 @@ export type DiffCommentChange =
 	| { readonly kind: "selectHunk"; readonly path: string; readonly hunk: string }
 	| { readonly kind: "open" }
 	| { readonly kind: "edit"; readonly draft: string }
+	/** The focus entered or left the box. */
+	| { readonly kind: "focus"; readonly focused: boolean }
 	/** Gives the selection, the box and the draft up. */
 	| { readonly kind: "cancel" };
 
@@ -147,6 +152,8 @@ export interface DiffCommentHandlers {
 	readonly onSelectLine: (path: string, hunk: string, ref: DiffLineRef, extend: boolean) => void;
 	readonly onSelectHunk: (path: string, hunk: string) => void;
 	readonly onChangeDraft: (draft: string) => void;
+	/** The focus entered or left the comment box. */
+	readonly onFocusBox: (focused: boolean) => void;
 	/** "Ask my agent about this", `⌘↵`. */
 	readonly onAsk: () => void;
 	/** "Comment": no mention, wakes nobody. */

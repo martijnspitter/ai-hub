@@ -139,7 +139,7 @@ describe("the comment actions", () => {
 			composerSend,
 		);
 		const typing = {
-			contexts: ["diff"],
+			contexts: ["diff", "diff-comment-box"],
 			data: {
 				...writing,
 				spaceId: "spc_dev",
@@ -153,6 +153,20 @@ describe("the comment actions", () => {
 		expect(sending.kind === "match" && sending.action.id).toBe("diff.askAgent");
 		const leaving = registry.resolve(["escape"], typing, true);
 		expect(leaving.kind === "match" && leaving.action.id).toBe("diff.cancelComment");
+
+		// The focus is in the thread's composer, not in the box: `⌘↵` sends the message, `Esc` is not the box's, and an empty
+		// box is not asked "Please explain this.".
+		const elsewhere = {
+			...typing,
+			contexts: ["diff"],
+			data: { ...typing.data, commentFocused: "false" },
+		};
+		const composer = registry.resolve(["mod+enter"], elsewhere, true);
+		expect(composer.kind === "match" && composer.action.id).toBe("message.send");
+		expect(registry.resolve(["escape"], elsewhere, true).kind).toBe("none");
+		// Not typing (a line's button has the focus): the pick is still given up with `Esc`, and the box asked with `⌘↵`.
+		const leavingPick = registry.resolve(["escape"], elsewhere, false);
+		expect(leavingPick.kind === "match" && leavingPick.action.id).toBe("diff.cancelComment");
 
 		// Nothing picked: the composer's send and the diff's close are what they were.
 		const plain = {
