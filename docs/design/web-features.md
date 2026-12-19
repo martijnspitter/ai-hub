@@ -508,15 +508,16 @@ in each state and the full-size view (full width, phone width, two versions, wit
 and navigating itself away; the app keeps its URL, cookies and storage, nothing but the frame's own navigation reaches the network, and the
 escape notice shows.
 
-## diffs, diff-code, diff-card, diffs-specimens
+## diffs, diff-code, diff-card, diffs-specimens, pull-request-diffs
 **The diff view** (#443, ADR-0036, `docs/design/diff-view.md`): a diff is an artifact of kind `diff` (ADR-0039), read-only here, on the real API:
 `get_artifact` (metadata and the chain of versions) and `get_artifact_content` (`application/vnd.ai-hub.diff+json`, `DiffContentV1`). No gate:
 the panel, the route, the keys and the `diff@1` card are always there.
 
-**Five features, one view** (the budget is 2000 lines per feature; `anchored-comments` is below): `diffs` (the use case, the views of the page and the panel, the actions,
+**Six features, one view** (the budget is 2000 lines per feature; `anchored-comments` and `pull-request-diffs` are below): `diffs` (the use case, the views of the page and the panel, the actions,
 the slices, the content adapter and its command), `diff-code` (the document model and the one place that reads the hub's JSON into it, `toDiffDocument`
 with the words for statuses, reasons and sources; a hunk's rows, unified or split, highlighted, and the height they take), `diff-card` (the `diff@1`
-card), `diffs-specimens` (the workshop, and the fixtures: the hub's own JSON, which `e2e/diffs-mocks.ts` serves too).
+card), `diffs-specimens` (the workshop, and the fixtures: the hub's own JSON, which `e2e/diffs-mocks.ts` serves too), `pull-request-diffs` ("View diff" on a pull
+request's tag, below).
 
 **Where it shows** (layout A, "Tree and stream"): the panel beside a thread, `?panel=diff:<id>` (about 560px, `--size-diff-panel`, unified
 only, a file switcher in place of the tree; below `xl` a sheet over the thread, on a phone it opens the full page instead), and the full
@@ -552,11 +553,31 @@ the chain grows there with `artifact.posted`. `diffs` slice (`byId`: the `DiffDo
 read by `DiffsService.loadDiff` next to `get_artifact` and joined by `toDiffRecord` (the artifact's id and chain, its name for a title the document
 lacks); refusals kept by `RecordDiffFailureCommand` (the view says why in words: not found, withdrawn, not a diff, gone). `diffViews` slice by diff:
 viewed paths (`ChangeDiffViewCommand`). Port: `IDiffsAdapter.getContent(id)`. The pure parts: `diff-view.mapper` (the view model, `effectiveMode`),
-`diff-files.mapper` (order, notes, tree), `diff-navigation.mapper` (the next file and change), `diff-links.mapper`, `diff-card.mapper`,
-`diff-rows.mapper` and `diff-document.adapter` (`diff-code`). Copy is `diffs.*`, `diffCard.*`, `card.diff` and `actions.diff.*`. The specimens
+`diff-navigation.mapper` (the next file and change), `diff-links.mapper`, `diff-card.mapper`,
+`diff-rows.mapper`, `diff-files.mapper` (order, notes, tree), `diff-banners.mapper` and `diff-document.adapter` (`diff-code`). Copy is `diffs.*`, `diffCard.*`, `card.diff` and `actions.diff.*`. The specimens
 (`DiffsSpecimensView` in the workshop): the card, tree and stream, the panel, the collapsed files and a phone's layout, in three themes.
 `e2e/diffs.spec.ts` (the hub mocked by `e2e/diffs-mocks.ts`) walks the panel, the page, the keys, windowing, versions (and one arriving as an
 event) and a phone. The CLI prints the page's link when it posts a diff.
+
+**A pull request's diff from the GitHub connection** (#445, docs/design/diff-view.md §3 source B; the server is PR #837, a commit link is not in this slice).
+*Opening it:* every pull request tag in a thread ends in a **View diff** part (an icon with its name as tooltip, a 44px target on a phone that adds no height to the tag; `shared/ui/reference-tag-action.tsx`):
+in a message, in the Overview's Links, on an event line and in a command result. The thread provides it (`PullRequestDiffHostView`, wrapped by
+`ThreadReferenceStatesView` and the side panel; `ReferenceTagActionProvider` in `shared/ui/reference-tag.tsx` gives every `ReferenceTag` that has a
+`pullRequest` link its place and its rule; an issue's tag has none, nor has a tag outside a thread). The click runs the action `pullRequest.viewDiff`
+(`features/pull-request-diffs`), tracked as a request of that button, so it shows the running glyph and `aria-busy` and ignores a second click while the hub reads
+the pull request (the first open can take a few seconds). The command `get_pull_request_diff` (`{ threadId, link, threadPath, narrow }`, `link` is `acme/web-app#812`)
+handles no store: it resolves to the diff artifact's id, `withThenOpen` opens it (`pull-request-diff-href.mapper`: the panel at `threadPath`, the page on a phone) and
+the diff view reads the artifact and its content as for any diff. The same action is in `⌘K` while a pull request's tag is under the pointer or has focus (the context
+`pull-request`, published by the tag through the host; focus moving into the command centre keeps it). *Refusals* are the usual notice with the hub's hint under the
+problem's own words (`problem.github_not_connected`, `pull_request_not_in_thread`, `invalid_pull_request_link`, `github_item_not_found`, `github_unavailable`);
+no connection also offers "Open connections" (`notices` remedy by problem code, Settings → Connections: the hub's hint says an admin connects GitHub, the page is
+admin-only). *In the view* (`DiffDocument` reads what source B adds): a **withheld** file is a warning note ("Withheld: a secret was detected", path and counts in the
+header, no rows, never a link), a **large** file with `collapsed.url` links to it ("View on GitHub", external, `noopener noreferrer`, https only), `omitted` is a banner
+("20 more files are not listed here", with its link), the header says the repo and number (`acme/web-app#812`) and who posted it ("Posted by Hub"), and **a push
+adds a version live**: the new `diff` artifact arrives as `artifact.posted` (superseding), the chain grows in the designs slice, and a banner offers the newer one
+("A newer version of this diff is here: v2", a link; the view never jumps by itself). The banners and their view are `diff-code`'s (`DiffBannerView`). Tests:
+`e2e/pull-request-diffs.spec.ts` (the first open, the busy state, each refusal, `⌘K`, withheld, large, omitted, a push, a phone), the workshop's `diffs: github` and
+`reference-tags: diff` shots.
 
 ## scheduled-messages
 **Send later** (#309): a message written now and posted by the hub later, as you. **In the composer** (`chat`'s `ComposerView`, the
@@ -621,4 +642,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages, each a `SettingsPage` of `SettingsCard`s on a full-width grid (#802, `04-design-language.md` §10b: small cards two per row, tables and lists wide, one column on a phone; each feature's settings view is a card or several, `contents`-wrapped; `SettingsCard` and `SettingsPage` are `shared/ui`) (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row; parts `states`, `titles` (#835: a long title cut, a short one, none, withheld, a long repo with a long title, in a sentence and in the Overview's column) and `phone`), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the Get started proof steps' (`onboarding-specimens`, #800: each step ✓ and ✗, the test's stages and a stall for each reason, All set, a phone's width), a machine's row (`machines-specimens`, #813: online, offline, outdated, a failing check, no machine, a phone's width), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), the addressed chip's (`addressed-specimens`, #833: one agent, several, a phone's width), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row; parts `states`, `titles` (#835: a long title cut, a short one, none, withheld, a long repo with a long title, in a sentence and in the Overview's column), `diff` and `diff-phone` (#445: View diff at the end of a pull request's tag, idle and with its read on its way) and `phone`), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the Get started proof steps' (`onboarding-specimens`, #800: each step ✓ and ✗, the test's stages and a stall for each reason, All set, a phone's width), a machine's row (`machines-specimens`, #813: online, offline, outdated, a failing check, no machine, a phone's width), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), the addressed chip's (`addressed-specimens`, #833: one agent, several, a phone's width), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

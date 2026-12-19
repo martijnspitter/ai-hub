@@ -28,6 +28,16 @@ export interface ReferenceTagSpecimens {
 	/** Every state, with no title (the state's look alone). */
 	readonly groups: readonly ReferenceTagSampleGroup[];
 	readonly prose: ReferenceTagProse;
+	/**
+	 * "View diff" at the end of a pull request's tag (#445): in a message, in the Overview and on a phone's width, one
+	 * tag with its request on its way (`pendingKey`).
+	 */
+	readonly diffAction: {
+		readonly description: string;
+		readonly pendingKey: string;
+		readonly groups: readonly ReferenceTagSampleGroup[];
+		readonly prose: ReferenceTagProse;
+	};
 	/** The title (#835): long, short, none, withheld, with a long repo; in a sentence; the same on a phone's width. */
 	readonly titles: {
 		readonly description: string;

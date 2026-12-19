@@ -11,7 +11,15 @@ import {
 	hunkId,
 	hunkOfLine,
 	hunksHeight,
+	isCollapsed,
+	signed,
+	sortedFiles,
 	toHunkViewModel,
+	toNewerVersionBanner,
+	toNote,
+	toOmittedBanner,
+	toStatus,
+	toTreeRows,
 } from "@/features/diff-code";
 import { languageOfPath } from "@/shared/lib/code-languages";
 import type { DiffSearch } from "@/shared/lib/panel";
@@ -22,14 +30,6 @@ import type {
 	DiffViewModel,
 	DiffViewState,
 } from "../types/diff.types";
-import {
-	isCollapsed,
-	signed,
-	sortedFiles,
-	toNote,
-	toStatus,
-	toTreeRows,
-} from "./diff-files.mapper";
 import { type DiffLinkContext, diffFullWidthHref, diffHref } from "./diff-links.mapper";
 
 /** What the mapper reads: the diff, what the person did to it, where it is drawn and what the URL says. */
@@ -173,16 +173,19 @@ const failureText: Readonly<Record<string, TranslationKey>> = {
 const emptyView = {
 	title: "",
 	repo: "",
+	author: "",
 	source: "",
 	range: "",
 	stats: "",
 	versionLabel: "",
 	versions: [],
+	newer: null,
 	viewedLabel: "",
 	current: null,
 	threadHref: null,
 	fullWidthHref: null,
 	closeHref: null,
+	omitted: null,
 	tree: [],
 	collapsedTree: [],
 	treeTitle: "",
@@ -251,7 +254,10 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 		state: "ready",
 		failure: "",
 		title: document.title,
-		repo: document.source.repo,
+		repo: document.source.pr
+			? `${document.source.repo}#${document.source.pr}`
+			: document.source.repo,
+		author: translate("diffs.postedBy", { name: record.author }),
 		source: translate(sourceText[document.source.kind]),
 		range: rangeText(document),
 		stats: translate("diffs.stats", {
@@ -275,6 +281,8 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 						current: id === record.id,
 					}))
 				: [],
+		newer: toNewerVersionBanner(record.versions, record.id, (id) => diffHref(links, {}, id)),
+		omitted: toOmittedBanner(document.omitted),
 		viewedLabel: translate("diffs.viewed.count", {
 			done: String(
 				input.view.viewed.filter((path) => document.files.some((file) => file.path === path))

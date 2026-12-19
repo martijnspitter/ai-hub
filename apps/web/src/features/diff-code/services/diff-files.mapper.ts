@@ -1,6 +1,6 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
-import type { DiffCollapseReason, DiffFile, DiffFileStatus } from "@/features/diff-code";
-import type { DiffNoteViewModel, DiffTreeRowViewModel } from "../types/diff.types";
+import type { DiffNoteViewModel, DiffTreeRowViewModel } from "../types/diff-code.types";
+import type { DiffCollapseReason, DiffFile, DiffFileStatus } from "../types/diff-document.types";
 
 const statusOf: Readonly<Record<DiffFileStatus, { letter: string; label: TranslationKey }>> = {
 	added: { letter: "A", label: "diffs.status.added" },
@@ -46,6 +46,7 @@ const reasonText: Readonly<Record<DiffCollapseReason, TranslationKey>> = {
 	generated: "diffs.collapsed.generated",
 	binary: "diffs.collapsed.binary",
 	large: "diffs.collapsed.large",
+	withheld: "diffs.collapsed.withheld",
 	excluded: "diffs.collapsed.excluded",
 	other: "diffs.collapsed.other",
 };
@@ -57,12 +58,18 @@ export function toNote(file: DiffFile): DiffNoteViewModel | null {
 		return null;
 	}
 	const reason = translate(reasonText[collapsed.reason]);
+	const link = collapsed.url
+		? { label: translate("diffs.collapsed.viewOnGithub"), href: collapsed.url }
+		: null;
+	const tone = collapsed.reason === "withheld" ? "warning" : "quiet";
 	const detail =
 		collapsed.lines === null
 			? ""
 			: translate("diffs.collapsed.lines", { count: String(collapsed.lines) });
 	return {
 		text: detail === "" ? reason : translate("diffs.collapsed.note", { reason, detail }),
+		tone,
+		link,
 	};
 }
 

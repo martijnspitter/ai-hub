@@ -37,6 +37,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	settings: "keyboard.where.settings",
 	"pending-answer": "keyboard.where.pendingAnswer",
 	visualization: "keyboard.where.visualization",
+	"pull-request": "keyboard.where.pullRequest",
 	"command-form": "keyboard.where.commandForm",
 	"new-thread": "keyboard.where.newThread",
 };

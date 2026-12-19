@@ -168,3 +168,88 @@ describe("currentPath and partitionFiles", () => {
 		expect(currentPath(partition, undefined)).toBe("assets/logo.png");
 	});
 });
+
+describe("a pull request's diff from GitHub (#445)", () => {
+	it("names the pull request after its repo, and says who posted it", () => {
+		const base = record([file("src/a.ts")]);
+		const pull = {
+			...base,
+			author: "Hub",
+			document: {
+				...base.document,
+				source: { kind: "pr", repo: "acme/web-app", worktree: null, pr: 812 },
+			},
+		} as const;
+		const vm = toDiffViewModel(input({ record: pull }));
+		expect(vm.repo).toBe("acme/web-app#812");
+		expect(vm.source).toBe("pull request");
+		expect(vm.author).toBe("Posted by Hub");
+	});
+
+	it("says how many files GitHub has that the diff doesn't list, with the link", () => {
+		const base = record([file("src/a.ts")]);
+		const listed = {
+			...base,
+			document: {
+				...base.document,
+				omitted: { files: 20, url: "https://github.com/acme/web-app/pull/812/files" },
+			},
+		};
+		expect(toDiffViewModel(input({ record: listed })).omitted).toEqual({
+			text: "20 more files are not listed here.",
+			linkLabel: "See them on GitHub",
+			href: "https://github.com/acme/web-app/pull/812/files",
+		});
+		expect(toDiffViewModel(input({ record: base })).omitted).toBeNull();
+	});
+
+	it("offers a newer version while one exists, and not on the newest", () => {
+		const chain = ["art_1", "art_2", "art_3"];
+		const on = (id: string, context = page) =>
+			toDiffViewModel(
+				input({
+					record: { ...record([file("src/a.ts")], chain), id },
+					links: { ...context, diffId: id },
+				}),
+			);
+		expect(on("art_1").newer).toEqual({
+			text: "A newer version of this diff is here: v3.",
+			linkLabel: "Open v3",
+			href: "/threads/thr_1/diff/art_3",
+		});
+		expect(on("art_2", panel).newer?.href).toBe("/channels/dev/threads/thr_1?panel=diff%3Aart_3");
+		expect(on("art_3").newer).toBeNull();
+		expect(toDiffViewModel(input({ record: record([file("src/a.ts")]) })).newer).toBeNull();
+	});
+
+	it("shows a withheld file as a warning with its counts and no rows, and a large one with its link", () => {
+		const withheld = file("config/prod.ts", {
+			hunks: [],
+			additions: 4,
+			deletions: 1,
+			collapsed: { reason: "withheld", lines: null, url: null },
+		});
+		const large = file("data/export.json", {
+			hunks: [],
+			collapsed: {
+				reason: "large",
+				lines: 4812,
+				url: "https://github.com/acme/web-app/pull/812/files#diff-1",
+			},
+		});
+		const vm = toDiffViewModel(input({ record: record([file("src/a.ts"), withheld, large]) }));
+		expect(vm.files.map((f) => f.path)).toEqual(["src/a.ts"]);
+		const [first, second] = vm.collapsedFiles;
+		expect(first).toMatchObject({
+			path: "config/prod.ts",
+			additions: "+4",
+			deletions: "−1",
+			hunks: [],
+			note: { text: "Withheld: a secret was detected", tone: "warning", link: null },
+		});
+		expect(second?.note?.link).toEqual({
+			label: "View on GitHub",
+			href: "https://github.com/acme/web-app/pull/812/files#diff-1",
+		});
+	});
+});

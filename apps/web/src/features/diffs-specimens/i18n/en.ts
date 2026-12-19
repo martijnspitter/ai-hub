@@ -9,6 +9,8 @@ export const en = {
 		"In the panel beside a thread: unified, the tree folded into a file switcher",
 	"diffs.specimens.collapsed":
 		"Collapsed files: lock, generated, binary, large and excluded ones as notes with their counts",
+	"diffs.specimens.github":
+		"A pull request fetched from GitHub, posted by the hub: a file withheld by the secret guard, a large one with its link, the files not listed, and the newer version a push made",
 	"diffs.specimens.phone": "On a phone: full page, unified, code scrolls sideways inside its block",
 	"diffs.specimens.commentBox":
 		"Commenting (#444): two lines picked, the box open under them with what was written",

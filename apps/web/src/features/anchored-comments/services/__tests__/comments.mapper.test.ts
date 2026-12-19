@@ -28,6 +28,7 @@ function document(texts: readonly string[], path = "src/retry.ts"): DiffDocument
 		base: { ref: "main", sha: null },
 		head: { ref: "x", sha: null, dirty: true },
 		stats: { files: 1, additions: texts.length, deletions: 0, collapsed: 0 },
+		omitted: null,
 		files: [
 			{
 				path,

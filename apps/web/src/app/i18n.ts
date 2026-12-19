@@ -40,6 +40,7 @@ import { en as onboardingProof } from "@/features/onboarding-proof/i18n/en";
 import { en as onboardingSpecimens } from "@/features/onboarding-specimens/i18n/en";
 import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
+import { en as pullRequestDiffs } from "@/features/pull-request-diffs/i18n/en";
 import { en as referenceTagSpecimens } from "@/features/reference-tag-specimens/i18n/en";
 import { en as references } from "@/features/references/i18n/en";
 import { en as repos } from "@/features/repos/i18n/en";
@@ -95,6 +96,7 @@ export const translations = mergeTranslations(
 	scheduledList,
 	designs,
 	diffs,
+	pullRequestDiffs,
 	anchoredComments,
 	diffCard,
 	diffCode,

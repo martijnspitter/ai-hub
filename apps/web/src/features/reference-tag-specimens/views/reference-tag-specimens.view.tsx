@@ -1,6 +1,9 @@
+import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { PullRequestDiffActionBodyView } from "@/features/pull-request-diffs";
 import { cx } from "@/shared/lib/cx";
 import { LinkedReferenceTag } from "@/shared/ui/reference-link";
+import { ReferenceTagActionProvider } from "@/shared/ui/reference-tag";
 import type {
 	ReferenceTagProse,
 	ReferenceTagSample,
@@ -10,6 +13,28 @@ import { useReferenceTagSpecimens } from "../use-cases/use-reference-tag-specime
 
 function Tag({ sample }: { sample: ReferenceTagSample }) {
 	return <LinkedReferenceTag tag={sample.tag} reference={sample.reference} />;
+}
+
+/** What a thread's tags end in (#445): "View diff", the one whose key is `pendingKey` with its read on its way. */
+function WithDiffAction({ pendingKey, children }: { pendingKey: string; children: ReactNode }) {
+	return (
+		<ReferenceTagActionProvider
+			actions={{
+				render: (link) => (
+					<PullRequestDiffActionBodyView
+						viewModel={{
+							label: translate("referenceTag.specimens.diff.label"),
+							pending: link === pendingKey,
+						}}
+						handlers={{ onView: () => undefined }}
+					/>
+				),
+				select: () => undefined,
+			}}
+		>
+			{children}
+		</ReferenceTagActionProvider>
+	);
 }
 
 /** A sentence with a tag of each kind in it, then each group on lines of its own: what a message has. */
@@ -84,7 +109,7 @@ function OverviewSamples({ groups }: { groups: readonly ReferenceTagSampleGroup[
  */
 export function ReferenceTagSpecimensView() {
 	const { viewModel } = useReferenceTagSpecimens();
-	const { description, groups, prose, titles } = viewModel;
+	const { description, groups, prose, titles, diffAction } = viewModel;
 	return (
 		<section
 			aria-labelledby="ws-reference-tag"
@@ -121,6 +146,29 @@ export function ReferenceTagSpecimensView() {
 					</div>
 					<OverviewSamples groups={titles.groups} />
 				</div>
+			</div>
+			<div data-specimen-part="diff" className="flex flex-col gap-3">
+				<h3 className="font-medium text-base">{translate("referenceTag.specimens.diff")}</h3>
+				<p className="max-w-3xl text-ink-muted text-sm">{diffAction.description}</p>
+				<WithDiffAction pendingKey={diffAction.pendingKey}>
+					<div className="flex flex-wrap items-start gap-6">
+						<div className="flex w-full max-w-xl flex-col gap-1.5">
+							<span className="text-ink-muted text-xs">
+								{translate("referenceTag.specimens.inMessage")}
+							</span>
+							<MessageSamples prose={diffAction.prose} groups={diffAction.groups} />
+						</div>
+						<OverviewSamples groups={diffAction.groups} />
+					</div>
+				</WithDiffAction>
+			</div>
+			<div data-specimen-part="diff-phone" className="flex w-[22rem] max-w-full flex-col gap-1.5">
+				<span className="font-medium text-ink-muted text-xs">
+					{translate("referenceTag.specimens.diff.phone")}
+				</span>
+				<WithDiffAction pendingKey={diffAction.pendingKey}>
+					<MessageSamples prose={diffAction.prose} groups={diffAction.groups} />
+				</WithDiffAction>
 			</div>
 			<div data-specimen-part="phone" className="flex w-[22rem] max-w-full flex-col gap-1.5">
 				<span className="font-medium text-ink-muted text-xs">

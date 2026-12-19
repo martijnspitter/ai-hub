@@ -26,6 +26,7 @@ export const en = {
 	"diffs.version": "v{number}",
 	"diffs.versionOf": "v{number} of {count}",
 	"diffs.versions": "Versions",
+	"diffs.postedBy": "Posted by {name}",
 	"diffs.stats": "{files} files · +{additions} −{deletions}",
 
 	"diffs.collapsed.lock": "Lock file",
@@ -33,6 +34,8 @@ export const en = {
 	"diffs.collapsed.binary": "Binary file",
 	"diffs.collapsed.large": "Large file",
 	"diffs.collapsed.excluded": "Excluded by its author",
+	"diffs.collapsed.withheld": "Withheld: a secret was detected",
+	"diffs.collapsed.viewOnGithub": "View on GitHub",
 	"diffs.collapsed.other": "Not shown",
 	"diffs.collapsed.lines": "{count} lines not shown",
 	"diffs.collapsed.note": "{reason} · {detail}",

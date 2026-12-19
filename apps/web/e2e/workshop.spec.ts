@@ -282,6 +282,50 @@ for (const theme of themes) {
 			await shoot(part, `workshop-reference-tags-titles-${theme}.png`, info);
 		});
 
+		// "View diff" at the end of a pull request's tag (#445): in a message, in the Overview and on a phone's width; an
+		// issue's tag has none, and the one whose read is on its way shows the running glyph.
+		test("reference tag: View diff ends a pull request's tag, an issue's has none", async ({
+			page,
+		}, info) => {
+			await open(page, theme, "reference-tags", "diff");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="diff"]');
+			const message = part.locator('[data-reference-tag-group="title-long"]');
+			const pulls = message.locator('[data-reference-tag="split"]');
+			await expect(pulls).toHaveCount(1);
+			await expect(pulls.getByRole("button", { name: "View diff" })).toHaveAttribute(
+				"aria-busy",
+				"true",
+			);
+			await expect(
+				message.locator('[data-reference-tag="rail"]').getByRole("button", { name: "View diff" }),
+			).toHaveCount(0);
+			const prose = part.locator("[data-reference-tag-prose]");
+			const idle = prose.locator('[data-reference-tag="split"]').getByRole("button", {
+				name: "View diff",
+			});
+			await expect(idle).toHaveCount(2);
+			await expect(idle.first()).toHaveAttribute("aria-busy", "false");
+			// The action is its own part of the tag, after the state and CI, with a rule before it.
+			const tag = prose.locator('[data-reference-tag="split"]').first();
+			const box = await tag.boundingBox();
+			const action = await tag.getByRole("button", { name: "View diff" }).boundingBox();
+			expect(box && action && action.x + action.width <= box.x + box.width + 1).toBe(true);
+			expect(box?.height).toBeLessThanOrEqual(24);
+			await shoot(part, `workshop-reference-tags-diff-${theme}.png`, info);
+		});
+
+		test("reference tag: View diff on a phone's width", async ({ page }, info) => {
+			await open(page, theme, "reference-tags", "diff-phone");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="diff-phone"]');
+			expect((await part.boundingBox())?.width).toBeLessThanOrEqual(352);
+			for (const tag of await part.locator('[data-reference-tag="split"]').all()) {
+				const box = await tag.boundingBox();
+				const frame = await part.boundingBox();
+				expect(box && frame && box.x + box.width <= frame.x + frame.width).toBe(true);
+			}
+			await shoot(part, `workshop-reference-tags-diff-phone-${theme}.png`, info);
+		});
+
 		test("reference tag titles on a phone's width", async ({ page }, info) => {
 			await open(page, theme, "reference-tags", "phone");
 			const part = page.locator('#workshop-reference-tags [data-specimen-part="phone"]');
@@ -777,6 +821,23 @@ for (const theme of themes) {
 				await expect(collapsed).toContainText("Large file · 4812 lines not shown");
 				await expect(collapsed).toContainText("Excluded by its author");
 
+				// A pull request from GitHub (#445): a file withheld by the secret guard, a large file with its link, the files
+				// not listed, the newer version a push made, and the hub as the author.
+				const github = specimens(page).locator('[data-specimen-part="github"]');
+				await expect(github).toContainText("Posted by Hub");
+				await expect(github).toContainText("acme/web-app#812");
+				await expect(
+					github.locator('[data-diff-file="config/prod.ts"] [data-diff-note]'),
+				).toHaveText("Withheld: a secret was detected");
+				await expect(github.getByRole("link", { name: "View on GitHub" })).toHaveAttribute(
+					"href",
+					"https://github.com/acme/web-app/pull/812/files#diff-3f9a1c",
+				);
+				await expect(github.locator('[data-diff-banner="omitted"]')).toContainText(
+					"20 more files are not listed here.",
+				);
+				await expect(github.locator('[data-diff-banner="newer"]')).toContainText("v2");
+
 				const phone = specimens(page).locator('[data-specimen-part="phone"]');
 				await expect(phone.getByRole("navigation", { name: "Files" })).toHaveCount(0);
 				await expect(phone.getByRole("navigation", { name: "Jump to a file" })).toBeVisible();
@@ -809,6 +870,7 @@ for (const theme of themes) {
 				"tree",
 				"panel",
 				"collapsed",
+				"github",
 				"phone",
 				"comment-box",
 				"inline-thread",

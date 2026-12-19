@@ -65,8 +65,24 @@ export function DiffFileView({
 					</span>
 				</header>
 				{file.note ? (
-					<p className="flex items-center gap-3 px-3 py-2 text-ink-muted text-xs">
-						<span data-diff-note>{file.note.text}</span>
+					<p
+						className={cx(
+							"flex flex-wrap items-center gap-x-3 px-3 py-2 text-xs",
+							file.note.tone === "warning" ? "text-warning" : "text-ink-muted",
+						)}
+					>
+						<span data-diff-note={file.note.tone}>{file.note.text}</span>
+						{file.note.link && (
+							<a
+								href={file.note.link.href}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex items-center gap-1 rounded-control font-medium text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
+							>
+								{file.note.link.label}
+								<Icon name="link" className="size-3" />
+							</a>
+						)}
 					</p>
 				) : (
 					file.hunks.length > 0 && (

@@ -223,6 +223,11 @@ test("a renamed pull request changes its title live, in a message and in the Ove
 }) => {
 	const stream = await open(page);
 	const renamed = "Retry uploads";
+	// The thread and its Overview are read first: an event that lands before the Overview's read would be overwritten by
+	// it (a flake on a busy runner).
+	for (const area of [messages(page), panel(page)]) {
+		await expect(tagIn(area, page, longName)).toHaveCount(1);
+	}
 	stream.publish(
 		hubEvent(1, "thread.linked_item_changed", "thread:msg_root", {
 			thread_id: "msg_root",

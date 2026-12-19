@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { PullRequestDiffHostView } from "@/features/pull-request-diffs";
 import { cx } from "@/shared/lib/cx";
 import { Dialog } from "@/shared/ui/dialog";
 import { SidePanel } from "@/shared/ui/side-panel";
@@ -38,44 +39,45 @@ export function ThreadSidePanelView({
 	onDismiss: (path: string) => void;
 	onHide: () => void;
 }) {
-	if (narrow) {
-		return (
-			<Dialog
-				placement="sheet"
-				open={open}
-				onOpenChange={(next) => !next && onDismiss(closeHref)}
-				title={translate("overview.title")}
-				closeLabel={translate("overview.close")}
-			>
-				<div className="flex min-h-0 flex-1 flex-col px-4">
+	return (
+		<PullRequestDiffHostView threadId={threadId} threadPath={threadPath}>
+			{narrow ? (
+				<Dialog
+					placement="sheet"
+					open={open}
+					onOpenChange={(next) => !next && onDismiss(closeHref)}
+					title={translate("overview.title")}
+					closeLabel={translate("overview.close")}
+				>
+					<div className="flex min-h-0 flex-1 flex-col px-4">
+						<ThreadOverviewView
+							layout="segments"
+							threadId={threadId}
+							myUserId={myUserId}
+							threadPath={threadPath}
+							myMessageIds={myMessageIds}
+							dismissPath={closeHref}
+						/>
+					</div>
+				</Dialog>
+			) : (
+				<SidePanel
+					aria-label={translate("overview.title")}
+					sheet
+					contained
+					className={cx(!open && "max-xl:hidden", hiddenWide && !open && "xl:hidden")}
+				>
 					<ThreadOverviewView
-						layout="segments"
+						layout="sections"
+						onHide={onHide}
 						threadId={threadId}
 						myUserId={myUserId}
 						threadPath={threadPath}
 						myMessageIds={myMessageIds}
-						dismissPath={closeHref}
+						dismissPath={open ? closeHref : null}
 					/>
-				</div>
-			</Dialog>
-		);
-	}
-	return (
-		<SidePanel
-			aria-label={translate("overview.title")}
-			sheet
-			contained
-			className={cx(!open && "max-xl:hidden", hiddenWide && !open && "xl:hidden")}
-		>
-			<ThreadOverviewView
-				layout="sections"
-				onHide={onHide}
-				threadId={threadId}
-				myUserId={myUserId}
-				threadPath={threadPath}
-				myMessageIds={myMessageIds}
-				dismissPath={open ? closeHref : null}
-			/>
-		</SidePanel>
+				</SidePanel>
+			)}
+		</PullRequestDiffHostView>
 	);
 }

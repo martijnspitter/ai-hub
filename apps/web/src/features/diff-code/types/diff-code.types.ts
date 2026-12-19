@@ -70,3 +70,34 @@ export interface DiffHunkViewModel {
 	/** The hunk's lines in order, for highlighting them as code. */
 	readonly code: string;
 }
+
+/** A line of words and a link above a diff's stream: the offer of a newer version (#445) and the files a pull request has that aren't listed. */
+export interface DiffBannerViewModel {
+	readonly text: string;
+	readonly linkLabel: string;
+	readonly href: string;
+}
+
+export interface DiffNoteViewModel {
+	/** "Lock file · 800 lines not shown"; "Withheld: a secret was detected" (#445). */
+	readonly text: string;
+	/** A withheld file's note is a warning; every other is quiet. */
+	readonly tone: "quiet" | "warning";
+	/** The file on GitHub (a fetched diff's large file, #445): an external link; null for any other note. */
+	readonly link: { readonly label: string; readonly href: string } | null;
+}
+
+export type DiffTreeRowViewModel =
+	| { readonly kind: "dir"; readonly key: string; readonly name: string; readonly depth: number }
+	| {
+			readonly kind: "file";
+			readonly key: string;
+			readonly name: string;
+			readonly depth: number;
+			readonly status: { readonly letter: string; readonly label: string };
+			readonly additions: string;
+			readonly deletions: string;
+			readonly current: boolean;
+			readonly viewed: boolean;
+			readonly href: string;
+	  };
