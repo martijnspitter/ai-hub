@@ -12,6 +12,7 @@ import { activityFeature } from "@/features/activity";
 import { addressedFeature } from "@/features/addressed";
 import { addressedSpecimensFeature } from "@/features/addressed-specimens";
 import { agentFeature } from "@/features/agent";
+import { anchoredCommentsFeature } from "@/features/anchored-comments";
 import { asksFeature } from "@/features/asks";
 import { auditFeature } from "@/features/audit";
 import { cardsFeature } from "@/features/cards";
@@ -72,6 +73,7 @@ export const features = [
 	// A diff's keys (`j`/`k`/`n`/`x`/`f`…) win over the thread's (`channels` has `f`) and an ask's while a diff is on screen
 	// (core/actions/action-contexts.ts): they register before those.
 	diffsFeature,
+	anchoredCommentsFeature,
 	diffCodeFeature,
 	diffCardFeature,
 	diffsSpecimensFeature,

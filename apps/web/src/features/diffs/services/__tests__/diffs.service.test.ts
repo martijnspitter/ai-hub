@@ -31,14 +31,19 @@ function service(artifact: CommandResult<void>, content: CommandResult<void>) {
 }
 
 describe("DiffsService.loadDiff", () => {
-	it("reads the artifact (its chain) and the content, quietly, and keeps nothing when both worked", async () => {
+	it("reads the artifact (its chain), the content and the thread with the comments, quietly, and keeps nothing when all worked", async () => {
 		const { diffs, executed, artifacts } = service(ok, ok);
-		expect((await diffs.loadDiff("art_a")).ok).toBe(true);
+		expect((await diffs.loadDiff("art_a", "msg_root")).ok).toBe(true);
 		expect(artifacts).toEqual(["art_a"]);
-		expect(executed).toHaveLength(1);
+		expect(executed).toHaveLength(2);
 		expect(executed[0]).toMatchObject({
 			type: "get_artifact_content",
 			payload: { id: "art_a" },
+			meta: { quietFailure: true },
+		});
+		expect(executed[1]).toMatchObject({
+			type: "get_thread",
+			payload: { threadId: "msg_root" },
 			meta: { quietFailure: true },
 		});
 	});
@@ -48,7 +53,7 @@ describe("DiffsService.loadDiff", () => {
 			refused("artifact_not_found"),
 			refused("artifact_not_found"),
 		);
-		expect((await diffs.loadDiff("art_a")).ok).toBe(false);
+		expect((await diffs.loadDiff("art_a", "msg_root")).ok).toBe(false);
 		expect(executed.at(-1)).toMatchObject({
 			type: RecordDiffFailureCommand.type,
 			payload: { id: "art_a", code: "artifact_not_found" },
@@ -57,7 +62,7 @@ describe("DiffsService.loadDiff", () => {
 
 	it("keeps the problem code of a content the hub refused, an artifact it knows", async () => {
 		const { diffs, executed } = service(ok, refused("artifact_withdrawn"));
-		expect((await diffs.loadDiff("art_a")).ok).toBe(false);
+		expect((await diffs.loadDiff("art_a", "msg_root")).ok).toBe(false);
 		expect(executed.at(-1)?.payload).toEqual({ id: "art_a", code: "artifact_withdrawn" });
 	});
 });

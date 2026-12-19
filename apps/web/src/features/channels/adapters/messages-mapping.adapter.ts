@@ -70,6 +70,8 @@ export function toMessage(message: ApiMessage): Message {
 		...(message.cards?.length
 			? { cards: message.cards.map(({ type, version, data }) => ({ type, version, data })) }
 			: {}),
+		...(message.anchor ? { anchor: message.anchor } : {}),
+		...(message.anchor && message.quote ? { quote: message.quote } : {}),
 		via:
 			message.via &&
 			(message.via.harness ||

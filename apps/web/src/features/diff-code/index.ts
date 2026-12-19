@@ -8,9 +8,15 @@ export {
 	toDiffDocument,
 } from "./adapters/diff-document.adapter";
 export { diffCodeFeature } from "./diff-code.feature";
-export { hunksHeight, toHunkViewModel } from "./services/diff-rows.mapper";
+export {
+	hunkId,
+	hunkOfLine,
+	hunksHeight,
+	toHunkViewModel,
+} from "./services/diff-rows.mapper";
 export type {
 	DiffHunkViewModel,
+	DiffLineRef,
 	DiffMode,
 } from "./types/diff-code.types";
 export type {
@@ -20,4 +26,5 @@ export type {
 	DiffFileStatus,
 	DiffSourceKind,
 } from "./types/diff-document.types";
+export type { DiffHunkBelow } from "./views/diff-hunk.view";
 export { DiffHunkView } from "./views/diff-hunk.view";

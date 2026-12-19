@@ -34,8 +34,17 @@ export interface ActionDefinition {
 	readonly where: ActionWhere;
 	/** Default keybinding: chords like `g i`, `mod+k`, `escape`. See `shared/lib/chord.ts`. */
 	readonly keybinding?: string;
-	/** The binding also fires while the person types in a field (`mod+k`). */
-	readonly whileTyping?: boolean;
+	/**
+	 * The binding also fires while the person types in a field (`mod+k`). A context's name instead of `true` limits it to
+	 * while that context is on screen: the field being typed in is the one that context's view publishes, not any field
+	 * (`⌘↵` in a diff's comment box asks your agent; in the thread's composer it sends the message, #444).
+	 */
+	readonly whileTyping?: boolean | string;
+	/**
+	 * The id of an action whose key this one takes while it is available: both may bind the same keys, and when both can
+	 * run the one that overrides wins (`⌘↵` sends the open comment box of a diff, not the thread's composer, #444).
+	 */
+	readonly overrides?: string;
 	/** The one command this action creates from the context, or null when the context lacks what it needs. */
 	readonly command: (context: ActionContext) => AnyCommand | null;
 }
@@ -43,6 +52,12 @@ export interface ActionDefinition {
 /** Declares an action (identity, for the types). */
 export function defineAction(definition: ActionDefinition): ActionDefinition {
 	return definition;
+}
+
+/** Whether the action's keys fire while the person types in a field, in `context`. */
+export function firesWhileTyping(action: ActionDefinition, context: ActionContext): boolean {
+	const { whileTyping } = action;
+	return typeof whileTyping === "string" ? context.contexts.includes(whileTyping) : !!whileTyping;
 }
 
 /** Whether the action applies in `context` and its command can be created from it. */

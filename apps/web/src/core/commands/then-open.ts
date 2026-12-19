@@ -3,8 +3,11 @@ import type { AnyCommand, Command, CommandDefinition } from "./command";
 import type { Middleware } from "./command-bus";
 import { NavigateCommand } from "./navigate.command";
 
-/** Where a command that asked to be opened leads: from the command it ran and what it resolved to. */
-export type OpenPathOf<TPayload, TResult> = (payload: TPayload, value: TResult) => string;
+/**
+ * Where a command that asked to be opened leads: from the command it ran and what it resolved to. Null when the command
+ * knows no place (a caller asked for it to be opened without saying where): nothing opens.
+ */
+export type OpenPathOf<TPayload, TResult> = (payload: TPayload, value: TResult) => string | null;
 
 /**
  * "Run this command, then open the result" is one mechanism (ADR-0018): a command asks for it with `withThenOpen`
