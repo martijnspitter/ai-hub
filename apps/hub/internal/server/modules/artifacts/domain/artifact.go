@@ -15,6 +15,8 @@ import (
 const (
 	TypeArtifactPosted    = "artifact.posted"
 	TypeArtifactWithdrawn = "artifact.withdrawn"
+	// TypeArtifactDiffWithheld records that the secret guard withheld files of a diff the hub fetched from GitHub (#445).
+	TypeArtifactDiffWithheld = "artifact.diff_withheld"
 )
 
 // Limits (ADR-0039 decision 5).
@@ -62,10 +64,32 @@ type ArtifactPosted struct {
 	Size       int64  `json:"size"`
 	SHA256     string `json:"sha256"`
 	Supersedes string `json:"supersedes,omitempty"`
+	// Source and Revision say what a diff is a diff of (DiffSourceOf): "pr:acme/web-app#812" and the commit its head is. A push to
+	// that pull request adds a version in every thread that holds one (#445).
+	Source   string `json:"source,omitempty"`
+	Revision string `json:"revision,omitempty"`
 }
 
 // EventType implements kernel.Event.
 func (ArtifactPosted) EventType() string { return TypeArtifactPosted }
+
+// WithheldFile is a file of a fetched diff that the secret guard withheld: its path and the rule that matched, never the value.
+type WithheldFile struct {
+	Path string `json:"path"`
+	Rule string `json:"rule"`
+}
+
+// ArtifactDiffWithheld records that the secret guard withheld files of a diff the hub fetched from GitHub, for the admin (#445): the
+// artifact keeps the file's path and counts, with no rows. Its scope is internal, so nobody gets it on the stream.
+type ArtifactDiffWithheld struct {
+	ArtifactID string         `json:"artifact_id"`
+	ThreadID   string         `json:"thread_id"`
+	Source     string         `json:"source"`
+	Files      []WithheldFile `json:"files"`
+}
+
+// EventType implements kernel.Event.
+func (ArtifactDiffWithheld) EventType() string { return TypeArtifactDiffWithheld }
 
 // ArtifactWithdrawn records that an artifact was taken back; the event's actor is who withdrew it. The hash is what a reactor erases
 // from the blob store, once no other live artifact has it.
@@ -127,6 +151,9 @@ type Post struct {
 	Size       int64
 	SHA256     string
 	Supersedes string
+	// Source and Revision are a diff's (DiffSourceOf); Withheld the files of a fetched diff the secret guard left out.
+	Source, Revision string
+	Withheld         []WithheldFile
 }
 
 // Usage is what a thread already keeps: how many artifacts, and how many bytes of live content.
@@ -219,10 +246,14 @@ func Decide(p Post, usage Usage, supersedes Predecessor) ([]kernel.Event, error)
 			return nil, ErrSupersedesWithdrawn
 		}
 	}
-	return []kernel.Event{ArtifactPosted{
+	events := []kernel.Event{ArtifactPosted{
 		ArtifactID: p.ID, Kind: p.Kind, ThreadID: p.ThreadID, Name: p.Name, Rationale: p.Rationale,
-		MediaType: k.MediaType, Size: p.Size, SHA256: p.SHA256, Supersedes: p.Supersedes,
-	}}, nil
+		MediaType: k.MediaType, Size: p.Size, SHA256: p.SHA256, Supersedes: p.Supersedes, Source: p.Source, Revision: p.Revision,
+	}}
+	if len(p.Withheld) > 0 {
+		events = append(events, ArtifactDiffWithheld{ArtifactID: p.ID, ThreadID: p.ThreadID, Source: p.Source, Files: p.Withheld})
+	}
+	return events, nil
 }
 
 // CanWithdraw says whether actorID may withdraw an artifact whose author's unit is authorUnit (the author, their agent or their

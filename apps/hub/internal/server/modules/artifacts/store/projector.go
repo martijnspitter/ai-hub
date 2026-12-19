@@ -38,7 +38,7 @@ func onPosted(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.
 	}
 	return q.InsertArtifact(ctx, InsertArtifactParams{
 		ID: ev.ArtifactID, Kind: ev.Kind, ThreadID: ev.ThreadID, AuthorID: e.ActorID, Name: ev.Name, Rationale: ev.Rationale,
-		MediaType: ev.MediaType, Size: ev.Size, Sha256: ev.SHA256, Supersedes: supersedes, CreatedAt: e.OccurredAt,
+		MediaType: ev.MediaType, Size: ev.Size, Sha256: ev.SHA256, Supersedes: supersedes, CreatedAt: e.OccurredAt, Source: ev.Source, Revision: ev.Revision,
 	})
 }
 

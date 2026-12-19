@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	artifactsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/events"
 	asksdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	connectionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/events"
 	extensionsevents "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/events"
@@ -54,6 +55,7 @@ var auditedTypes = []string{
 	sessionsdomain.TypeSessionTokenIssued,
 	asksdomain.TypeGrantCreated, asksdomain.TypeGrantRevoked, asksdomain.TypePolicyChanged,
 	connectionsevents.TypeConnectionCreated, connectionsevents.TypeConnectionRevoked,
+	artifactsevents.TypeArtifactDiffWithheld,
 	extensionsevents.TypeExtensionOffered, extensionsevents.TypeExtensionWithdrawn, extensionsevents.TypeCommandTurnedOff,
 	extensionsevents.TypeCommandTurnedOn,
 }

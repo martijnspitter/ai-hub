@@ -39,7 +39,7 @@ const (
 var (
 	diffStatuses  = []string{"A", "M", "D", "R"}
 	diffSources   = []string{"worktree", "commit", "pr", "range"}
-	diffCollapsed = []string{"generated", "lock", "binary", "large", "excluded"}
+	diffCollapsed = []string{"generated", "lock", "binary", "large", "excluded", "withheld"}
 )
 
 // DiffContent is the content of a diff artifact, as the hub stores and serves it (schema DiffContentV1).
@@ -52,6 +52,13 @@ type DiffContent struct {
 	ContextLines *int         `json:"context_lines,omitempty"`
 	Stats        DiffStats    `json:"stats"`
 	Files        []DiffFile   `json:"files"`
+	Omitted      *DiffOmitted `json:"omitted,omitempty"`
+}
+
+// DiffOmitted says that the source has files the diff does not list (a pull request of more than MaxDiffFiles files, from GitHub).
+type DiffOmitted struct {
+	Files int    `json:"files"`
+	URL   string `json:"url"`
 }
 
 // DiffSource is where the diff was computed from.
@@ -92,6 +99,7 @@ type DiffFile struct {
 type DiffCollapsed struct {
 	Reason string `json:"reason"`
 	Lines  int    `json:"lines,omitempty"`
+	URL    string `json:"url,omitempty"` // where to see the file when the hub could not keep it (GitHub)
 }
 
 // DiffHunk is a run of rows with their context.
@@ -284,6 +292,7 @@ func checkDiffShape(d *DiffContent) []kernel.FieldError {
 		l.line("/title", d.Title, maxDiffTitle, false)
 	}
 	l.checkSource(d.Source)
+	l.checkOmitted(d.Omitted)
 	l.checkRevision("/base", d.Base, false)
 	l.checkRevision("/head", d.Head, true)
 	if d.ContextLines != nil && (*d.ContextLines < 0 || *d.ContextLines > maxDiffContext) {
@@ -351,6 +360,24 @@ func (l *fieldList) checkSource(s DiffSource) {
 	}
 }
 
+// link checks a link to show: one line, https, at most maxDiffPath characters.
+func (l *fieldList) link(field, u string) {
+	l.line(field, u, maxDiffPath, false)
+	if !strings.HasPrefix(u, "https://") {
+		l.add(field, "invalid_value", "must be an https:// link")
+	}
+}
+
+func (l *fieldList) checkOmitted(o *DiffOmitted) {
+	if o == nil {
+		return
+	}
+	if o.Files < 1 {
+		l.add("/omitted/files", "out_of_range", "must be 1 or more")
+	}
+	l.link("/omitted/url", o.URL)
+}
+
 func (l *fieldList) checkRevision(field string, r DiffRevision, isHead bool) {
 	if r.Ref != "" {
 		l.line(field+"/ref", r.Ref, maxDiffName, false)
@@ -401,6 +428,9 @@ func (l *fieldList) checkFile(at string, f DiffFile, seen map[string]bool) {
 		}
 		if f.Collapsed.Lines < 0 {
 			l.add(at+"/collapsed/lines", "negative", "must be 0 or more")
+		}
+		if f.Collapsed.URL != "" {
+			l.link(at+"/collapsed/url", f.Collapsed.URL)
 		}
 		if len(f.Hunks) > 0 {
 			l.add(at+"/hunks", "unexpected", "a collapsed file has no hunks")
@@ -484,8 +514,14 @@ func guardDiffNames(d *DiffContent, scan SecretScanner) error {
 	check("/source/worktree", d.Source.Worktree)
 	check("/base/ref", d.Base.Ref)
 	check("/head/ref", d.Head.Ref)
+	if d.Omitted != nil {
+		check("/omitted/url", d.Omitted.URL)
+	}
 	for i, f := range d.Files {
 		check(fmt.Sprintf("/files/%d/path", i), f.Path)
+		if f.Collapsed != nil {
+			check(fmt.Sprintf("/files/%d/collapsed/url", i), f.Collapsed.URL)
+		}
 		check(fmt.Sprintf("/files/%d/old_path", i), f.OldPath)
 		for j, h := range f.Hunks {
 			check(fmt.Sprintf("/files/%d/hunks/%d/header", i, j), h.Header)

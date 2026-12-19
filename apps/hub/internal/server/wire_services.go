@@ -58,6 +58,8 @@ func (d *deps) wireServices() {
 	// Artifacts (ADR-0039): kept by a thread, as visible as it is (messaging's ThreadPlace); the content lives in the data directory.
 	d.artifacts = artifactsapp.New(d.events, d.pool, artifactsapp.Deps{
 		Directory: d.identity, Admins: d.identity, Place: d.messaging.ThreadPlace, Blobs: d.blobs, Logger: d.logger,
+		// The GitHub connection is a source of diffs (#445): a pull request a thread references, opened on demand, a version on a push.
+		GitHub: githubDiffs{d.connections}, Scopes: messagingapp.TxThreads{},
 	})
 }
 
