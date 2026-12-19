@@ -181,7 +181,7 @@ func dm(t *testing.T, from *client.ClientWithResponses, handle, body string) cli
 		t.Fatalf("create_direct_conversation: %s", conv.Body)
 	}
 	msg, _ := from.PostDirectMessageWithResponse(ctx, c.Id, &client.PostDirectMessageParams{IdempotencyKey: uuid.NewString()},
-		client.PostMessageRequest{Body: body})
+		client.PostMessageRequest{Body: body, Addressed: &[]string{handle}}) // for that handle: an agent is mentioned, and woken (#833)
 	if msg.JSON201 == nil {
 		t.Fatalf("post_direct_message: %s", msg.Body)
 	}

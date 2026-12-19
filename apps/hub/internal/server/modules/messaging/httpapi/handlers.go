@@ -371,13 +371,13 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 		return nil, err
 	}
 	if req.Body.SendAt != nil {
-		v, err := h.svc.SchedulePostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, str(req.Body.Repo), *req.Body.SendAt)
+		v, err := h.svc.SchedulePostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, str(req.Body.Repo), list(req.Body.Addressed), *req.Body.SendAt)
 		if err != nil {
 			return nil, err
 		}
 		return api.PostDirectMessage202JSONResponse(toScheduledMessage(v)), nil
 	}
-	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo), list(req.Body.Addressed))
 	if err != nil {
 		return nil, err
 	}
@@ -741,6 +741,14 @@ func toThread(v app.ThreadView) api.Thread {
 func deref(s *string) string {
 	if s == nil {
 		return ""
+	}
+	return *s
+}
+
+// list is what an optional list holds: nothing when it is absent.
+func list(s *[]string) []string {
+	if s == nil {
+		return nil
 	}
 	return *s
 }

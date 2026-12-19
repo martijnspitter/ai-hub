@@ -150,7 +150,7 @@ func TestOneOpenWakeAskPerThreadAndSender(t *testing.T) {
 	ask := *first.Wake.AskId
 
 	// Bob's follow-up in the same thread joins the open ask.
-	second := itemFor(reply(t, bob, first.ThreadId, "It fails about once in ten runs.").Id)
+	second := itemFor(reply(t, bob, first.ThreadId, "@anna/agent It fails about once in ten runs.").Id)
 	if second.Wake == nil || second.Wake.State != client.InboxItemWakePending || second.Wake.AskId == nil || *second.Wake.AskId != ask {
 		t.Fatalf("the follow-up's wake: %+v (want ask %s)", second.Wake, ask)
 	}
@@ -182,7 +182,7 @@ func TestOneOpenWakeAskPerThreadAndSender(t *testing.T) {
 	}
 
 	// Once it is answered, Bob's next message is a new question.
-	third := itemFor(reply(t, bob, first.ThreadId, "Still failing.").Id)
+	third := itemFor(reply(t, bob, first.ThreadId, "@anna/agent Still failing.").Id)
 	if third.Wake == nil || third.Wake.AskId == nil || *third.Wake.AskId == ask {
 		t.Fatalf("a message after the answer: %+v", third.Wake)
 	}

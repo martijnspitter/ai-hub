@@ -36,8 +36,19 @@ func directState(ctx context.Context, q *store.Queries, sp store.Space) (domain.
 	return d, nil
 }
 
+// partyOf is p as domain.ResolveDirect knows it: a personal agent with the person it acts for. A profile that isn't
+// found is a party without an owner, with the id it has (none), which the caller never gets to use.
+func partyOf(p auth.Profile, handle string) domain.Party {
+	party := domain.Party{ID: p.ID, Handle: handle}
+	if p.OnBehalfOf != nil {
+		party.OwnerID = p.OnBehalfOf.ID
+	}
+	return party
+}
+
 // StartDirect starts a direct conversation between the actor and the people and agents named by handles,
-// or returns the one with exactly these participants (created is then false).
+// or returns the one with exactly these participants (created is then false). An agent counts as its owner
+// (ADR-0008, #833): Anna's agent writing to Bob gets the conversation of Anna and Bob.
 func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string, handles []string) (view DirectView, created bool, err error) {
 	normalized := make([]string, len(handles))
 	for i, h := range handles {
@@ -47,11 +58,15 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 	if err != nil {
 		return DirectView{}, false, err
 	}
-	resolved := make(map[string]string, len(found))
+	resolved := make(map[string]domain.Party, len(found))
 	for h, p := range found {
-		resolved[h] = p.ID
+		resolved[h] = partyOf(p, h)
 	}
-	participants, err := domain.Participants(a.ID, normalized, resolved)
+	creator, err := s.directory.Profiles(ctx, []string{a.ID})
+	if err != nil {
+		return DirectView{}, false, err
+	}
+	participants, err := domain.ResolveDirect(partyOf(creator[a.ID], ""), normalized, resolved)
 	if err != nil {
 		return DirectView{}, false, err
 	}
@@ -63,7 +78,7 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 	cmd := a.Command("create_direct_conversation", idemKey, eventstore.HashRequest(normalized))
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[started], error) {
 		existing := domain.Direct{}
-		found, err := store.New(tx).DirectWithParticipants(ctx, store.DirectWithParticipantsParams{MemberID: a.ID, Participants: participants})
+		found, err := store.New(tx).DirectWithParticipants(ctx, store.DirectWithParticipantsParams{MemberID: participants[0], Participants: participants})
 		switch {
 		case err == nil:
 			existing = domain.Direct{Exists: true, ID: found, Participants: participants}
