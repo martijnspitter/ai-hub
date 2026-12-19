@@ -738,6 +738,7 @@ const (
 	DiffCollapsedReasonGenerated DiffCollapsedReason = "generated"
 	DiffCollapsedReasonLarge     DiffCollapsedReason = "large"
 	DiffCollapsedReasonLock      DiffCollapsedReason = "lock"
+	DiffCollapsedReasonWithheld  DiffCollapsedReason = "withheld"
 )
 
 // Valid indicates whether the value is a known member of the DiffCollapsedReason enum.
@@ -752,6 +753,8 @@ func (e DiffCollapsedReason) Valid() bool {
 	case DiffCollapsedReasonLarge:
 		return true
 	case DiffCollapsedReasonLock:
+		return true
+	case DiffCollapsedReasonWithheld:
 		return true
 	default:
 		return false
@@ -3011,6 +3014,21 @@ type ArtifactDetail struct {
 	Versions []Artifact `json:"versions"`
 }
 
+// ArtifactDiffWithheldPayload The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value.
+type ArtifactDiffWithheldPayload struct {
+	ArtifactId string `json:"artifact_id"`
+	Files      *[]struct {
+		Path string `json:"path"`
+
+		// Rule The secret guard's rule that matched (its name, never the value).
+		Rule string `json:"rule"`
+	} `json:"files"`
+
+	// Source `pr:acme/web-app#812`
+	Source   string `json:"source"`
+	ThreadId string `json:"thread_id"`
+}
+
 // ArtifactKind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
 // clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
 // the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
@@ -3024,8 +3042,14 @@ type ArtifactPostedPayload struct {
 	MediaType  string  `json:"media_type"`
 	Name       string  `json:"name"`
 	Rationale  *string `json:"rationale,omitempty"`
-	Sha256     string  `json:"sha256"`
-	Size       int     `json:"size"`
+
+	// Revision The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing.
+	Revision *string `json:"revision,omitempty"`
+	Sha256   string  `json:"sha256"`
+	Size     int     `json:"size"`
+
+	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one.
+	Source     *string `json:"source,omitempty"`
 	Supersedes *string `json:"supersedes,omitempty"`
 	ThreadId   string  `json:"thread_id"`
 }
@@ -4232,7 +4256,9 @@ type DiffCardV1File struct {
 	Additions int `json:"additions"`
 
 	// Collapsed `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+	// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 	// Clients must tolerate reasons they don't know.
 	Collapsed *DiffCollapsedReason `json:"collapsed,omitempty"`
 	Deletions int                  `json:"deletions"`
@@ -4253,7 +4279,7 @@ type DiffCardV1Revision struct {
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 	Pr   *int           `json:"pr,omitempty"`
@@ -4267,13 +4293,20 @@ type DiffCollapsed struct {
 	Lines *int `json:"lines,omitempty"`
 
 	// Reason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+	// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 	// Clients must tolerate reasons they don't know.
 	Reason DiffCollapsedReason `json:"reason"`
+
+	// Url Where to see the file's change when the hub could not keep it: an `https://` link to the file on GitHub (a diff fetched from GitHub: `large`; never for `withheld`). Absent for a diff posted from a checkout.
+	Url *string `json:"url,omitempty"`
 }
 
 // DiffCollapsedReason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 // Clients must tolerate reasons they don't know.
 type DiffCollapsedReason string
 
@@ -4304,6 +4337,10 @@ type DiffContentV1 struct {
 
 	// Head One side of the diff, a base or a head.
 	Head DiffRevision `json:"head"`
+
+	// Omitted Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+	// than that. The totals in `stats` are those of the listed files only.
+	Omitted *DiffOmitted `json:"omitted,omitempty"`
 
 	// Source Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 	Source DiffSource `json:"source"`
@@ -4379,6 +4416,16 @@ type DiffLine struct {
 // DiffLineType `" "` context, `+` added, `-` removed.
 type DiffLineType string
 
+// DiffOmitted Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+// than that. The totals in `stats` are those of the listed files only.
+type DiffOmitted struct {
+	// Files How many files are not listed.
+	Files int `json:"files"`
+
+	// Url Where to see them: an `https://` link, to the pull request's files on GitHub.
+	Url string `json:"url"`
+}
+
 // DiffRevision One side of the diff, a base or a head.
 type DiffRevision struct {
 	// Dirty The head is the working tree, not a commit (uncommitted changes), so it has no `sha`. Only a head can be dirty.
@@ -4394,11 +4441,11 @@ type DiffRevision struct {
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 
-	// Pr The pull request's number (`kind: pr`, and only then).
+	// Pr The pull request's number (`kind: pr`, and only then). A `pr` diff with a `repo` is the diff of that pull request in a thread: a push to it adds a version when the org has a GitHub connection (#445).
 	Pr *int `json:"pr,omitempty"`
 
 	// Repo The repo, e.g. `acme/web-app`.
@@ -4409,7 +4456,7 @@ type DiffSource struct {
 }
 
 // DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
 
@@ -4521,6 +4568,9 @@ type EventPayloads struct {
 
 	// AgentRegistered The payload of `agent.registered` (identity module): records a new agent identity.
 	AgentRegistered *AgentRegisteredPayload `json:"agent.registered,omitempty"`
+
+	// ArtifactDiffWithheld The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value.
+	ArtifactDiffWithheld *ArtifactDiffWithheldPayload `json:"artifact.diff_withheld,omitempty"`
 
 	// ArtifactPosted The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
 	ArtifactPosted *ArtifactPostedPayload `json:"artifact.posted,omitempty"`
@@ -5019,6 +5069,12 @@ type FinishSubAgentRequest struct {
 
 	// State How a sub-agent ended.
 	State SubAgentEndState `json:"state"`
+}
+
+// GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
+type GetPullRequestDiffRequest struct {
+	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version).
+	Link string `json:"link"`
 }
 
 // Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
@@ -10511,6 +10567,23 @@ type UpdateThreadOverviewParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetPullRequestDiffParams defines parameters for GetPullRequestDiff.
+type GetPullRequestDiffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -10832,6 +10905,9 @@ type SetThreadNotifyJSONRequestBody = SetNotifyRequest
 
 // UpdateThreadOverviewJSONRequestBody defines body for UpdateThreadOverview for application/json ContentType.
 type UpdateThreadOverviewJSONRequestBody = UpdateThreadOverviewRequest
+
+// GetPullRequestDiffJSONRequestBody defines body for GetPullRequestDiff for application/json ContentType.
+type GetPullRequestDiffJSONRequestBody = GetPullRequestDiffRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -11607,7 +11683,8 @@ type ClientInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+	// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 	// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 	// withdrew or switched, #738; an offer holds its prompts).
 	//
@@ -14751,6 +14828,72 @@ type ClientInterface interface {
 	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
 	UpdateThreadOverview(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPullRequestDiffWithBody Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiffWithBody(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullRequestDiff Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiff(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkThreadReadWithBody Mark a thread read
 	//
 	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
@@ -14963,7 +15106,8 @@ type ClientInterface interface {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 // `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 // withdrew or switched, #738; an offer holds its prompts).
 //
@@ -20277,6 +20421,92 @@ func (c *Client) UpdateThreadOverviewWithBody(ctx context.Context, threadId Thre
 // Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
 func (c *Client) UpdateThreadOverview(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateThreadOverviewRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullRequestDiffWithBody Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *Client) GetPullRequestDiffWithBody(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullRequestDiffRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullRequestDiff Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *Client) GetPullRequestDiff(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullRequestDiffRequest(c.Server, threadId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -31531,6 +31761,99 @@ func NewUpdateThreadOverviewRequestWithBody(server string, threadId ThreadId, pa
 	return req, nil
 }
 
+// NewGetPullRequestDiffRequest calls the generic GetPullRequestDiff builder with application/json body
+func NewGetPullRequestDiffRequest(server string, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGetPullRequestDiffRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewGetPullRequestDiffRequestWithBody constructs an http.Request for the GetPullRequestDiff method, with any body, and a specified content type
+func NewGetPullRequestDiffRequestWithBody(server string, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/pull-request-diff"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
 func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -32304,7 +32627,8 @@ type ClientWithResponsesInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+	// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 	// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 	// withdrew or switched, #738; an offer holds its prompts).
 	//
@@ -35631,6 +35955,72 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
 	UpdateThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateThreadOverviewResponse, error)
+
+	// GetPullRequestDiffWithBodyWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiffWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error)
+
+	// GetPullRequestDiffWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiffWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error)
 
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
@@ -43555,6 +43945,54 @@ func (r UpdateThreadOverviewResponse) ContentType() string {
 	return ""
 }
 
+type GetPullRequestDiffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArtifactDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullRequestDiffResponse) GetJSON200() *ArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullRequestDiffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullRequestDiffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullRequestDiffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullRequestDiffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullRequestDiffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkThreadReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -44001,7 +44439,8 @@ func (r GetWorkStatusResponse) ContentType() string {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 // `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 // withdrew or switched, #738; an offer holds its prompts).
 //
@@ -48635,6 +49074,84 @@ func (c *ClientWithResponses) UpdateThreadOverviewWithResponse(ctx context.Conte
 		return nil, err
 	}
 	return ParseUpdateThreadOverviewResponse(rsp)
+}
+
+// GetPullRequestDiffWithBodyWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *ClientWithResponses) GetPullRequestDiffWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error) {
+	rsp, err := c.GetPullRequestDiffWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullRequestDiffResponse(rsp)
+}
+
+// GetPullRequestDiffWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *ClientWithResponses) GetPullRequestDiffWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error) {
+	rsp, err := c.GetPullRequestDiff(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullRequestDiffResponse(rsp)
 }
 
 // MarkThreadReadWithBodyWithResponse Mark a thread read
@@ -54281,6 +54798,39 @@ func ParseUpdateThreadOverviewResponse(rsp *http.Response) (*UpdateThreadOvervie
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest OverviewContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullRequestDiffResponse parses an HTTP response from a GetPullRequestDiffWithResponse call
+func ParseGetPullRequestDiffResponse(rsp *http.Response) (*GetPullRequestDiffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullRequestDiffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArtifactDetail
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

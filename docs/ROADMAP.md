@@ -258,7 +258,14 @@ says the grip is back.
     **Web (with #754 part 2):** one mapping for both: the label is `status`, the tone and glyph come from `state_type`, never
     the name (waiting quiet, started accent, completed success, not planned, duplicate or canceled quiet with the check); a
     status of a kind the web doesn't know keeps its word with the open or closed look, and no status says open or closed;
-  - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
+  - **the diff view of a pull request, from the connection** (#445, server and spec; the web action is the next slice): on demand, not a card per
+    link: `get_pull_request_diff` takes a thread and a pull request it references (a URL, `owner/repo#12`, `#12`), and when the thread holds no
+    diff of it the hub reads its files through the App (read-only), stores a `diff@1` artifact authored by the hub (`source.kind: pr`) and returns
+    it; otherwise it returns the stored one and fetches nothing. A `synchronize` delivery adds a **version** (a reactor, `artifacts.pull_request_versions`)
+    in every thread that holds one. The secret guard works **per file** here: a hit **withholds the file** (`collapsed.reason: withheld`, path and
+    counts kept) and `artifact.diff_withheld` tells the admin (audit log); GitHub's limits (no patch, over 2,000 rows, a very long line, the 2 MiB, more
+    than 500 files: `omitted`) arrive collapsed with a link (`collapsed.url`). Without a connection: 409 `github_not_connected`. A commit link and
+    `hub diff get` are not in this slice (commits aren't indexed as thread references yet);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013). No issues filed yet.
 - **Linear** (epic #422):
@@ -390,7 +397,7 @@ has added its own command without changing the hub.
   in the thread, the panel beside it (`?panel=diff:<id>`) and the full page `/threads/<thread>/diff/<art_…>`, a file tree beside
   every file in one scroll, unified or split, viewed marks (this browser), versions ("v2 of 2", a new one arrives live).
   Left in #443: comparing two versions. Then anchored comments and "ask my agent about this" (#444); from the GitHub
-  connector: #445 (M3).
+  connector: #445 (M3; the server is in, see M3).
 - Editing a document together, people and agents.
 - Later, possibly a whiteboard.
 

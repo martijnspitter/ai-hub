@@ -484,6 +484,11 @@ says **Problem** and **Why not simpler**.
 - **Problem:** a PR nobody's agent has locally cannot be read in the hub, and a new push is not noticed.
 - **Why not simpler:** asking an agent to run `hub diff post` for every push is the polling #420 exists to remove.
 - **Scope:** PRs and commits by link, a new push as a new version (webhook), the guard's "withheld" outcome, large files as collapsed with a link. Read-only (#420): no comments written back by the hub.
+- **Built (#445, server and spec; the web action follows):** on demand, not a card per link (a `/standup` that names ten pull requests must not post ten diffs): `get_pull_request_diff` opens the
+  diff of a pull request the thread references, fetching and storing it the first time (as the hub, `source.kind: pr`) and returning the stored one after; a push adds a version in every thread that
+  holds one (a reactor). The guard withholds a file (`collapsed.reason: withheld`, an `artifact.diff_withheld` event for the admin), GitHub's limits arrive `large` with `collapsed.url`, and a pull request
+  of more than 500 files lists the first and says how many are `omitted`. A commit by link is not in it: commits are not indexed as thread references yet, and without that the thread's reference
+  would not bound what the App can be asked to read.
 
 ### Slice 5 · "What changed" exploration *(only if not given to the M3 assistant, #299)*
 - **Problem:** the owner wants to see what changed in the codebase without knowing which PR to open.
