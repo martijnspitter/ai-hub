@@ -12,6 +12,9 @@ export default defineConfig({
 	// A missing baseline fails under CI instead of being written and passing (#477).
 	updateSnapshots: process.env.CI ? "none" : "missing",
 	retries: process.env.CI ? 1 : 0,
+	// The runner has 4 vCPUs and Playwright's default is half of them; a test mostly waits on the page, so a worker per core
+	// keeps them busy (#827).
+	...(process.env.CI ? { workers: 4 } : {}),
 	// CI also writes the JSON report that scripts/flaky-report.mjs (`make e2e-flaky`) reads: a test that passed on retry
 	// is otherwise a green run (#473).
 	reporter: process.env.CI
