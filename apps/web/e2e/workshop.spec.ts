@@ -37,6 +37,7 @@ const groupRoots = {
 	"new-thread": "#workshop-new-thread",
 	scheduled: "#workshop-scheduled",
 	"split-button": "#workshop-split-button",
+	addressed: "#workshop-addressed",
 	designs: "#workshop-designs",
 	diffs: "#workshop-diffs",
 	onboarding: "#workshop-onboarding",
@@ -472,6 +473,40 @@ for (const theme of themes) {
 			await shoot(sheet, `workshop-split-button-sheet-${theme}.png`, info);
 			await later.click();
 			await expect(sheet).toBeHidden();
+		});
+
+		// The addressed chip (#833): "For Anna's agent" above a composer's input, one per agent, each removable by a button that
+		// names what removing does. On a phone the chips wrap and the buttons are 44px.
+		test("addressed chip: one agent, several, and the same on a phone", async ({ page }, info) => {
+			await open(page, theme, "addressed");
+			const specimens = page.locator("#workshop-addressed");
+			const states = specimens.locator('[data-specimen-part="states"]');
+			const several = states.locator('[data-state="several"]');
+			const chips = (name: string) =>
+				states.locator(`[data-state="${name}"]`).getByRole("list", { name: "This message is for" });
+
+			await expect(chips("one").getByText("For Anna's agent")).toBeVisible();
+			await expect(chips("several").getByRole("listitem")).toHaveText([
+				"For Anna's agent",
+				"For Bob's agent",
+				"For Carol's agent",
+			]);
+			await expect(
+				chips("one").getByRole("button", {
+					name: "Remove: this message is no longer for Anna's agent",
+				}),
+			).toBeEnabled();
+			await animationsDone(page);
+			await shoot(states, `workshop-addressed-states-${theme}.png`, info);
+
+			await page.setViewportSize({ width: 390, height: 844 });
+			const remove = several.getByRole("button", {
+				name: "Remove: this message is no longer for Carol's agent",
+			});
+			expect((await remove.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+			expect((await remove.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+			await animationsDone(page);
+			await shoot(several, `workshop-addressed-phone-${theme}.png`, info);
 		});
 
 		// Send later (#309): the time picker and the Scheduled list in each of their states. The zone and the moment the

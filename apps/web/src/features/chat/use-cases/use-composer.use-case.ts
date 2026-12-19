@@ -10,6 +10,7 @@ import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useAddressed } from "@/features/addressed";
 import { useSlashCommands } from "@/features/extensions";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
 import { useMentionableAgents } from "@/features/profiles";
@@ -49,6 +50,9 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 	const me = useChatMeRepository();
 	const people = usePeopleRepository();
 	const agents = useMentionableAgents();
+	const conversationId =
+		target?.kind === "direct" && threadId === null ? target.conversationId : null;
+	const addressed = useAddressed({ conversationId, people, ownAgent: me?.agent.handle ?? null });
 	const unread = useUnreadRepository();
 	// A reply to the thread of an open text ask for you answers the newest one (#271), unless you say it doesn't.
 	const asksHere = useThreadTextAsksRepository(threadId);
@@ -140,6 +144,7 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 					threadId,
 					body,
 					author: me.actor,
+					addressed: addressed.handles,
 					...(threadId && answersAskId ? { answersAskId } : {}),
 				}),
 			),
@@ -168,6 +173,7 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 					threadId,
 					body,
 					author: me.actor,
+					addressed: addressed.handles,
 					sendAt: input.sendAt,
 				}),
 				// The picker shows a refusal itself.
@@ -241,8 +247,10 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 			answers: toReplyAnswers(asksHere, asker?.display_name ?? null, withoutAnswer),
 			later,
 			sendMenu,
+			addressed: addressed.viewModel,
 		},
 		handlers: {
+			onRemoveAddressed: (handle: string) => addressed.change(handle),
 			onSchedule: schedule,
 			onToggleAnswer: () =>
 				void actions.runById(
