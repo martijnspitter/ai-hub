@@ -250,6 +250,11 @@ says the grip is back.
     for a pull request (label | state | CI) and a rail for an issue, GitHub and Linear alike (the circle dot, the check once
     closed); links in messages, the Overview's "Pull requests and issues" and the hub's event lines show one tag instead of
     a badge or two);
+  - the reference tag shows the item's title, cut at a max width (#835, done; web only): `label | title | state | CI`, one line, an
+    ellipsis at `--reference-title-max` (24ch) and by the width the line has, the title first, then the repo, never the number, state or CI;
+    the full title is the tooltip and in the accessible name; no title (unknown, withheld) leaves the tag as it was; live with
+    `thread.linked_item_changed`. One look everywhere: messages, the Overview, event lines, the command result card and the `⌘K` picker
+    draw it in the tag and nowhere beside it.
   - the tag shows a GitHub issue's status (*In progress*, *In review*), as a Linear issue's already does (#761, done).
     **Server (API 0.4.29, migration 00081):** `issue.status` (name and category) from every `issues` delivery, the
     `status_changed` action and the reconciliation fetch, kept on the linked item (a stale delivery doesn't overwrite a newer one)

@@ -123,10 +123,9 @@ export interface RunCommandRequest {
 export interface ReferenceOptionViewModel {
 	/** What picking it sends: its short form (`acme/web-app#812`, `ENG-1234`). */
 	readonly value: string;
-	readonly title: string | null;
 	/** `acme/web-app#12`, `linear:ENG-1234`: marks the tag's state and CI parts. */
 	readonly itemKey: string;
-	/** Its kind, state and CI as the one reference tag (#729), as the Overview shows it. */
+	/** Its kind, title, state and CI as the one reference tag (#729, #835), as the Overview shows it. */
 	readonly tag: ReferenceTagViewModel;
 	readonly selected: boolean;
 }

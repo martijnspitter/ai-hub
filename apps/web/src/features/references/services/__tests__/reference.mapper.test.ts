@@ -8,7 +8,7 @@ const ref: OverviewReference = {
 	number: 12,
 	url: "https://github.com/acme/web-app/pull/12",
 	label: "acme/web-app#12",
-	title: "Retry migration",
+	title: null,
 	state: "merged",
 	source: null,
 	author: null,
@@ -31,6 +31,7 @@ const pullLabel = {
 	providerLabel: "GitHub",
 	label: { repo: "web-app", number: "#12" },
 	name: "acme/web-app#12, pull request on GitHub",
+	title: null,
 } as const;
 
 const issueLabel = {
@@ -40,6 +41,7 @@ const issueLabel = {
 	providerLabel: "GitHub",
 	label: { repo: "", number: "#12" },
 	name: "acme/web-app#12, issue on GitHub",
+	title: null,
 } as const;
 
 const linearLabel = {
@@ -49,20 +51,28 @@ const linearLabel = {
 	providerLabel: "Linear",
 	label: { repo: "", number: "ENG-1234" },
 	name: "ENG-1234, issue on Linear",
+	title: null,
 } as const;
 
 describe("referenceRow", () => {
-	it("names the title the card gave, links to the page, and keys the tag by repo and number", () => {
+	it("links to the page and keys the tag by repo and number", () => {
 		expect(referenceRow(ref)).toMatchObject({
-			title: "Retry migration",
 			url: "https://github.com/acme/web-app/pull/12",
 			itemKey: "acme/web-app#12",
 		});
 		expect(referenceRow(ref).tag.kindLabel).toBe("Pull request");
 		expect(referenceRow({ ...ref, kind: "either", state: "unknown", title: null })).toMatchObject({
 			tag: { kind: "either", kindLabel: "Pull request or issue", state: null },
-			title: null,
 		});
+	});
+
+	it("puts the title in the tag, not beside it (#835)", () => {
+		const row = referenceRow({ ...ref, title: "Retry migration" });
+		expect(row.tag).toMatchObject({
+			title: "Retry migration",
+			name: "acme/web-app#12 Retry migration, pull request on GitHub",
+		});
+		expect(row).not.toHaveProperty("title");
 	});
 
 	describe("live state (#636)", () => {
@@ -104,6 +114,55 @@ describe("referenceRow", () => {
 	});
 });
 
+describe("the title in the tag (#835)", () => {
+	const titled = { ...ref, title: "Retry migration" };
+
+	it("is drawn after the label and is in the full name, for a pull request, an issue and a Linear issue", () => {
+		expect(referenceTag(titled)).toMatchObject({
+			title: "Retry migration",
+			name: "acme/web-app#12 Retry migration, pull request on GitHub",
+		});
+		expect(referenceTag({ ...titled, kind: "issue" })).toMatchObject({
+			title: "Retry migration",
+			name: "acme/web-app#12 Retry migration, issue on GitHub",
+		});
+		expect(
+			referenceTag({ ...titled, kind: "issue", provider: "linear", repo: "ENG", number: 1234 }),
+		).toMatchObject({
+			title: "Retry migration",
+			name: "ENG-1234 Retry migration, issue on Linear",
+		});
+	});
+
+	it("is none while the hub doesn't know it: the tag as it was, no gap", () => {
+		for (const title of [null, "", "   "]) {
+			const tag = referenceTag({ ...ref, title });
+			expect(tag.title).toBeNull();
+			expect(tag.name).toBe("acme/web-app#12, pull request on GitHub");
+		}
+	});
+
+	it("is none when it was withheld, whatever the item carries", () => {
+		const tag = referenceTag({ ...titled, withheld: ["title"] });
+		expect(tag.title).toBeNull();
+		expect(tag.name).toBe("acme/web-app#12, pull request on GitHub");
+		// Another withheld field leaves the title alone.
+		expect(referenceTag({ ...titled, withheld: ["author"] }).title).toBe("Retry migration");
+	});
+
+	it("follows a rename: the tag of the changed item has the new title", () => {
+		const renamed = referenceTag({ ...titled, title: "Retry the migration" });
+		expect(renamed).toMatchObject({
+			title: "Retry the migration",
+			name: "acme/web-app#12 Retry the migration, pull request on GitHub",
+		});
+	});
+
+	it("is in the tags of the links in a message", () => {
+		expect(toReferenceStates([titled])["acme/web-app#12"]?.tag.title).toBe("Retry migration");
+	});
+});
+
 describe("toReferenceStates", () => {
 	it("lists the tags of the items whose state the hub knows by repo and number, for the links in messages", () => {
 		const unknown = { ...ref, repo: "Acme/Api", number: 7, state: "unknown" };
@@ -140,6 +199,7 @@ describe("toReferenceStates", () => {
 					providerLabel: "Linear",
 					label: { repo: "", number: "ENG-1234" },
 					name: "ENG-1234, issue on Linear",
+					title: null,
 					state: { label: "In progress", tone: "accent", icon: "issue" },
 					ci: null,
 				},

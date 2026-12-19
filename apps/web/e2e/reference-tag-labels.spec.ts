@@ -1,7 +1,8 @@
 // Short reference tag labels (#754) and an issue's status in its tag (#761). A tag reads as its provider's mark and
 // `web-app#812`, `#826` or `ENG-1235`; the full name is its tooltip and its link's accessible name. At the Overview's
 // width the number is never cut: a long repo name is cut first. An issue's status shows in the provider's word, its look
-// from its kind (`state_type`), and moves live with `thread.linked_item_changed`.
+// from its kind (`state_type`), and moves live with `thread.linked_item_changed`. The items have no title here, so the
+// tags are the labels alone: `reference-tag-titles.spec.ts` has the title (#835).
 import type { components } from "../src/shared/api/schema.gen";
 import { expect, type Locator, type Page, test } from "./fixtures";
 import {
@@ -42,7 +43,6 @@ const pull: Reference = {
 	number: 812,
 	url: prUrl,
 	label: `${longRepo}#812`,
-	title: "Fix the login redirect",
 	state: "open",
 	source: "webhook",
 	provider: "github",
@@ -56,7 +56,6 @@ const issue: Reference = {
 	number: 826,
 	url: issueUrl,
 	label: "acme/web-app#826",
-	title: "Login redirect loops",
 	state: "open",
 	source: "webhook",
 	provider: "github",
@@ -71,7 +70,6 @@ const linear: Reference = {
 	number: 1235,
 	url: linearUrl,
 	label: "ENG-1235",
-	title: "Roll out the login fix",
 	state: "closed",
 	source: "webhook",
 	provider: "linear",
@@ -164,7 +162,7 @@ test("an issue's tag shows its status in the provider's word with its kind's loo
 		repository: "acme/web-app",
 		number: 826,
 		kind: "issue",
-		title: "Login redirect loops",
+		title: "",
 		state: "closed",
 		previous_state: "open",
 		change: "closed",

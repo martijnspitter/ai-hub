@@ -208,7 +208,10 @@ interface ExternalEventCardViewModel {
 		/** "edited": the comment changed after it was posted; null otherwise. */
 		readonly edited: string | null;
 	} | null;
-	/** The item's title; null when it held a secret (`titleWithheld`) or the card has none. */
+	/**
+	 * The item's title as a line under the entry: only a Linear comment's (it has no tag); any other entry's title is in its
+	 * tag (#835). Null when it held a secret (`titleWithheld`) or the card has none.
+	 */
 	readonly title: string | null;
 	/** "withheld: secret detected" in place of the title; null otherwise. */
 	readonly withheld: string | null;

@@ -47,7 +47,7 @@ function UnlinkButton({ threadId, issue }: { threadId: string; issue: string }) 
 
 /**
  * The Overview's "Pull requests and issues" (#364, #636): each as one reference tag with its state and CI (#729), its
- * kind and title, who opened it and who was asked to review, how it was linked, and "withheld: secret detected" where a
+ * kind (its title is in the tag, #835), who opened it and who was asked to review, how it was linked, and "withheld: secret detected" where a
  * field held a secret. `note` is the quiet "No live events". A Linear issue shows its status in its tag, who it is assigned to and its priority,
  * and can be unlinked from `threadId` (#643).
  */
@@ -76,10 +76,7 @@ export function ReferencesBodyView({
 							</ReferenceTag>
 							{row.linearKey && <UnlinkButton threadId={threadId} issue={row.linearKey} />}
 						</span>
-						<span className="text-ink-muted text-xs">
-							{row.tag.kindLabel}
-							{row.title && ` · ${row.title}`}
-						</span>
+						<span className="text-ink-muted text-xs">{row.tag.kindLabel}</span>
 						{row.linearFacts && <span className="text-ink-muted text-xs">{row.linearFacts}</span>}
 						{row.people && <span className="text-ink-muted text-xs">{row.people}</span>}
 						{row.linkedBy && <span className="text-ink-muted text-xs">{row.linkedBy}</span>}
