@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { DiffBannerView } from "@/features/diff-code";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -92,6 +93,9 @@ function PageHeader({
 			<h1 className="min-w-0 truncate font-semibold">{viewModel.title}</h1>
 			<span className="text-ink-muted text-xs">{viewModel.repo}</span>
 			<Badge>{viewModel.source}</Badge>
+			<span className="text-ink-muted text-xs max-md:hidden" data-diff-author>
+				{viewModel.author}
+			</span>
 			<Versions viewModel={viewModel} />
 			<span className="text-ink-muted text-xs max-md:hidden">{viewModel.range}</span>
 			<span className="ml-auto flex items-center gap-3">
@@ -135,6 +139,8 @@ function PanelHeader({ viewModel }: { viewModel: DiffViewModel }) {
 				{viewModel.title}
 			</p>
 			<p className="flex flex-wrap items-center gap-x-3 text-ink-muted text-xs">
+				<span>{viewModel.repo}</span>
+				<span data-diff-author>{viewModel.author}</span>
 				<span>{viewModel.stats}</span>
 				<span>{translate("diffs.mode.unified")}</span>
 				<span className="truncate" title={viewModel.range}>
@@ -176,6 +182,8 @@ export function DiffBodyView({
 			) : (
 				<PanelHeader viewModel={viewModel} />
 			)}
+			{viewModel.newer && <DiffBannerView banner={viewModel.newer} name="newer" />}
+			{viewModel.omitted && <DiffBannerView banner={viewModel.omitted} name="omitted" />}
 			{(surface === "panel" || viewModel.narrow) && <DiffSwitcherView viewModel={viewModel} />}
 			<div className="flex min-h-0 flex-1">
 				{surface === "page" && !viewModel.narrow && <DiffTreeView viewModel={viewModel} />}

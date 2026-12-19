@@ -16,6 +16,9 @@ type DiffCardV1 = components["schemas"]["DiffCardV1"];
 
 const mediaType = "application/vnd.ai-hub.diff+json";
 
+/** Who posts a diff fetched from the GitHub connection (#445): the hub itself. */
+const hubActor = { type: "system", id: "sys_hub", handle: "hub", display_name: "Hub" } as const;
+
 function problem(status: number, code: string, title: string) {
 	return {
 		status,
@@ -30,7 +33,7 @@ function artifact(diff: FixtureDiff): Artifact {
 		id: diff.id,
 		kind: "diff",
 		thread_id: "msg_root",
-		author: annasAgent,
+		author: diff.author === "hub" ? hubActor : annasAgent,
 		name: diff.content.title ?? "A diff",
 		media_type: mediaType,
 		size: JSON.stringify(diff.content).length,
@@ -47,11 +50,19 @@ interface DiffsMock {
 	readonly contentAsked: string[];
 	/** The hub now has a third version of the small diff (`artifact.posted` is the test's to publish). */
 	addSmallVersion(): void;
+	/** A push to the pull request: the hub now has its second version (`artifact.posted` is the test's to publish). */
+	pushPullRequest(): void;
 }
 
 /** Answers the two artifact reads for the fixture diffs, a withdrawn diff (`art_withdrawn`) and a design (`art_design`). */
 export async function mockDiffs(page: Page): Promise<DiffsMock> {
 	const diffs = new Map(fixtureDiffs.map((diff) => [diff.id, diff]));
+	// The pull request fetched from GitHub starts with its first version only; `pushPullRequest` adds the second (#445).
+	const pullRequest = ["art_fixture_pr_1", "art_fixture_pr_2"];
+	for (const id of pullRequest) {
+		const held = diffs.get(id) as FixtureDiff;
+		diffs.set(id, { ...held, versions: pullRequest.slice(0, 1) });
+	}
 	const contentAsked: string[] = [];
 	const idOf = (url: string) => decodeURIComponent(new URL(url).pathname.split("/")[3] ?? "");
 
@@ -110,6 +121,11 @@ export async function mockDiffs(page: Page): Promise<DiffsMock> {
 	});
 	return {
 		contentAsked,
+		pushPullRequest() {
+			for (const id of pullRequest) {
+				diffs.set(id, { ...(diffs.get(id) as FixtureDiff), versions: pullRequest });
+			}
+		},
 		addSmallVersion() {
 			const chain = ["art_fixture_small_1", "art_fixture_small_2", "art_fixture_small_3"];
 			const small = diffs.get("art_fixture_small_2") as FixtureDiff;

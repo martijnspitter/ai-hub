@@ -129,9 +129,9 @@ describe("toDiffDocument", () => {
 			null,
 			null,
 			null,
-			{ reason: "lock", lines: 800 },
-			{ reason: "generated", lines: 52 },
-			{ reason: "binary", lines: null },
+			{ reason: "lock", lines: 800, url: null },
+			{ reason: "generated", lines: 52, url: null },
+			{ reason: "binary", lines: null, url: null },
 		]);
 		expect(files.every((f) => (f.collapsed ? f.hunks.length === 0 : true))).toBe(true);
 	});
@@ -143,7 +143,7 @@ describe("toDiffDocument", () => {
 			files: [{ ...content.files[3], collapsed: { reason: "huge" } }],
 		});
 		expect(document?.source.kind).toBe("other");
-		expect(document?.files[0]?.collapsed).toEqual({ reason: "other", lines: null });
+		expect(document?.files[0]?.collapsed).toEqual({ reason: "other", lines: null, url: null });
 	});
 
 	it("is null for what isn't a diff or can't be drawn: HTML, another version, an unknown status", () => {
@@ -152,6 +152,79 @@ describe("toDiffDocument", () => {
 		expect(toDiffDocument({ ...content, files: undefined })).toBeNull();
 		expect(
 			toDiffDocument({ ...content, files: [{ ...content.files[0], status: "T" }] }),
+		).toBeNull();
+	});
+});
+
+// What a pull request fetched from the GitHub connection adds (#445): `withheld`, a link to the file on GitHub and `omitted`.
+describe("toDiffDocument of a pull request from GitHub", () => {
+	const github = {
+		...content,
+		source: { kind: "pr", repo: "acme/web-app", pr: 812 },
+		stats: { files: 3, additions: 20, deletions: 2, collapsed: 2 },
+		files: [
+			content.files[0],
+			{
+				path: "config/prod.ts",
+				status: "M",
+				additions: 4,
+				deletions: 1,
+				collapsed: { reason: "withheld", lines: 5, url: "https://github.com/acme/web-app/x" },
+				hunks: [],
+			},
+			{
+				path: "data/export.json",
+				status: "M",
+				additions: 4000,
+				deletions: 812,
+				collapsed: {
+					reason: "large",
+					lines: 4812,
+					url: "https://github.com/acme/web-app/pull/812/files#diff-1",
+				},
+				hunks: [],
+			},
+		],
+		omitted: { files: 20, url: "https://github.com/acme/web-app/pull/812/files" },
+	};
+
+	it("keeps the pull request, a withheld file with no link, a large file's link and the omitted count", () => {
+		const document = toDiffDocument(github);
+		expect(document?.source).toMatchObject({ kind: "pr", repo: "acme/web-app", pr: 812 });
+		expect(document?.files.map((f) => f.collapsed)).toEqual([
+			null,
+			{ reason: "withheld", lines: 5, url: null },
+			{
+				reason: "large",
+				lines: 4812,
+				url: "https://github.com/acme/web-app/pull/812/files#diff-1",
+			},
+		]);
+		expect(document?.omitted).toEqual({
+			files: 20,
+			url: "https://github.com/acme/web-app/pull/812/files",
+		});
+	});
+
+	it("keeps only an https link, whatever the document says", () => {
+		const document = toDiffDocument({
+			...github,
+			files: [
+				{
+					...github.files[2],
+					collapsed: { reason: "large", url: "javascript:alert(1)" },
+				},
+			],
+			omitted: { files: 3, url: "http://github.com/acme/web-app/pull/812/files" },
+		});
+		expect(document?.files[0]?.collapsed?.url).toBeNull();
+		expect(document?.omitted).toBeNull();
+	});
+
+	it("has nothing omitted when the document says nothing, or says none", () => {
+		expect(toDiffDocument(content)?.omitted).toBeNull();
+		expect(
+			toDiffDocument({ ...github, omitted: { files: 0, url: "https://github.com/x" } })?.omitted,
 		).toBeNull();
 	});
 });

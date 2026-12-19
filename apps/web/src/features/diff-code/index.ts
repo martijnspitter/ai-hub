@@ -8,8 +8,10 @@ export {
 	toDiffDocument,
 } from "./adapters/diff-document.adapter";
 export { diffCodeFeature } from "./diff-code.feature";
+export { toNewerVersionBanner, toOmittedBanner } from "./services/diff-banners.mapper";
 export { hunksHeight, toHunkViewModel } from "./services/diff-rows.mapper";
 export type {
+	DiffBannerViewModel,
 	DiffHunkViewModel,
 	DiffMode,
 } from "./types/diff-code.types";
@@ -20,4 +22,5 @@ export type {
 	DiffFileStatus,
 	DiffSourceKind,
 } from "./types/diff-document.types";
+export { DiffBannerView } from "./views/diff-banner.view";
 export { DiffHunkView } from "./views/diff-hunk.view";

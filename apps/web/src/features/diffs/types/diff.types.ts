@@ -1,11 +1,18 @@
 // The diff view's model (#443, ADR-0036): a diff as the view draws it (the artifact's chain and the document of its
 // content, `diff-code`), what a view keeps locally, and the view models.
 
-import type { DiffDocument, DiffHunkViewModel, DiffMode } from "@/features/diff-code";
+import type {
+	DiffBannerViewModel,
+	DiffDocument,
+	DiffHunkViewModel,
+	DiffMode,
+} from "@/features/diff-code";
 import type { DiffSearch } from "@/shared/lib/panel";
 /** A diff as the view draws it: its artifact (`get_artifact`) and its document (`get_artifact_content`). */
 export interface DiffRecord {
 	readonly id: string;
+	/** Who posted it, as the artifact says: a person, their agent, or the hub itself for a diff fetched from GitHub (#445). */
+	readonly author: string;
 	readonly document: DiffDocument;
 	/** The ids of its versions, oldest first, itself included. */
 	readonly versions: readonly string[];
@@ -79,8 +86,12 @@ export interface DiffFileViewModel {
 }
 
 export interface DiffNoteViewModel {
-	/** "Lock file · 800 lines not shown". */
+	/** "Lock file · 800 lines not shown"; "Withheld: a secret was detected" (#445). */
 	readonly text: string;
+	/** A withheld file's note is a warning; every other is quiet. */
+	readonly tone: "quiet" | "warning";
+	/** The file on GitHub (a fetched diff's large file, #445): an external link; null for any other note. */
+	readonly link: { readonly label: string; readonly href: string } | null;
 }
 
 export type DiffTreeRowViewModel =
@@ -110,7 +121,10 @@ export interface DiffViewModel {
 	/** Why a `failed` view failed, in words; empty otherwise. */
 	readonly failure: string;
 	readonly title: string;
+	/** `acme/web-app`, and `#812` after it for a pull request (#445). */
 	readonly repo: string;
+	/** "Posted by Anna's agent", "Posted by Hub": the artifact's author. */
+	readonly author: string;
 	/** "worktree", "commit", "pull request"… */
 	readonly source: string;
 	/** "main@4e1c9d2 → agent/export-retry (uncommitted)". */
@@ -120,6 +134,8 @@ export interface DiffViewModel {
 	/** "v2 of 2"; empty without versions. */
 	readonly versionLabel: string;
 	readonly versions: readonly DiffLinkViewModel[];
+	/** A version newer than the one on screen exists (a push, #445): its link, no polling; null on the newest. */
+	readonly newer: DiffBannerViewModel | null;
 	/** "Viewed 2/6". */
 	readonly viewedLabel: string;
 	/** The mode drawn: what was asked for, unless the width forces unified. */
@@ -137,6 +153,8 @@ export interface DiffViewModel {
 	readonly fullWidthHref: string | null;
 	/** The thread without the panel; null on the full page. */
 	readonly closeHref: string | null;
+	/** "20 more files are on GitHub" with its link: a pull request of over 500 files (#445); null when every file is listed. */
+	readonly omitted: DiffBannerViewModel | null;
 	readonly tree: readonly DiffTreeRowViewModel[];
 	/** The tree's "Collapsed · 2" section: its rows (files that are collapsed by rule). */
 	readonly collapsedTree: readonly DiffTreeRowViewModel[];

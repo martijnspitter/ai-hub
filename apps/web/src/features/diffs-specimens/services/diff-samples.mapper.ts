@@ -6,7 +6,7 @@ import { fixtureDiffs } from "../types/diff-fixtures";
 
 /** One specimen: what it shows, its frame (a CSS width and height) and the view model of the surface it is drawn on. */
 interface DiffSpecimen {
-	readonly key: "tree" | "panel" | "collapsed" | "phone";
+	readonly key: "tree" | "panel" | "collapsed" | "github" | "phone";
 	readonly caption: string;
 	readonly surface: "page" | "panel";
 	readonly frame: string;
@@ -26,7 +26,12 @@ function recordOf(id: string): DiffRecord {
 	if (!fixture || !document) {
 		throw new Error(`diffs-specimens: no fixture ${id}`);
 	}
-	return { id, document, versions: fixture.versions };
+	return {
+		id,
+		author: fixture.author === "hub" ? "Hub" : "Anna's agent",
+		document,
+		versions: fixture.versions,
+	};
 }
 
 const thread = {
@@ -90,6 +95,18 @@ function cardOf(record: DiffRecord): DiffCardViewModel {
 export function diffSpecimens(): DiffSpecimens {
 	const small = recordOf("art_fixture_small_2");
 	const large = recordOf("art_fixture_large");
+	// A pull request fetched from GitHub, on its first version while a push has made the second (#445).
+	// Its new file and the collapsed ones: the notes are what this specimen is about, so they sit in view.
+	const fetched = recordOf("art_fixture_pr_1");
+	const github: DiffRecord = {
+		...fetched,
+		document: {
+			...fetched.document,
+			files: fetched.document.files.filter(
+				(file) => file.path === "src/jobs/retry.ts" || file.collapsed !== null,
+			),
+		},
+	};
 	const collapsedOnly: DiffRecord = {
 		...large,
 		document: {
@@ -125,6 +142,13 @@ export function diffSpecimens(): DiffSpecimens {
 				surface: "page",
 				frame: "h-[34rem] w-full max-w-6xl",
 				viewModel: view(collapsedOnly, "page"),
+			},
+			{
+				key: "github",
+				caption: translate("diffs.specimens.github"),
+				surface: "page",
+				frame: "h-[40rem] w-full max-w-6xl",
+				viewModel: view(github, "page", { file: "config/prod.ts" }),
 			},
 			{
 				key: "phone",

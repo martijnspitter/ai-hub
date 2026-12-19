@@ -56,3 +56,10 @@ export interface DiffHunkViewModel {
 	/** The hunk's lines in order, for highlighting them as code. */
 	readonly code: string;
 }
+
+/** A line of words and a link above a diff's stream: the offer of a newer version (#445) and the files a pull request has that aren't listed. */
+export interface DiffBannerViewModel {
+	readonly text: string;
+	readonly linkLabel: string;
+	readonly href: string;
+}

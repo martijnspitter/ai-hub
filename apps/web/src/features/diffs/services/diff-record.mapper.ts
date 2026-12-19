@@ -10,6 +10,7 @@ export function toDiffRecord(
 	return artifact && document
 		? {
 				id: artifact.id,
+				author: artifact.author.displayName,
 				document: { ...document, title: document.title || artifact.name },
 				versions: artifact.versions,
 			}

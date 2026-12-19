@@ -7,6 +7,11 @@ export const en = {
 	"referenceTag.specimens.titles": "Titles",
 	"referenceTag.specimens.titles.description":
 		"The item's title follows the label, on one line: cut with an ellipsis at a max width (24ch), and by the width the line has. It gives way first, then the repo, never the number, the state or CI. Its full text is the tooltip and in the accessible name. Without a title, or with one withheld because it held a secret, the tag is as it was.",
+	"referenceTag.specimens.diff": "View diff",
+	"referenceTag.specimens.diff.description":
+		"Where the thread offers it, a pull request's tag ends in one more part: View diff, an icon with its name as the tooltip, which opens the pull request's diff in the panel. While the hub reads the pull request (the first open can take a few seconds) the part shows the running glyph. Issues have none. On a phone it is a 44px target.",
+	"referenceTag.specimens.diff.phone": "View diff, on a phone's width",
+	"referenceTag.specimens.diff.label": "View diff",
 	"referenceTag.specimens.phone": "On a phone's width",
 	"referenceTag.specimens.inMessage": "In a message",
 	"referenceTag.specimens.inOverview": "In the Overview",

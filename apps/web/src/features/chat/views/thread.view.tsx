@@ -168,7 +168,7 @@ export function ThreadView({
 					{thread.status === "loading" && thread.messages.length === 0 && (
 						<li className="text-ink-muted">{translate("thread.loading")}</li>
 					)}
-					<ThreadReferenceStatesView threadId={thread.id}>
+					<ThreadReferenceStatesView threadId={thread.id} threadPath={thread.threadPath}>
 						{thread.rows.map((row) =>
 							row.kind === "events" ? (
 								<EventRunView

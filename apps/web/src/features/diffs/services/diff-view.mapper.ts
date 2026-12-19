@@ -1,6 +1,12 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import type { DiffDocument, DiffFile } from "@/features/diff-code";
-import { type DiffMode, hunksHeight, toHunkViewModel } from "@/features/diff-code";
+import {
+	type DiffMode,
+	hunksHeight,
+	toHunkViewModel,
+	toNewerVersionBanner,
+	toOmittedBanner,
+} from "@/features/diff-code";
 import { languageOfPath } from "@/shared/lib/code-languages";
 import type { DiffSearch } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
@@ -151,16 +157,19 @@ const failureText: Readonly<Record<string, TranslationKey>> = {
 const emptyView = {
 	title: "",
 	repo: "",
+	author: "",
 	source: "",
 	range: "",
 	stats: "",
 	versionLabel: "",
 	versions: [],
+	newer: null,
 	viewedLabel: "",
 	current: null,
 	threadHref: null,
 	fullWidthHref: null,
 	closeHref: null,
+	omitted: null,
 	tree: [],
 	collapsedTree: [],
 	treeTitle: "",
@@ -221,7 +230,10 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 		state: "ready",
 		failure: "",
 		title: document.title,
-		repo: document.source.repo,
+		repo: document.source.pr
+			? `${document.source.repo}#${document.source.pr}`
+			: document.source.repo,
+		author: translate("diffs.postedBy", { name: record.author }),
 		source: translate(sourceText[document.source.kind]),
 		range: rangeText(document),
 		stats: translate("diffs.stats", {
@@ -245,6 +257,8 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 						current: id === record.id,
 					}))
 				: [],
+		newer: toNewerVersionBanner(record.versions, record.id, (id) => diffHref(links, {}, id)),
+		omitted: toOmittedBanner(document.omitted),
 		viewedLabel: translate("diffs.viewed.count", {
 			done: String(
 				input.view.viewed.filter((path) => document.files.some((file) => file.path === path))

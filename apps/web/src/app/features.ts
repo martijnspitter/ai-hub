@@ -44,6 +44,7 @@ import { onboardingProofFeature } from "@/features/onboarding-proof";
 import { onboardingSpecimensFeature } from "@/features/onboarding-specimens";
 import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
+import { pullRequestDiffsFeature } from "@/features/pull-request-diffs";
 import { referenceTagSpecimensFeature } from "@/features/reference-tag-specimens";
 import { referencesFeature } from "@/features/references";
 import { reposFeature } from "@/features/repos";
@@ -72,6 +73,7 @@ export const features = [
 	// A diff's keys (`j`/`k`/`n`/`x`/`f`…) win over the thread's (`channels` has `f`) and an ask's while a diff is on screen
 	// (core/actions/action-contexts.ts): they register before those.
 	diffsFeature,
+	pullRequestDiffsFeature,
 	diffCodeFeature,
 	diffCardFeature,
 	diffsSpecimensFeature,

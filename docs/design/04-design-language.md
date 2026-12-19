@@ -367,6 +367,10 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   connection, an unknown state) or one withheld because it held a secret leaves the tag as it was, with no gap. **One look
   everywhere**: a message (in a sentence too), the Overview's Links, an event line, the command result card and the `⌘K`
   picker draw the title in the tag and nowhere beside it; a Linear comment, which has no tag, keeps its issue's title as a line.
+  **A pull request's tag can end in an action** (#445, "View diff"): one more part after state and CI, set off with the same hairline,
+  an icon only (the tag has no room for words; its name is the tooltip and what a screen reader reads), which the thread the tag is
+  in provides (a tag outside a thread, and an issue's rail, have none). While its request is on its way it shows the running glyph
+  and says it is busy; on a phone it is a 44px target that adds nothing to the tag's height (negative margins, the tag lets it show beyond its edge; `shared/ui/reference-tag-action.tsx`).
 - **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.
 - **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
 

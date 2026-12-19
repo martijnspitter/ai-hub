@@ -245,6 +245,7 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 			],
 		},
 	];
+	const diffGroups = titleGroups();
 	return {
 		description: translate("referenceTag.specimens.description"),
 		groups,
@@ -255,6 +256,20 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 				sample("linear", 1240, statusFields("started")),
 				sample("issue", 640, { state: "open" }),
 			],
+		},
+		diffAction: {
+			description: translate("referenceTag.specimens.diff.description"),
+			// The first pull request of the first group is the one whose read is on its way.
+			pendingKey: diffGroups[0]?.samples[0]?.reference.key ?? "",
+			groups: diffGroups,
+			prose: {
+				parts: proseParts(),
+				tags: [
+					titled("pull", 2901, "fits", { state: "merged", ci: ciResults[0] ?? null }),
+					titled("linear", 1340, "fits", statusFields("started")),
+					titled("pull", 2902, "fits", { state: "open", ci: ciResults[2] ?? null }),
+				],
+			},
 		},
 		titles: {
 			description: translate("referenceTag.specimens.titles.description"),

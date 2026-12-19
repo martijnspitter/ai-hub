@@ -20,6 +20,7 @@ import { en as connections } from "@/features/connections/i18n/en";
 import { en as designs } from "@/features/designs/i18n/en";
 import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
 import { en as diffCard } from "@/features/diff-card/i18n/en";
+import { en as diffCode } from "@/features/diff-code/i18n/en";
 import { en as diffs } from "@/features/diffs/i18n/en";
 import { en as diffsSpecimens } from "@/features/diffs-specimens/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
@@ -38,6 +39,7 @@ import { en as onboardingProof } from "@/features/onboarding-proof/i18n/en";
 import { en as onboardingSpecimens } from "@/features/onboarding-specimens/i18n/en";
 import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
+import { en as pullRequestDiffs } from "@/features/pull-request-diffs/i18n/en";
 import { en as referenceTagSpecimens } from "@/features/reference-tag-specimens/i18n/en";
 import { en as references } from "@/features/references/i18n/en";
 import { en as repos } from "@/features/repos/i18n/en";
@@ -93,6 +95,8 @@ export const translations = mergeTranslations(
 	scheduledList,
 	designs,
 	diffs,
+	diffCode,
+	pullRequestDiffs,
 	diffCard,
 	diffsSpecimens,
 	designsSpecimens,

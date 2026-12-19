@@ -225,9 +225,39 @@ function largeFiles(): WireFile[] {
 	return [...regular, renamed, binary, lockfile, generated, huge, excluded].slice(0, 30);
 }
 
+/**
+ * A pull request fetched from the GitHub connection (#445), as the hub stores it: a file withheld by the secret guard
+ * (path and counts, no rows), a large one with its link on GitHub, and `omitted`, the files over the 500 it lists.
+ * The second version is a push that added the test.
+ */
+const withheld = collapsed(
+	"config/prod.ts",
+	"M",
+	{ additions: 4, deletions: 1 },
+	{ reason: "withheld" },
+);
+const largeOnGithub = collapsed(
+	"data/export.json",
+	"M",
+	{ additions: 4000, deletions: 812 },
+	{
+		reason: "large",
+		lines: 4812,
+		url: "https://github.com/acme/web-app/pull/812/files#diff-3f9a1c",
+	},
+);
+const fromGithub = (files: WireFile[], sha: string) =>
+	document("Retry with capped backoff", files, {
+		source: { kind: "pr", repo: "acme/web-app", pr: 812 },
+		head: { ref: "agent/export-retry", sha },
+		omitted: { files: 20, url: "https://github.com/acme/web-app/pull/812/files" },
+	});
+
 /** A fixture: the artifact's id and chain (`get_artifact`) and its content (`get_artifact_content`). */
 export interface FixtureDiff {
 	readonly id: string;
+	/** Who posted it: the author's agent (`hub diff post`), or the hub itself (a diff fetched from GitHub, #445). */
+	readonly author?: "agent" | "hub";
 	/** The ids of its chain, oldest first, itself included. */
 	readonly versions: readonly string[];
 	readonly content: DiffContentV1;
@@ -251,5 +281,23 @@ export const fixtureDiffs: readonly FixtureDiff[] = [
 			source: { kind: "pr", repo: "acme/web-app", pr: 842 },
 			head: { ref: "feature/billing-split", sha: "9b2d7e41c0a85f36d4e1b7a290c8f5e3a61d0b47" },
 		}),
+	},
+	{
+		id: "art_fixture_pr_1",
+		author: "hub",
+		versions: ["art_fixture_pr_1", "art_fixture_pr_2"],
+		content: fromGithub(
+			[exportJob, retry, withheld, largeOnGithub],
+			"b7c1e09d4a3f6258e1d0c9b4a7f35e82d6c1a094",
+		),
+	},
+	{
+		id: "art_fixture_pr_2",
+		author: "hub",
+		versions: ["art_fixture_pr_1", "art_fixture_pr_2"],
+		content: fromGithub(
+			[exportJob, retry, retryTest, withheld, largeOnGithub],
+			"0e5a7c93d1b8f2460a9e3c7d5b1f48a6c20d9e71",
+		),
 	},
 ];
