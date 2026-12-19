@@ -2,11 +2,80 @@
 // enforces it). Under `vite preview` an API call nobody mocked would answer `200 text/html` (the SPA fallback), so a spec
 // could depend on a request it never mocked and still pass. The catch-all below records every `/v1` request no spec
 // route handled, answers 501 problem+json, and fails the test at the end, listing them.
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Page } from "@playwright/test";
 import { mockQuietReads } from "./hub-mocks";
 
 export type { Locator, Page, Request, Route, TestInfo } from "@playwright/test";
 export { expect };
+
+/**
+ * How long a test's end waits for what the page still has coming (a delayed mark-read, a view still loading): at most this
+ * long, and only while a short timer is pending or a read is in flight, so most tests end at once (#827).
+ */
+const lateCallsWindowMs = 300;
+
+/** In the page: remembers the timers due within the window (the delay of a debounce, a mark-read) until they fire or are cleared. */
+function trackShortTimers(windowMs: number) {
+	const pending = new Set<unknown>();
+	const nativeSet = window.setTimeout.bind(window);
+	const nativeClear = window.clearTimeout.bind(window);
+	window.setTimeout = ((handler: TimerHandler, delay?: number, ...args: unknown[]) => {
+		if (typeof handler !== "function" || !((Number(delay) || 0) <= windowMs)) {
+			return nativeSet(handler, delay, ...args);
+		}
+		const id = nativeSet(
+			(...rest: unknown[]) => {
+				pending.delete(id);
+				return handler(...rest);
+			},
+			delay,
+			...args,
+		);
+		pending.add(id);
+		return id;
+	}) as typeof window.setTimeout;
+	window.clearTimeout = ((id?: number) => {
+		pending.delete(id);
+		nativeClear(id);
+	}) as typeof window.clearTimeout;
+	(window as unknown as { __e2eShortTimers: Set<unknown> }).__e2eShortTimers = pending;
+}
+
+/** The test is over: wait (bounded) until no short timer is pending and every read the views started is answered. */
+function lateCallsDone(page: Page, windowMs: number) {
+	return (
+		page
+			.evaluate(
+				(limit) =>
+					new Promise<void>((resolve) => {
+						const started = performance.now();
+						const quiet = () => {
+							const w = window as unknown as {
+								__e2eShortTimers?: Set<unknown>;
+								__hubCommands?: string[];
+							};
+							const ran = w.__hubCommands ?? [];
+							const count = (type: string) => ran.filter((entry) => entry === type).length;
+							return (
+								(w.__e2eShortTimers?.size ?? 0) === 0 &&
+								count("start_request") === count("settle_request")
+							);
+						};
+						// Two frames of quiet in a row: what a settled read or a fired timer started has started by then.
+						let calm = 0;
+						const look = () => {
+							calm = quiet() ? calm + 1 : 0;
+							if (calm >= 2 || performance.now() - started > limit) resolve();
+							else requestAnimationFrame(look);
+						};
+						look();
+					}),
+				windowMs,
+			)
+			// A page that is gone or navigating has nothing left to call.
+			.catch(() => undefined)
+	);
+}
 
 export const test = base.extend<{ unmockedApiGuard: undefined }>({
 	unmockedApiGuard: [
@@ -30,11 +99,13 @@ export const test = base.extend<{ unmockedApiGuard: undefined }>({
 				});
 			});
 			await mockQuietReads(page);
+			await page.addInitScript(trackShortTimers, lateCallsWindowMs);
 			await use(undefined);
 			// Calls made right after the test body (a delayed mark-read, a view still loading) must count the same on a slow
-			// machine as on a fast one, so give them a fixed moment to arrive. Not `networkidle`: the live event stream
-			// mocks hold a connection open, so the page is never idle.
-			await page.waitForTimeout(300);
+			// machine as on a fast one, so give them the moment to arrive: until the page has no timer due within 300 ms and
+			// no read in flight, at most 300 ms (a fixed sleep cost every one of ~1000 tests 300 ms, #827). Not
+			// `networkidle`: the live event stream mocks hold a connection open, so the page is never idle.
+			await lateCallsDone(page, lateCallsWindowMs);
 			expect(unmocked, "requests to /v1 that no mock handled").toEqual([]);
 		},
 		{ auto: true },
