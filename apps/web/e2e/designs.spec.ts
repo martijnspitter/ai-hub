@@ -324,8 +324,12 @@ test("the full-size view shows a withdrawal and a new version as they arrive", a
 		}),
 	);
 	await expect(viewer(page)).toContainText("Version 2 of 3");
-	await page.keyboard.press(".");
-	await expect(page).toHaveURL(/\/designs\/art_sample_compact_3/);
+	// The view publishes its context for the key after it renders the new chain: a press in between does nothing, so press
+	// again until the action ran (it stops at the last version, so a second press is harmless).
+	await expect(async () => {
+		await page.keyboard.press(".");
+		await expect(page).toHaveURL(/\/designs\/art_sample_compact_3/, { timeout: 500 });
+	}).toPass();
 	await expect(viewer(page)).toContainText("Version 3 of 3");
 	await expect(viewer(page).locator("iframe")).toHaveCount(1);
 
