@@ -13,6 +13,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -109,17 +110,35 @@ func noGuard(string) (int, error) { return 0, nil }
 // Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
 // an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
 func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
-	return s.postRoot(ctx, a, "post_message", idemKey, ref, body, attached, trigger, repo, nil, s.decidePost)
+	return s.PostAnchored(ctx, a, idemKey, ref, body, attached, trigger, repo, nil)
+}
+
+// PostAnchored is Post for a message about a place in a diff (#444): the anchor is checked against the stored diff, and the quote the
+// message carries is derived from it.
+func (s *Service) PostAnchored(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string, anchor *diffanchor.Anchor) (MessageView, error) {
+	return s.postRoot(ctx, a, "post_message", idemKey, ref, body, attached, trigger, repo, anchor, nil, s.decidePost)
 }
 
 // rootDecider decides the post that starts a thread in ref (a channel, or a direct conversation): decidePost, decidePostDirect.
 type rootDecider func(ctx context.Context, tx pgx.Tx, actorID string, m newMessage, ref, body string, attached []cards.Card, repo string, guard guardFunc) (eventstore.Decision[string], error)
 
 // postRoot is the write that starts a thread: operation, the request's hash, and the rules of decide.
-func (s *Service) postRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, trigger, repo string, addressed []string, decide rootDecider) (MessageView, error) {
-	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, append(repoExtra(repo), addressedExtra(addressed)...)...))
+func (s *Service) postRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, trigger, repo string,
+	anchor *diffanchor.Anchor, addressed []string, decide rootDecider,
+) (MessageView, error) {
+	at, err := s.resolveAnchor(ctx, a, anchor)
+	if err != nil {
+		return MessageView{}, err
+	}
+	extra := append(append(repoExtra(repo), anchorExtra(anchor)...), addressedExtra(addressed)...)
+	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, extra...))
 	return s.post(ctx, a, cmd, body, trigger, trigger, addressed, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
-		return decide(ctx, tx, a.ID, m, ref, body, attached, repo, s.guardFor(ctx, tx, a, m, trigger))
+		d, err := decide(ctx, tx, a.ID, m, ref, body, attached, repo, s.guardFor(ctx, tx, a, m, trigger))
+		if err != nil {
+			return d, err
+		}
+		d.Events, err = anchorEvents(d.Events, m.id, at)
+		return d, err
 	})
 }
 
@@ -168,13 +187,36 @@ func (s *Service) decidePost(ctx context.Context, tx pgx.Tx, actorID string, m n
 // Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
 // conversation the actor can see.
 func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, answersAsk string) (MessageView, error) {
+	return s.ReplyAnchored(ctx, a, idemKey, ref, body, attached, trigger, answersAsk, nil)
+}
+
+// ReplyAnchored is Reply for a message about a place in a diff (#444): the anchor is checked against the stored diff, and the quote the
+// message carries is derived from it.
+func (s *Service) ReplyAnchored(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, answersAsk string, anchor *diffanchor.Anchor) (MessageView, error) {
 	// Naming an ask to answer is owner-only (ADR-0027): an agent token, session tokens included, never answers one.
 	if answersAsk != "" && a.Credential != auth.CredentialPerson {
 		return MessageView{}, auth.ErrPersonOnly
 	}
-	cmd := s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, answersAskOf(answersAsk)...)))
+	at, err := s.resolveAnchor(ctx, a, anchor)
+	if err != nil {
+		return MessageView{}, err
+	}
+	return s.reply(ctx, a, "reply_to_thread", idemKey, ref, body, attached, trigger, answersAsk, at, append(answersAskOf(answersAsk), anchorExtra(anchor)...))
+}
+
+// reply is the write behind reply_to_thread and ask_agent_about: operation is the one the idempotency key belongs to, at the anchor
+// that is already checked (nil for none), extra what the request's hash holds besides its text.
+func (s *Service) reply(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, trigger, answersAsk string,
+	at *Anchored, extra []string,
+) (MessageView, error) {
+	cmd := s.withSession(ctx, a, ref, a.Command(operation, idemKey, requestHash(ref, body, attached, extra...)))
 	return s.post(ctx, a, cmd, body, ref, trigger, nil, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
-		return s.decideReply(ctx, tx, a, m, ref, body, attached, answersAsk, s.guardFor(ctx, tx, a, m, trigger))
+		d, err := s.decideReply(ctx, tx, a, m, ref, body, attached, answersAsk, s.guardFor(ctx, tx, a, m, trigger))
+		if err != nil {
+			return d, err
+		}
+		d.Events, err = anchorEvents(d.Events, m.id, at)
+		return d, err
 	})
 }
 
@@ -212,7 +254,7 @@ func (s *Service) decideReply(ctx context.Context, tx pgx.Tx, a auth.Actor, m ne
 // only woken by the mention (ADR-0008, #833). addressed are the handles the writer says the message is for: those
 // among them that are such agents are mentioned too, though the text doesn't say so (domain.AddressedMentions).
 func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string, addressed []string) (MessageView, error) {
-	return s.postRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, trigger, repo, addressed, s.decidePostDirect)
+	return s.postRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, trigger, repo, nil, addressed, s.decidePostDirect)
 }
 
 // addressedExtra is the part of a request's hash that names who it is addressed to: nothing without, so the hash is what

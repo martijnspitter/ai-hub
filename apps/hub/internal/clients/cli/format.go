@@ -135,6 +135,7 @@ func renderThread(w io.Writer, server string, t client.Thread, msgs []client.Mes
 			}
 			continue
 		}
+		writeAnchor(w, m)
 		for _, line := range strings.Split(shownBody(m), "\n") {
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}
@@ -318,6 +319,7 @@ func renderLiveMessage(w io.Writer, e client.Event, inChannel bool) error {
 		}
 	}
 	_, _ = fmt.Fprintf(w, "\n%s\n", header)
+	writeEventAnchor(w, e.Payload)
 	for _, line := range strings.Split(body, "\n") {
 		if _, err := fmt.Fprintln(w, "  "+line); err != nil {
 			return err

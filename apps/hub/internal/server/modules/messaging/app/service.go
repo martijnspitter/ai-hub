@@ -33,6 +33,7 @@ type Service struct {
 	askReplies    AskReplies         // nil: replies never touch asks
 	statusCards   StatusCards        // nil: a status@1 card stays a card (#548)
 	artifactCards ArtifactCards      // nil: a design@1 card's artifacts are not checked (ADR-0039)
+	diffAnchors   DiffAnchors        // nil: an anchor on a diff is refused (#444)
 	openAsks      OpenAsksFor        // nil: closing never asks about asks
 	seenOf        func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
 	notifyOf      func() NotifyModes // nil: views carry no notification mode

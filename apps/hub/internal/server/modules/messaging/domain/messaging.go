@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -77,6 +78,10 @@ type MessagePosted struct {
 	// Repo is the repo of the thread this message starts (#291), optional: a normalised remote. Only the message that
 	// starts a thread has one.
 	Repo string `json:"repo,omitempty"`
+	// Anchor is the place in a diff this message is about (#444), checked against the stored diff; Quote is what it points at, derived
+	// from that diff by the hub (never taken from the client). Both optional, only added.
+	Anchor *diffanchor.Anchor `json:"anchor,omitempty"`
+	Quote  *diffanchor.Quote  `json:"quote,omitempty"`
 	// ScheduledID is the scheduled message this posts (send later, #309), set by the hub at the author's chosen time.
 	ScheduledID string `json:"scheduled_id,omitempty"`
 	// ScheduledFor is when it was scheduled for, set only when the hub posted it late (domain.LateAfter), so it can say so.
