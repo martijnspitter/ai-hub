@@ -119,6 +119,13 @@ a failing test names the rule.
   copy, the caller passes labels. A menu item's `onSelect` is an action. A new component and its states go into the dev-only
   `/workshop` (`e2e/workshop.spec.ts` screenshots it in light, dark and high contrast; baselines are per platform,
   `UPDATE_WORKSHOP_BASELINES=1` records them; Linux ones come from CI's `screenshots` artifact: copy its `workshop-baselines/*.png` to `-chromium-linux.png`, `DOC_SCREENSHOTS=1` writes the only images a doc references).
+  **A shot never depends on what is drawn above it (#831):** a specimen group is its own page, `/workshop?only=<group>`
+  (`WorkshopView`: `components`, `reference-tags`, `scroll-area`, `command-results`, `new-thread`, …, `drilldown`), and a part is
+  `&part=<part>` (every other `data-specimen-part` and the group's heading are hidden, so the part sits on whole pixels at the
+  top). A spec opens it with `open(page, theme, group, part?)`; a new group is a `<Group name=… only={only}>` in `workshop.view.tsx`
+  and an entry of `groupRoots` in the spec. A specimen that grows then fails its own shots only (grow one locally by 7.3px to
+  check); never commit a baseline refresh of shots the change didn't touch. What a shot's element holds above it
+  inside the group's own part still moves it: one shot per part keeps that small.
 - **Design system:** tokens are DTCG in `src/shared/design/tokens.json`; the light, dark and high-contrast themes are generated
   (OKLCH, AA by construction) by `theme-generator.ts`; `make gen-tokens` writes `src/app/tokens.generated.css` (a test fails
   while stale). Use semantic classes (`bg-surface`, `text-ink`, `border-line`), never raw palette colours or `oklch()`. Icons
@@ -134,6 +141,11 @@ a failing test names the rule.
   (`name`, `within`); the existing uses are counted per file in `lint/e2e-fixtures.test.ts` and can't grow. CI retries once,
   so the `web` job lists flaky tests (`make e2e-flaky`) and fails over a budget of 1. The e2e build sets `VITE_COMMAND_SPY=1`:
   `window.__hubCommands` holds the type of every command that ran (never payloads), see `e2e/actions.spec.ts`.
+  **Speed (#827):** `fullyParallel` is on (any test of a file may run on any worker, so no spec may rely on another's state, and a
+  file of 100 shots doesn't hold one worker), and the fixture ends a test as soon as the page has no timer due within 300 ms and
+  no read in flight (at most 300 ms), instead of sleeping 300 ms after each of ~1000 tests. CI's `make e2e` step has its own
+  `timeout-minutes` (shorter than the job's) and the screenshots artifact uploads `if: always()`, so a slow run still hands over
+  the Linux baselines.
 
 ## Feature checklist
 

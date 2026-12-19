@@ -180,248 +180,161 @@ function ScrollAreaSpecimens() {
 }
 
 /**
+ * The style that hides every part but `part` (a `data-specimen-part`) and the group's heading, so the part sits at the top of
+ * the page, on whole pixels, whatever the heading's copy or the other parts look like. The shape of the name is checked
+ * before it is a selector.
+ */
+function onlyPartStyle(part: string | undefined) {
+	if (part === undefined || !/^[a-z0-9-]+$/.test(part)) return null;
+	return `[data-specimen] > header, [data-specimen-part]:not([data-specimen-part="${part}"]) { display: none; }`;
+}
+
+/** A group of specimens: drawn when the page shows everything or this group (`?only=`). */
+function Group({
+	name,
+	only,
+	children,
+}: {
+	name: string;
+	only: string | undefined;
+	children: ReactNode;
+}) {
+	return only === undefined || only === name ? children : null;
+}
+
+/**
  * The component workshop (dev only, #214): every shared component in every state it has, on one page. The theme
  * picker in the sidebar switches it between light, dark and high contrast; the Playwright tests screenshot all three.
+ *
+ * `?only=<group>` draws one group alone (`components`, `reference-tags`, `scroll-area`, `command-results`, `new-thread`,
+ * `scheduled`, `split-button`, `designs`, `diffs`, `onboarding`, `settings-page`, `machines`, `drilldown`) and
+ * `&part=<part>` hides the group's other `data-specimen-part`s (#831): a shot never depends on what is drawn above it, so a
+ * specimen that grows moves only its own shots, and a test loads one group instead of the whole page.
  */
-export function WorkshopView() {
+export function WorkshopView({
+	only,
+	part,
+}: {
+	only?: string | undefined;
+	part?: string | undefined;
+}) {
 	const { viewModel, handlers } = useWorkshop();
+	const partStyle = onlyPartStyle(part);
 	return (
 		<TooltipProvider>
-			<div id="workshop" className="flex max-w-6xl flex-col gap-8 p-6 lg:p-8">
-				<header className="flex flex-col gap-1">
-					<h1 className="font-semibold text-2xl">{translate("workshop.title")}</h1>
-					<p className="text-ink-muted text-sm">{translate("workshop.description")}</p>
-				</header>
+			{partStyle !== null && <style>{partStyle}</style>}
+			<Group name="components" only={only}>
+				<div id="workshop" className="flex max-w-6xl flex-col gap-8 p-6 lg:p-8">
+					<header className="flex flex-col gap-1">
+						<h1 className="font-semibold text-2xl">{translate("workshop.title")}</h1>
+						<p className="text-ink-muted text-sm">{translate("workshop.description")}</p>
+					</header>
 
-				<Section id="ws-button" title={translate("workshop.button")}>
-					<Specimen label={translate("workshop.state.default")}>
-						<div className="flex gap-2">
-							<Button variant="primary">{translate("workshop.sample.primary")}</Button>
-							<Button>{translate("workshop.sample.secondary")}</Button>
-							<Button variant="ghost">{translate("workshop.sample.ghost")}</Button>
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.state.disabled")}>
-						<div className="flex gap-2">
-							<Button variant="primary" disabled>
-								{translate("workshop.sample.primary")}
+					<Section id="ws-button" title={translate("workshop.button")}>
+						<Specimen label={translate("workshop.state.default")}>
+							<div className="flex gap-2">
+								<Button variant="primary">{translate("workshop.sample.primary")}</Button>
+								<Button>{translate("workshop.sample.secondary")}</Button>
+								<Button variant="ghost">{translate("workshop.sample.ghost")}</Button>
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.state.disabled")}>
+							<div className="flex gap-2">
+								<Button variant="primary" disabled>
+									{translate("workshop.sample.primary")}
+								</Button>
+								<Button disabled>{translate("workshop.sample.secondary")}</Button>
+								<Button variant="ghost" disabled>
+									{translate("workshop.sample.ghost")}
+								</Button>
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.state.withIcon")}>
+							<Button>
+								<Icon name="search" />
+								{translate("workshop.sample.search")}
 							</Button>
-							<Button disabled>{translate("workshop.sample.secondary")}</Button>
-							<Button variant="ghost" disabled>
-								{translate("workshop.sample.ghost")}
-							</Button>
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.state.withIcon")}>
-						<Button>
-							<Icon name="search" />
-							{translate("workshop.sample.search")}
-						</Button>
-					</Specimen>
-				</Section>
+						</Specimen>
+					</Section>
 
-				<Section id="ws-icon-button" title={translate("workshop.iconButton")}>
-					<Specimen label={translate("workshop.state.default")}>
-						<IconButton
-							icon="panelRightClose"
-							label={translate("workshop.sample.iconButton")}
-							hint={translate("workshop.sample.iconButtonHint")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.pressed")}>
-						<IconButton
-							icon="panelLeftClose"
-							label={translate("workshop.sample.iconButtonPressed")}
-							pressed
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.expanded")}>
-						<IconButton
-							icon="panelRightOpen"
-							label={translate("workshop.sample.iconButtonExpanded")}
-							expanded
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.focus")}>
-						<IconButton
-							icon="panelRightClose"
-							label={translate("workshop.sample.iconButtonFocus")}
-							className="outline-2 outline-focus outline-offset-2"
-						/>
-					</Specimen>
-				</Section>
+					<Section id="ws-icon-button" title={translate("workshop.iconButton")}>
+						<Specimen label={translate("workshop.state.default")}>
+							<IconButton
+								icon="panelRightClose"
+								label={translate("workshop.sample.iconButton")}
+								hint={translate("workshop.sample.iconButtonHint")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.pressed")}>
+							<IconButton
+								icon="panelLeftClose"
+								label={translate("workshop.sample.iconButtonPressed")}
+								pressed
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.expanded")}>
+							<IconButton
+								icon="panelRightOpen"
+								label={translate("workshop.sample.iconButtonExpanded")}
+								expanded
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.focus")}>
+							<IconButton
+								icon="panelRightClose"
+								label={translate("workshop.sample.iconButtonFocus")}
+								className="outline-2 outline-focus outline-offset-2"
+							/>
+						</Specimen>
+					</Section>
 
-				<Section id="ws-fields" title={translate("workshop.fields")}>
-					<Specimen label={translate("workshop.state.default")}>
-						<Input
-							aria-label={translate("workshop.input")}
-							placeholder={translate("workshop.sample.placeholder")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.filled")}>
-						<Input
-							aria-label={translate("workshop.input")}
-							defaultValue={translate("workshop.sample.value")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.disabled")}>
-						<Input
-							aria-label={translate("workshop.input")}
-							disabled
-							defaultValue={translate("workshop.sample.value")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.invalid")}>
-						<Input
-							aria-label={translate("workshop.input")}
-							aria-invalid
-							defaultValue={translate("workshop.sample.value")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.textarea")}>
-						<Textarea
-							aria-label={translate("workshop.textarea")}
-							rows={3}
-							className={fieldClass}
-							placeholder={translate("workshop.sample.placeholder")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.disabled")}>
-						<Textarea
-							aria-label={translate("workshop.textarea")}
-							rows={3}
-							disabled
-							className={fieldClass}
-							defaultValue={translate("workshop.sample.value")}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.copyField")}>
-						<CopyField
-							id="workshop-copy-field"
-							fieldLabel={translate("workshop.sample.copyFieldLabel")}
-							value={translate("workshop.sample.copyFieldValue")}
-							label={translate("workshop.sample.copy")}
-							copiedLabel={translate("workshop.sample.copied")}
-							copyAriaLabel={translate("workshop.sample.copyAria")}
-							onCopy={copyNothing}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.filePick")}>
-						<div>
-							<FilePickButton accept=".pem" onPick={nothing}>
-								{translate("workshop.sample.pickFile")}
-							</FilePickButton>
-						</div>
-					</Specimen>
-				</Section>
-
-				<Section id="ws-choice" title={translate("workshop.choice")}>
-					<Specimen label={translate("workshop.select")}>
-						<Select
-							aria-label={translate("workshop.select")}
-							placeholder={translate("workshop.sample.choose")}
-							options={viewModel.options}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.selected")}>
-						<Select
-							aria-label={translate("workshop.select")}
-							placeholder={translate("workshop.sample.choose")}
-							options={viewModel.options}
-							defaultValue="fuji"
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.disabled")}>
-						<Select
-							aria-label={translate("workshop.select")}
-							placeholder={translate("workshop.sample.choose")}
-							options={viewModel.options}
-							disabled
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.combobox")}>
-						<Combobox
-							aria-label={translate("workshop.combobox")}
-							placeholder={translate("workshop.sample.typeToFilter")}
-							empty={translate("workshop.sample.noMatch")}
-							options={viewModel.options}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.checkbox")}>
-						<div className="flex flex-col gap-1.5 text-sm">
-							<label className="flex items-center gap-2">
-								<Checkbox />
-								{translate("workshop.state.unchecked")}
-							</label>
-							<label className="flex items-center gap-2">
-								<Checkbox defaultChecked />
-								{translate("workshop.state.checked")}
-							</label>
-							<label className="flex items-center gap-2">
-								<Checkbox indeterminate />
-								{translate("workshop.state.indeterminate")}
-							</label>
-							<label className="flex items-center gap-2">
-								<Checkbox disabled />
-								{translate("workshop.state.disabled")}
-							</label>
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.switch")}>
-						<div className="flex flex-col gap-1.5 text-sm">
-							<label className="flex items-center gap-2">
-								<Switch />
-								{translate("workshop.state.off")}
-							</label>
-							<label className="flex items-center gap-2">
-								<Switch defaultChecked />
-								{translate("workshop.state.on")}
-							</label>
-							<label className="flex items-center gap-2">
-								<Switch disabled />
-								{translate("workshop.state.disabled")}
-							</label>
-						</div>
-					</Specimen>
-				</Section>
-
-				<Section id="ws-overlays" title={translate("workshop.overlays")}>
-					<Specimen label={translate("workshop.dialog")}>
-						<Dialog
-							trigger={<Button>{translate("workshop.open.dialog")}</Button>}
-							title={translate("workshop.sample.dialogTitle")}
-							description={translate("workshop.sample.dialogDescription")}
-							footer={
-								<>
-									<DialogClose render={<Button>{translate("workshop.sample.cancel")}</Button>} />
-									<DialogClose
-										render={
-											<Button variant="primary">{translate("workshop.sample.confirm")}</Button>
-										}
-									/>
-								</>
-							}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.formDialog")}>
-						<Dialog
-							trigger={<Button>{translate("workshop.open.formDialog")}</Button>}
-							title={translate("workshop.sample.formDialogTitle")}
-							description={translate("workshop.sample.formDialogDescription")}
-							size="wide"
-							footer={
-								<>
-									<DialogClose render={<Button>{translate("workshop.sample.cancel")}</Button>} />
-									<DialogClose
-										render={
-											<Button variant="primary">{translate("workshop.sample.confirm")}</Button>
-										}
-									/>
-								</>
-							}
-						>
+					<Section id="ws-fields" title={translate("workshop.fields")}>
+						<Specimen label={translate("workshop.state.default")}>
+							<Input
+								aria-label={translate("workshop.input")}
+								placeholder={translate("workshop.sample.placeholder")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.filled")}>
+							<Input
+								aria-label={translate("workshop.input")}
+								defaultValue={translate("workshop.sample.value")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.disabled")}>
+							<Input
+								aria-label={translate("workshop.input")}
+								disabled
+								defaultValue={translate("workshop.sample.value")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.invalid")}>
+							<Input
+								aria-label={translate("workshop.input")}
+								aria-invalid
+								defaultValue={translate("workshop.sample.value")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.textarea")}>
+							<Textarea
+								aria-label={translate("workshop.textarea")}
+								rows={3}
+								className={fieldClass}
+								placeholder={translate("workshop.sample.placeholder")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.disabled")}>
+							<Textarea
+								aria-label={translate("workshop.textarea")}
+								rows={3}
+								disabled
+								className={fieldClass}
+								defaultValue={translate("workshop.sample.value")}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.copyField")}>
 							<CopyField
-								id="workshop-form-copy-field"
+								id="workshop-copy-field"
 								fieldLabel={translate("workshop.sample.copyFieldLabel")}
 								value={translate("workshop.sample.copyFieldValue")}
 								label={translate("workshop.sample.copy")}
@@ -429,451 +342,604 @@ export function WorkshopView() {
 								copyAriaLabel={translate("workshop.sample.copyAria")}
 								onCopy={copyNothing}
 							/>
+						</Specimen>
+						<Specimen label={translate("workshop.filePick")}>
 							<div>
 								<FilePickButton accept=".pem" onPick={nothing}>
 									{translate("workshop.sample.pickFile")}
 								</FilePickButton>
 							</div>
-						</Dialog>
-					</Specimen>
-					<Specimen label={translate("workshop.popover")}>
-						<Popover
-							trigger={<Button>{translate("workshop.open.popover")}</Button>}
-							title={translate("workshop.sample.popoverTitle")}
-						>
-							<p className="text-ink-muted text-sm">{translate("workshop.sample.popoverBody")}</p>
-						</Popover>
-					</Specimen>
-					<Specimen label={translate("workshop.menu")}>
-						<Menu
-							trigger={
-								<Button aria-label={translate("workshop.open.menu")}>
-									<Icon name="more" />
-								</Button>
-							}
-							items={[
-								{
-									id: "open",
-									label: translate("workshop.sample.menuOpen"),
-									keys: ["Enter"],
-									onSelect: nothing,
-								},
-								{
-									id: "done",
-									label: translate("workshop.sample.menuDone"),
-									keys: ["E"],
-									onSelect: nothing,
-								},
-								{
-									id: "stop",
-									label: translate("workshop.sample.menuStop"),
-									keys: ["Shift X"],
-									tone: "danger",
-									onSelect: nothing,
-								},
-								{
-									id: "off",
-									label: translate("workshop.sample.menuDisabled"),
-									disabled: true,
-									onSelect: nothing,
-								},
-							]}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.menuSheet")}>
-						<Menu
-							aria-label={translate("workshop.open.menuSheet")}
-							sheet={{
-								title: translate("workshop.open.menuSheet"),
-								closeLabel: translate("workshop.sample.sheetClose"),
-							}}
-							trigger={
-								<Button aria-label={translate("workshop.open.menuSheet")}>
-									<Icon name="more" />
-								</Button>
-							}
-							items={[
-								{ id: "open", label: translate("workshop.sample.menuOpen"), onSelect: nothing },
-								{
-									id: "stop",
-									label: translate("workshop.sample.menuStop"),
-									tone: "danger",
-									onSelect: nothing,
-								},
-							]}
-						/>
-						<Menu
-							aria-label={translate("workshop.open.menuSheetLong")}
-							sheet={{
-								title: translate("workshop.open.menuSheetLong"),
-								closeLabel: translate("workshop.sample.sheetClose"),
-							}}
-							trigger={
-								<Button aria-label={translate("workshop.open.menuSheetLong")}>
-									<Icon name="more" />
-								</Button>
-							}
-							items={manyItems()}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.tooltip")}>
-						<Tooltip label={translate("workshop.sample.tooltip")}>
-							<Button>{translate("workshop.open.tooltip")}</Button>
-						</Tooltip>
-					</Specimen>
-					<Specimen label={translate("workshop.visualizationViewer")}>
-						<VisualizationViewer
-							trigger={<Button>{translate("workshop.open.diagramViewer")}</Button>}
-							kind="mermaid"
-							source={sampleDiagram}
-							labels={visualizationViewerLabels()}
-							onCopy={copyNothing}
-							onDownload={nothing}
-						/>
-						<VisualizationViewer
-							trigger={<Button>{translate("workshop.open.chartViewer")}</Button>}
-							kind="vega-lite"
-							source={sampleChart}
-							labels={visualizationViewerLabels()}
-							onCopy={copyNothing}
-							onDownload={nothing}
-						/>
-					</Specimen>
-				</Section>
+						</Specimen>
+					</Section>
 
-				<Section id="ws-toast" title={translate("workshop.toast")}>
-					<Specimen label={translate("workshop.state.neutral")}>
-						<Toast
-							title={translate("workshop.sample.toastNeutral")}
-							dismissLabel={translate("workshop.sample.dismiss")}
-							onDismiss={nothing}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.success")}>
-						<Toast
-							tone="success"
-							title={translate("workshop.sample.toastSuccess")}
-							dismissLabel={translate("workshop.sample.dismiss")}
-							onDismiss={nothing}
-						/>
-					</Specimen>
-					<Specimen label={translate("workshop.state.danger")}>
-						<Toast
-							tone="danger"
-							title={translate("workshop.sample.toastDanger")}
-							hint={translate("workshop.sample.toastHint")}
-							dismissLabel={translate("workshop.sample.dismiss")}
-							onDismiss={nothing}
-						/>
-					</Specimen>
-				</Section>
+					<Section id="ws-choice" title={translate("workshop.choice")}>
+						<Specimen label={translate("workshop.select")}>
+							<Select
+								aria-label={translate("workshop.select")}
+								placeholder={translate("workshop.sample.choose")}
+								options={viewModel.options}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.selected")}>
+							<Select
+								aria-label={translate("workshop.select")}
+								placeholder={translate("workshop.sample.choose")}
+								options={viewModel.options}
+								defaultValue="fuji"
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.disabled")}>
+							<Select
+								aria-label={translate("workshop.select")}
+								placeholder={translate("workshop.sample.choose")}
+								options={viewModel.options}
+								disabled
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.combobox")}>
+							<Combobox
+								aria-label={translate("workshop.combobox")}
+								placeholder={translate("workshop.sample.typeToFilter")}
+								empty={translate("workshop.sample.noMatch")}
+								options={viewModel.options}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.checkbox")}>
+							<div className="flex flex-col gap-1.5 text-sm">
+								<label className="flex items-center gap-2">
+									<Checkbox />
+									{translate("workshop.state.unchecked")}
+								</label>
+								<label className="flex items-center gap-2">
+									<Checkbox defaultChecked />
+									{translate("workshop.state.checked")}
+								</label>
+								<label className="flex items-center gap-2">
+									<Checkbox indeterminate />
+									{translate("workshop.state.indeterminate")}
+								</label>
+								<label className="flex items-center gap-2">
+									<Checkbox disabled />
+									{translate("workshop.state.disabled")}
+								</label>
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.switch")}>
+							<div className="flex flex-col gap-1.5 text-sm">
+								<label className="flex items-center gap-2">
+									<Switch />
+									{translate("workshop.state.off")}
+								</label>
+								<label className="flex items-center gap-2">
+									<Switch defaultChecked />
+									{translate("workshop.state.on")}
+								</label>
+								<label className="flex items-center gap-2">
+									<Switch disabled />
+									{translate("workshop.state.disabled")}
+								</label>
+							</div>
+						</Specimen>
+					</Section>
 
-				<Section id="ws-tabs" title={translate("workshop.tabs")}>
-					<div className="w-96">
-						<Tabs
-							aria-label={translate("workshop.tabs")}
-							tabs={[
-								{
-									value: "a",
-									label: translate("workshop.sample.tabOne"),
-									content: <p>{translate("workshop.sample.tabBodyOne")}</p>,
-								},
-								{
-									value: "b",
-									label: translate("workshop.sample.tabTwo"),
-									content: <p>{translate("workshop.sample.tabBodyTwo")}</p>,
-								},
-							]}
-						/>
-					</div>
-				</Section>
-
-				<Section id="ws-marks" title={translate("workshop.marks")}>
-					<Specimen label={translate("workshop.logo")}>
-						<div className="flex items-center gap-6" data-specimen="logo">
-							<Logo name={translate("app.name")} variant="mark" className="size-4" />
-							<Logo name={translate("app.name")} variant="mark" className="size-8" />
-							<Logo name={translate("app.name")} variant="mark" className="size-[4.5rem]" />
-							<Logo name={translate("app.name")} />
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.avatar")}>
-						<div className="flex items-center gap-3" data-unit="5">
-							<Avatar shape="round" initials={translate("workshop.sample.initials")} />
-							<Avatar shape="hexagon" />
-							<Avatar shape="square" />
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.avatarRow")}>
-						<div className="flex w-72 flex-col gap-3" data-specimen="avatar-row">
-							<AvatarRow {...viewModel.panel.people} />
-							<AvatarRow {...viewModel.panel.fewPeople} />
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.units")}>
-						<div className="flex flex-wrap gap-2">
-							{viewModel.units.map((unit) => (
-								<span key={unit} data-unit={unit} className="flex items-center gap-1">
-									<Avatar shape="round" initials={unit} />
-									<Avatar shape="hexagon" />
-								</span>
-							))}
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.badge")}>
-						<div className="flex flex-wrap gap-2">
-							{tones.map((tone) => (
-								<Badge key={tone} tone={tone}>
-									{translate(`workshop.tone.${tone}`)}
-								</Badge>
-							))}
-						</div>
-						<div data-sample="badge-narrow" className="flex w-48 items-start gap-2 text-sm">
-							<Badge tone="accent">{translate("workshop.sample.badgeLong")}</Badge>
-							<span className="min-w-0 break-words">{translate("workshop.sample.badgeTitle")}</span>
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.keys")}>
-						<KeyCaps keys={["G", "I"]} />
-					</Specimen>
-				</Section>
-
-				<Section id="ws-list" title={translate("workshop.list")}>
-					<div className="w-[28rem]">
-						<ListHeading>{translate("workshop.sample.group")}</ListHeading>
-						<List aria-label={translate("workshop.list")}>
-							{viewModel.rows.map((row, index) => (
-								<ListRow
-									key={row.id}
-									data-unit="5"
-									selected={index === 1}
-									follow={false}
-									onSelect={nothing}
-								>
-									<ListRowContent
-										leading={
-											<Avatar
-												shape={index === 0 ? "hexagon" : "round"}
-												initials={index === 0 ? null : translate("workshop.sample.initials")}
-											/>
-										}
-										title={row.title}
-										subtitle={row.subtitle}
-										meta={
-											index === 2 ? (
-												<Badge tone="accent">{translate("workshop.sample.new")}</Badge>
-											) : (
-												translate("workshop.sample.time")
-											)
-										}
-									/>
-								</ListRow>
-							))}
-						</List>
-					</div>
-				</Section>
-
-				<Section id="ws-nav-section" title={translate("workshop.navSection")}>
-					<Specimen label={translate("workshop.navRow.levels")}>
-						<div
-							className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2"
-							data-specimen="nav-levels"
-						>
-							<NavRow
-								level={0}
-								lead={<Icon name="inbox" />}
-								trail={<Badge tone="accent">{3}</Badge>}
-							>
-								<a href="#ws-nav-section" className={navRowControl}>
-									{translate("workshop.sample.navLevel0")}
-								</a>
-							</NavRow>
-							<NavSection
-								title={translate("workshop.sample.navTitle")}
-								foldLabel={translate("workshop.sample.navFold")}
-								folded={false}
-								onToggle={nothing}
-								action={
-									<Button variant="ghost" className="px-1.5 py-0.5 text-xs" onClick={nothing}>
-										{translate("workshop.sample.navAction")}
-									</Button>
+					<Section id="ws-overlays" title={translate("workshop.overlays")}>
+						<Specimen label={translate("workshop.dialog")}>
+							<Dialog
+								trigger={<Button>{translate("workshop.open.dialog")}</Button>}
+								title={translate("workshop.sample.dialogTitle")}
+								description={translate("workshop.sample.dialogDescription")}
+								footer={
+									<>
+										<DialogClose render={<Button>{translate("workshop.sample.cancel")}</Button>} />
+										<DialogClose
+											render={
+												<Button variant="primary">{translate("workshop.sample.confirm")}</Button>
+											}
+										/>
+									</>
+								}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.formDialog")}>
+							<Dialog
+								trigger={<Button>{translate("workshop.open.formDialog")}</Button>}
+								title={translate("workshop.sample.formDialogTitle")}
+								description={translate("workshop.sample.formDialogDescription")}
+								size="wide"
+								footer={
+									<>
+										<DialogClose render={<Button>{translate("workshop.sample.cancel")}</Button>} />
+										<DialogClose
+											render={
+												<Button variant="primary">{translate("workshop.sample.confirm")}</Button>
+											}
+										/>
+									</>
 								}
 							>
-								<NavRow level={1} lead={<Icon name="chevronDown" className="size-3" />}>
+								<CopyField
+									id="workshop-form-copy-field"
+									fieldLabel={translate("workshop.sample.copyFieldLabel")}
+									value={translate("workshop.sample.copyFieldValue")}
+									label={translate("workshop.sample.copy")}
+									copiedLabel={translate("workshop.sample.copied")}
+									copyAriaLabel={translate("workshop.sample.copyAria")}
+									onCopy={copyNothing}
+								/>
+								<div>
+									<FilePickButton accept=".pem" onPick={nothing}>
+										{translate("workshop.sample.pickFile")}
+									</FilePickButton>
+								</div>
+							</Dialog>
+						</Specimen>
+						<Specimen label={translate("workshop.popover")}>
+							<Popover
+								trigger={<Button>{translate("workshop.open.popover")}</Button>}
+								title={translate("workshop.sample.popoverTitle")}
+							>
+								<p className="text-ink-muted text-sm">{translate("workshop.sample.popoverBody")}</p>
+							</Popover>
+						</Specimen>
+						<Specimen label={translate("workshop.menu")}>
+							<Menu
+								trigger={
+									<Button aria-label={translate("workshop.open.menu")}>
+										<Icon name="more" />
+									</Button>
+								}
+								items={[
+									{
+										id: "open",
+										label: translate("workshop.sample.menuOpen"),
+										keys: ["Enter"],
+										onSelect: nothing,
+									},
+									{
+										id: "done",
+										label: translate("workshop.sample.menuDone"),
+										keys: ["E"],
+										onSelect: nothing,
+									},
+									{
+										id: "stop",
+										label: translate("workshop.sample.menuStop"),
+										keys: ["Shift X"],
+										tone: "danger",
+										onSelect: nothing,
+									},
+									{
+										id: "off",
+										label: translate("workshop.sample.menuDisabled"),
+										disabled: true,
+										onSelect: nothing,
+									},
+								]}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.menuSheet")}>
+							<Menu
+								aria-label={translate("workshop.open.menuSheet")}
+								sheet={{
+									title: translate("workshop.open.menuSheet"),
+									closeLabel: translate("workshop.sample.sheetClose"),
+								}}
+								trigger={
+									<Button aria-label={translate("workshop.open.menuSheet")}>
+										<Icon name="more" />
+									</Button>
+								}
+								items={[
+									{ id: "open", label: translate("workshop.sample.menuOpen"), onSelect: nothing },
+									{
+										id: "stop",
+										label: translate("workshop.sample.menuStop"),
+										tone: "danger",
+										onSelect: nothing,
+									},
+								]}
+							/>
+							<Menu
+								aria-label={translate("workshop.open.menuSheetLong")}
+								sheet={{
+									title: translate("workshop.open.menuSheetLong"),
+									closeLabel: translate("workshop.sample.sheetClose"),
+								}}
+								trigger={
+									<Button aria-label={translate("workshop.open.menuSheetLong")}>
+										<Icon name="more" />
+									</Button>
+								}
+								items={manyItems()}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.tooltip")}>
+							<Tooltip label={translate("workshop.sample.tooltip")}>
+								<Button>{translate("workshop.open.tooltip")}</Button>
+							</Tooltip>
+						</Specimen>
+						<Specimen label={translate("workshop.visualizationViewer")}>
+							<VisualizationViewer
+								trigger={<Button>{translate("workshop.open.diagramViewer")}</Button>}
+								kind="mermaid"
+								source={sampleDiagram}
+								labels={visualizationViewerLabels()}
+								onCopy={copyNothing}
+								onDownload={nothing}
+							/>
+							<VisualizationViewer
+								trigger={<Button>{translate("workshop.open.chartViewer")}</Button>}
+								kind="vega-lite"
+								source={sampleChart}
+								labels={visualizationViewerLabels()}
+								onCopy={copyNothing}
+								onDownload={nothing}
+							/>
+						</Specimen>
+					</Section>
+
+					<Section id="ws-toast" title={translate("workshop.toast")}>
+						<Specimen label={translate("workshop.state.neutral")}>
+							<Toast
+								title={translate("workshop.sample.toastNeutral")}
+								dismissLabel={translate("workshop.sample.dismiss")}
+								onDismiss={nothing}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.success")}>
+							<Toast
+								tone="success"
+								title={translate("workshop.sample.toastSuccess")}
+								dismissLabel={translate("workshop.sample.dismiss")}
+								onDismiss={nothing}
+							/>
+						</Specimen>
+						<Specimen label={translate("workshop.state.danger")}>
+							<Toast
+								tone="danger"
+								title={translate("workshop.sample.toastDanger")}
+								hint={translate("workshop.sample.toastHint")}
+								dismissLabel={translate("workshop.sample.dismiss")}
+								onDismiss={nothing}
+							/>
+						</Specimen>
+					</Section>
+
+					<Section id="ws-tabs" title={translate("workshop.tabs")}>
+						<div className="w-96">
+							<Tabs
+								aria-label={translate("workshop.tabs")}
+								tabs={[
+									{
+										value: "a",
+										label: translate("workshop.sample.tabOne"),
+										content: <p>{translate("workshop.sample.tabBodyOne")}</p>,
+									},
+									{
+										value: "b",
+										label: translate("workshop.sample.tabTwo"),
+										content: <p>{translate("workshop.sample.tabBodyTwo")}</p>,
+									},
+								]}
+							/>
+						</div>
+					</Section>
+
+					<Section id="ws-marks" title={translate("workshop.marks")}>
+						<Specimen label={translate("workshop.logo")}>
+							<div className="flex items-center gap-6" data-specimen="logo">
+								<Logo name={translate("app.name")} variant="mark" className="size-4" />
+								<Logo name={translate("app.name")} variant="mark" className="size-8" />
+								<Logo name={translate("app.name")} variant="mark" className="size-[4.5rem]" />
+								<Logo name={translate("app.name")} />
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.avatar")}>
+							<div className="flex items-center gap-3" data-unit="5">
+								<Avatar shape="round" initials={translate("workshop.sample.initials")} />
+								<Avatar shape="hexagon" />
+								<Avatar shape="square" />
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.avatarRow")}>
+							<div className="flex w-72 flex-col gap-3" data-specimen="avatar-row">
+								<AvatarRow {...viewModel.panel.people} />
+								<AvatarRow {...viewModel.panel.fewPeople} />
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.units")}>
+							<div className="flex flex-wrap gap-2">
+								{viewModel.units.map((unit) => (
+									<span key={unit} data-unit={unit} className="flex items-center gap-1">
+										<Avatar shape="round" initials={unit} />
+										<Avatar shape="hexagon" />
+									</span>
+								))}
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.badge")}>
+							<div className="flex flex-wrap gap-2">
+								{tones.map((tone) => (
+									<Badge key={tone} tone={tone}>
+										{translate(`workshop.tone.${tone}`)}
+									</Badge>
+								))}
+							</div>
+							<div data-sample="badge-narrow" className="flex w-48 items-start gap-2 text-sm">
+								<Badge tone="accent">{translate("workshop.sample.badgeLong")}</Badge>
+								<span className="min-w-0 break-words">
+									{translate("workshop.sample.badgeTitle")}
+								</span>
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.keys")}>
+							<KeyCaps keys={["G", "I"]} />
+						</Specimen>
+					</Section>
+
+					<Section id="ws-list" title={translate("workshop.list")}>
+						<div className="w-[28rem]">
+							<ListHeading>{translate("workshop.sample.group")}</ListHeading>
+							<List aria-label={translate("workshop.list")}>
+								{viewModel.rows.map((row, index) => (
+									<ListRow
+										key={row.id}
+										data-unit="5"
+										selected={index === 1}
+										follow={false}
+										onSelect={nothing}
+									>
+										<ListRowContent
+											leading={
+												<Avatar
+													shape={index === 0 ? "hexagon" : "round"}
+													initials={index === 0 ? null : translate("workshop.sample.initials")}
+												/>
+											}
+											title={row.title}
+											subtitle={row.subtitle}
+											meta={
+												index === 2 ? (
+													<Badge tone="accent">{translate("workshop.sample.new")}</Badge>
+												) : (
+													translate("workshop.sample.time")
+												)
+											}
+										/>
+									</ListRow>
+								))}
+							</List>
+						</div>
+					</Section>
+
+					<Section id="ws-nav-section" title={translate("workshop.navSection")}>
+						<Specimen label={translate("workshop.navRow.levels")}>
+							<div
+								className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2"
+								data-specimen="nav-levels"
+							>
+								<NavRow
+									level={0}
+									lead={<Icon name="inbox" />}
+									trail={<Badge tone="accent">{3}</Badge>}
+								>
 									<a href="#ws-nav-section" className={navRowControl}>
-										{translate("workshop.sample.navRowOne")}
+										{translate("workshop.sample.navLevel0")}
 									</a>
 								</NavRow>
-								<NavRow level={2} trail={<Badge tone="accent">{2}</Badge>}>
-									<a href="#ws-nav-section" className={navRowControl}>
+								<NavSection
+									title={translate("workshop.sample.navTitle")}
+									foldLabel={translate("workshop.sample.navFold")}
+									folded={false}
+									onToggle={nothing}
+									action={
+										<Button variant="ghost" className="px-1.5 py-0.5 text-xs" onClick={nothing}>
+											{translate("workshop.sample.navAction")}
+										</Button>
+									}
+								>
+									<NavRow level={1} lead={<Icon name="chevronDown" className="size-3" />}>
+										<a href="#ws-nav-section" className={navRowControl}>
+											{translate("workshop.sample.navRowOne")}
+										</a>
+									</NavRow>
+									<NavRow level={2} trail={<Badge tone="accent">{2}</Badge>}>
+										<a href="#ws-nav-section" className={navRowControl}>
+											{translate("workshop.sample.navLevel2")}
+										</a>
+									</NavRow>
+									<NavRow level={2} className="text-xs">
+										<a href="#ws-nav-section" className={navRowControl}>
+											{translate("workshop.sample.navMore")}
+										</a>
+									</NavRow>
+								</NavSection>
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.navRow.selected")}>
+							<div className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2">
+								<NavRow level={0} lead={<Icon name="inbox" />}>
+									<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+										{translate("workshop.sample.navLevel0")}
+									</a>
+								</NavRow>
+								<NavRow level={1} lead={<Icon name="chevronRight" className="size-3" />}>
+									<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
+										{translate("workshop.sample.navRowTwo")}
+									</a>
+								</NavRow>
+								<NavRow level={2} trail={<Badge tone="accent">{9}</Badge>}>
+									<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
 										{translate("workshop.sample.navLevel2")}
 									</a>
 								</NavRow>
-								<NavRow level={2} className="text-xs">
-									<a href="#ws-nav-section" className={navRowControl}>
-										{translate("workshop.sample.navMore")}
-									</a>
-								</NavRow>
-							</NavSection>
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.navRow.selected")}>
-						<div className="flex w-60 flex-col gap-0.5 rounded-panel border border-line bg-panel p-2">
-							<NavRow level={0} lead={<Icon name="inbox" />}>
-								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
-									{translate("workshop.sample.navLevel0")}
-								</a>
-							</NavRow>
-							<NavRow level={1} lead={<Icon name="chevronRight" className="size-3" />}>
-								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
-									{translate("workshop.sample.navRowTwo")}
-								</a>
-							</NavRow>
-							<NavRow level={2} trail={<Badge tone="accent">{9}</Badge>}>
-								<a href="#ws-nav-section" aria-current="page" className={navRowControl}>
-									{translate("workshop.sample.navLevel2")}
-								</a>
-							</NavRow>
-						</div>
-					</Specimen>
-					<Specimen label={translate("workshop.state.folded")}>
-						<div className="w-60 rounded-panel border border-line bg-panel p-2">
-							<NavSection
-								title={translate("workshop.sample.navTitleFolded")}
-								foldLabel={translate("workshop.sample.navFoldFolded")}
-								folded
-								onToggle={nothing}
-							>
-								<NavRow level={1}>
-									<span className="py-1">{translate("workshop.sample.navRowOne")}</span>
-								</NavRow>
-							</NavSection>
-						</div>
-					</Specimen>
-				</Section>
+							</div>
+						</Specimen>
+						<Specimen label={translate("workshop.state.folded")}>
+							<div className="w-60 rounded-panel border border-line bg-panel p-2">
+								<NavSection
+									title={translate("workshop.sample.navTitleFolded")}
+									foldLabel={translate("workshop.sample.navFoldFolded")}
+									folded
+									onToggle={nothing}
+								>
+									<NavRow level={1}>
+										<span className="py-1">{translate("workshop.sample.navRowOne")}</span>
+									</NavRow>
+								</NavSection>
+							</div>
+						</Specimen>
+					</Section>
 
-				<Section id="ws-activity" title={translate("workshop.activity")}>
-					<Specimen wide label={translate("workshop.activity.states")}>
-						<ul className="flex flex-col gap-2" data-specimen="activity-states">
-							{viewModel.activity.lines.map((line) => (
-								<ActivityLineView
-									key={`${line.kind}-${line.text}-${line.note}`}
-									line={line}
-									onTryAgain={() => undefined}
-								/>
-							))}
-						</ul>
-					</Specimen>
-					<Specimen wide label={translate("workshop.activity.more")}>
-						<ul className="flex flex-col gap-2">
-							{viewModel.activity.more.lines.map((line) => (
-								<ActivityLineView key={line.id} line={line} onTryAgain={() => undefined} />
-							))}
-							<li className="text-ink-muted text-sm">{viewModel.activity.more.more}</li>
-						</ul>
-					</Specimen>
-				</Section>
+					<Section id="ws-activity" title={translate("workshop.activity")}>
+						<Specimen wide label={translate("workshop.activity.states")}>
+							<ul className="flex flex-col gap-2" data-specimen="activity-states">
+								{viewModel.activity.lines.map((line) => (
+									<ActivityLineView
+										key={`${line.kind}-${line.text}-${line.note}`}
+										line={line}
+										onTryAgain={() => undefined}
+									/>
+								))}
+							</ul>
+						</Specimen>
+						<Specimen wide label={translate("workshop.activity.more")}>
+							<ul className="flex flex-col gap-2">
+								{viewModel.activity.more.lines.map((line) => (
+									<ActivityLineView key={line.id} line={line} onTryAgain={() => undefined} />
+								))}
+								<li className="text-ink-muted text-sm">{viewModel.activity.more.more}</li>
+							</ul>
+						</Specimen>
+					</Section>
 
-				<Section id="ws-panel" title={translate("workshop.panel")}>
-					{viewModel.panel.states.map((state) => (
-						<Specimen key={state.key} label={state.label} panel>
+					<Section id="ws-panel" title={translate("workshop.panel")}>
+						{viewModel.panel.states.map((state) => (
+							<Specimen key={state.key} label={state.label} panel>
+								<SidePanel
+									aria-label={`${translate("workshop.panel")} ${state.label}`}
+									className="h-[36rem] border border-line"
+									contained
+								>
+									<ThreadOverviewBodyView
+										viewModel={state.viewModel}
+										handlers={noOverviewHandlers}
+										layout="sections"
+									/>
+								</SidePanel>
+							</Specimen>
+						))}
+						<Specimen label={translate("workshop.panel.segments")} panel>
 							<SidePanel
-								aria-label={`${translate("workshop.panel")} ${state.label}`}
+								aria-label={translate("workshop.panel.segments")}
 								className="h-[36rem] border border-line"
 								contained
 							>
 								<ThreadOverviewBodyView
-									viewModel={state.viewModel}
+									viewModel={viewModel.panel.segments}
 									handlers={noOverviewHandlers}
-									layout="sections"
+									layout="segments"
 								/>
 							</SidePanel>
 						</Specimen>
-					))}
-					<Specimen label={translate("workshop.panel.segments")} panel>
-						<SidePanel
-							aria-label={translate("workshop.panel.segments")}
-							className="h-[36rem] border border-line"
-							contained
-						>
-							<ThreadOverviewBodyView
-								viewModel={viewModel.panel.segments}
-								handlers={noOverviewHandlers}
-								layout="segments"
-							/>
-						</SidePanel>
-					</Specimen>
-				</Section>
+					</Section>
 
-				<Section id="ws-answer" title={translate("workshop.answer")}>
-					<Specimen wide label={translate("workshop.answer.states")}>
-						<div className="flex flex-col gap-2" data-specimen="answer-line">
-							{viewModel.answers.map((answer) => (
-								<AnswerLineView key={`${answer.mode}-${answer.question}`} answer={answer} />
-							))}
-						</div>
-					</Specimen>
-				</Section>
-			</div>
+					<Section id="ws-answer" title={translate("workshop.answer")}>
+						<Specimen wide label={translate("workshop.answer.states")}>
+							<div className="flex flex-col gap-2" data-specimen="answer-line">
+								{viewModel.answers.map((answer) => (
+									<AnswerLineView key={`${answer.mode}-${answer.question}`} answer={answer} />
+								))}
+							</div>
+						</Specimen>
+					</Section>
+				</div>
+			</Group>
 			{/* Outside #workshop, with its own screenshots (#729), so the page's baselines stay as they are. */}
-			<div id="workshop-reference-tags" className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0">
-				<ReferenceTagSpecimensView />
-			</div>
+			<Group name="reference-tags" only={only}>
+				<div
+					id="workshop-reference-tags"
+					className="flex max-w-6xl flex-col p-6 pt-0 lg:p-8 lg:pt-0"
+				>
+					<ReferenceTagSpecimensView />
+				</div>
+			</Group>
 			{/* Outside #workshop too, with their own screenshots (#752, #769). */}
 			<div className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0">
-				<CommandResultSpecimensView />
-				<NewThreadSpecimensView />
-				<ScheduledMessagesSpecimensView />
-				<SplitButtonSpecimensView />
-				<DesignsSpecimensView />
-				<DiffsSpecimensView />
-				<OnboardingSpecimensView />
-				<SettingsPageSpecimensView />
-				<MachinesSpecimensView />
+				<Group name="command-results" only={only}>
+					<CommandResultSpecimensView />
+				</Group>
+				<Group name="new-thread" only={only}>
+					<NewThreadSpecimensView />
+				</Group>
+				<Group name="scheduled" only={only}>
+					<ScheduledMessagesSpecimensView />
+				</Group>
+				<Group name="split-button" only={only}>
+					<SplitButtonSpecimensView />
+				</Group>
+				<Group name="designs" only={only}>
+					<DesignsSpecimensView />
+				</Group>
+				<Group name="diffs" only={only}>
+					<DiffsSpecimensView />
+				</Group>
+				<Group name="onboarding" only={only}>
+					<OnboardingSpecimensView />
+				</Group>
+				<Group name="settings-page" only={only}>
+					<SettingsPageSpecimensView />
+				</Group>
+				<Group name="machines" only={only}>
+					<MachinesSpecimensView />
+				</Group>
+				<Group name="scroll-area" only={only}>
+					<div id="workshop-scroll-area">
+						<ScrollAreaSpecimens />
+					</div>
+				</Group>
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
-			<div
-				id="workshop-drilldown"
-				className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0"
-			>
-				<Section id="ws-fold-stack" title={translate("workshop.foldStack")}>
-					{viewModel.panel.foldStack.map((state) => (
-						<Specimen key={state.key} label={state.label} panel>
-							<SidePanel
-								aria-label={`${translate("workshop.foldStack")} ${state.label}`}
-								className="h-[36rem] border border-line"
-								contained
-							>
-								<ThreadOverviewBodyView
-									viewModel={state.viewModel}
-									handlers={noOverviewHandlers}
-									layout="sections"
-								/>
-							</SidePanel>
+			<Group name="drilldown" only={only}>
+				<div
+					id="workshop-drilldown"
+					className="flex max-w-6xl flex-col gap-8 p-6 pt-0 lg:p-8 lg:pt-0"
+				>
+					<Section id="ws-fold-stack" title={translate("workshop.foldStack")}>
+						{viewModel.panel.foldStack.map((state) => (
+							<Specimen key={state.key} label={state.label} panel>
+								<SidePanel
+									aria-label={`${translate("workshop.foldStack")} ${state.label}`}
+									className="h-[36rem] border border-line"
+									contained
+								>
+									<ThreadOverviewBodyView
+										viewModel={state.viewModel}
+										handlers={noOverviewHandlers}
+										layout="sections"
+									/>
+								</SidePanel>
+							</Specimen>
+						))}
+					</Section>
+
+					<Section id="ws-command-view" title={translate("workshop.commandView")}>
+						<Specimen wide label={translate("workshop.commandView.states")}>
+							<p className="text-ink-muted text-sm">
+								{translate("workshop.commandView.description")}
+							</p>
+							<div className="flex gap-2">
+								<Button onClick={() => handlers.onOpenCommandView("workshop.local")}>
+									{translate("workshop.commandView.openLocal")}
+								</Button>
+								<Button onClick={() => handlers.onOpenCommandView("workshop.server")}>
+									{translate("workshop.commandView.openServer")}
+								</Button>
+							</div>
 						</Specimen>
-					))}
-				</Section>
-
-				<div id="workshop-scroll-area">
-					<ScrollAreaSpecimens />
+					</Section>
 				</div>
-
-				<Section id="ws-command-view" title={translate("workshop.commandView")}>
-					<Specimen wide label={translate("workshop.commandView.states")}>
-						<p className="text-ink-muted text-sm">
-							{translate("workshop.commandView.description")}
-						</p>
-						<div className="flex gap-2">
-							<Button onClick={() => handlers.onOpenCommandView("workshop.local")}>
-								{translate("workshop.commandView.openLocal")}
-							</Button>
-							<Button onClick={() => handlers.onOpenCommandView("workshop.server")}>
-								{translate("workshop.commandView.openServer")}
-							</Button>
-						</div>
-					</Specimen>
-				</Section>
-			</div>
+			</Group>
 		</TooltipProvider>
 	);
 }

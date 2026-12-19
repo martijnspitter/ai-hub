@@ -387,7 +387,15 @@ const WorkshopPage = workshopEnabled
 const workshopRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/workshop",
-	component: WorkshopPage ?? NotFoundView,
+	// Absent stays absent. `?only=<group>&part=<part>` draws one group, or one of its parts, alone (#831).
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.only === "string" ? { only: search.only } : {}),
+		...(typeof search.part === "string" ? { part: search.part } : {}),
+	}),
+	component: function WorkshopRoute() {
+		const { only, part } = workshopRoute.useSearch();
+		return WorkshopPage ? <WorkshopPage only={only} part={part} /> : <NotFoundView />;
+	},
 });
 
 const routeTree = rootRoute.addChildren([
