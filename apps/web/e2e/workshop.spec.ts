@@ -164,8 +164,8 @@ for (const theme of themes) {
 		test("reference tag: one tag each, a pull request split, an issue a rail", async ({
 			page,
 		}, info) => {
-			await open(page, theme, "reference-tags");
-			const specimens = page.locator("#workshop-reference-tags");
+			await open(page, theme, "reference-tags", "states");
+			const specimens = page.locator('#workshop-reference-tags [data-specimen-part="states"]');
 			const tagsOf = (name: string) =>
 				specimens
 					.locator("[data-reference-tag]")
@@ -224,7 +224,75 @@ for (const theme of themes) {
 			const cut = (el: Element) => el.scrollWidth > el.clientWidth;
 			expect(await long.locator("[data-reference-repo]").evaluate(cut)).toBe(true);
 			expect(await long.locator("[data-reference-number]").evaluate(cut)).toBe(false);
-			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
+			// A state alone: no title in any of them (#835 has its own part).
+			await expect(specimens.locator("[data-reference-title]")).toHaveCount(0);
+			await shoot(specimens, `workshop-reference-tags-states-${theme}.png`, info);
+		});
+
+		// The title in the tag (#835): cut at the max width, whole when it fits, none, withheld, a long repo with a long
+		// title (the title goes first), in a sentence, in the Overview's column and in a phone's width.
+		test("reference tag titles: cut at the max width, whole when short, none and withheld as before", async ({
+			page,
+		}, info) => {
+			await open(page, theme, "reference-tags", "titles");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="titles"]');
+			const message = part.locator('[data-reference-tag-group="title-long"]');
+			const group = (key: string) => part.locator(`[data-reference-tag-group="title-${key}"]`);
+			const titleOf = (tag: Locator) =>
+				tag.locator("[data-reference-title]").evaluate((el) => ({
+					shown: el.clientWidth,
+					whole: el.scrollWidth,
+					max: Number.parseFloat(getComputedStyle(el).maxWidth),
+				}));
+			// A long title is cut at the max width with an ellipsis, on one line, with the number and state whole.
+			for (const tag of await message.locator("[data-reference-tag]").all()) {
+				const title = await titleOf(tag);
+				expect(title.shown).toBeLessThan(title.whole);
+				expect(title.shown).toBeLessThanOrEqual(Math.ceil(title.max));
+				expect((await tag.boundingBox())?.height).toBeLessThanOrEqual(24);
+				const number = tag.locator("[data-reference-number]");
+				expect(await number.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+			}
+			// A short one is whole.
+			for (const tag of await group("short").locator("[data-reference-tag]").all()) {
+				const title = await titleOf(tag);
+				expect(title.shown).toBe(title.whole);
+			}
+			// None and withheld: the tag as it was.
+			for (const key of ["none", "withheld"]) {
+				await expect(group(key).locator("[data-reference-title]")).toHaveCount(0);
+			}
+			// The full title is the tooltip and the accessible name.
+			const first = message.locator("[data-reference-label]").first();
+			await expect(first).toHaveAttribute(
+				"title",
+				/^acme\/web-app#2001 Retry flaky uploads.*, pull request on GitHub$/,
+			);
+			// A long repo with a long title: the title gives way first, the repo only after.
+			const crowded = group("long-repo").locator("[data-reference-tag]");
+			expect(
+				await crowded
+					.locator("[data-reference-number]")
+					.evaluate((el) => el.scrollWidth > el.clientWidth),
+			).toBe(false);
+			// In the Overview's column the container cuts the title further than the max width.
+			const narrow = part.locator("[data-reference-tag-overview] [data-reference-tag]").first();
+			const inColumn = await titleOf(narrow);
+			expect(inColumn.shown).toBeLessThan(inColumn.max);
+			await shoot(part, `workshop-reference-tags-titles-${theme}.png`, info);
+		});
+
+		test("reference tag titles on a phone's width", async ({ page }, info) => {
+			await open(page, theme, "reference-tags", "phone");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="phone"]');
+			expect((await part.boundingBox())?.width).toBeLessThanOrEqual(352);
+			for (const tag of await part.locator("[data-reference-tag]").all()) {
+				const box = await tag.boundingBox();
+				const frame = await part.boundingBox();
+				expect(box && frame && box.x + box.width <= frame.x + frame.width).toBe(true);
+				expect(box?.height).toBeLessThanOrEqual(24); // one line
+			}
+			await shoot(part, `workshop-reference-tags-phone-${theme}.png`, info);
 		});
 
 		// The scroll area (#754): its scroll bar hidden, a fade at each edge with more beyond it, none at an end.

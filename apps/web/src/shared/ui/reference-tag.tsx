@@ -8,6 +8,10 @@
 // The label is short (#754): the provider's mark (GitHub, Linear) and `web-app#812`, `#826` or `ENG-1235`; the full name
 // (`acme/web-app#812, pull request on GitHub`) is its tooltip and what assistive technology reads. Where it doesn't fit,
 // the repo is cut, never the number.
+// The title (#835) follows the label, on one line, cut with an ellipsis at `--reference-title-max` (about 24ch) and by
+// the tag's own container: it gives way first, then the repo, never the number, the state or CI. It is the link's too,
+// and its text is in the tooltip and the accessible name (`acme/web-app#812 Fix the login, pull request on GitHub`).
+// A tag without a title (the hub doesn't know it, or it held a secret) is the tag as it was, with no gap.
 import type { ReactNode } from "react";
 import { cx } from "../lib/cx";
 import type { BadgeTone } from "./badge";
@@ -59,6 +63,8 @@ export interface ReferenceTagViewModel {
 	readonly label: ReferenceTagLabel;
 	/** "acme/web-app#812, pull request on GitHub": the label's tooltip and what assistive technology reads for it. */
 	readonly name: string;
+	/** The item's title (#835): drawn after the label, cut at a max width, whole in `name`; null while unknown or withheld. */
+	readonly title: string | null;
 	/** Null while the state is unknown: the tag without its state part. */
 	readonly state: ReferenceTagState | null;
 	/** A pull request's checks; null when the hub knows of none. */
@@ -120,8 +126,17 @@ const glyph = "size-3.5";
  * holds the label only, so its accessible name is the full name; the visible short form is hidden from assistive
  * technology. The link becomes a flex box that may shrink (`*:`), or the repo could not be cut inside it.
  */
-function Label({ tag, children }: { tag: ReferenceTagViewModel; children: BodyProps["children"] }) {
-	const { label, name } = tag;
+function Label({
+	tag,
+	separated,
+	children,
+}: {
+	tag: ReferenceTagViewModel;
+	/** A split tag sets its title off with a rule, as it does its state; a rail only with space. */
+	separated: boolean;
+	children: BodyProps["children"];
+}) {
+	const { label, name, title } = tag;
 	const text = (
 		<span title={name} data-reference-label="" className="flex min-w-0">
 			{label.repo !== "" && (
@@ -132,6 +147,22 @@ function Label({ tag, children }: { tag: ReferenceTagViewModel; children: BodyPr
 			<span aria-hidden="true" data-reference-number="" className="shrink-0">
 				{label.number}
 			</span>
+			{title !== null && (
+				// The title gives way first: it shrinks far faster than the repo, down to nothing. Its separator (a rule in a
+				// split tag, space in a rail) is inside it, so it goes with it: nothing is left of a title with no room.
+				<span
+					aria-hidden="true"
+					data-reference-title=""
+					className={cx(
+						"min-w-0 max-w-(--reference-title-max) shrink-[100000] truncate font-sans before:inline-block before:align-top",
+						separated
+							? "before:mr-1.5 before:ml-1.5 before:h-5 before:w-px before:bg-line"
+							: "before:w-1.5",
+					)}
+				>
+					{title}
+				</span>
+			)}
 			<span className={hidden}>{name}</span>
 		</span>
 	);
@@ -176,14 +207,16 @@ function CIMark({
 	);
 }
 
-/** A pull request: two-tone, the mark and the label, then the state in words on its tint, then CI with its count. */
+/** A pull request: two-tone, the mark, the label and its title, then the state in words on its tint, then CI with its count. */
 function Split({ tag, itemKey, children }: BodyProps) {
 	const { state, ci } = tag;
 	const part = "gap-1 border-line border-l px-1.5 font-medium";
 	return (
 		<>
 			<span className="inline-flex min-w-0 items-center px-1.5">
-				<Label tag={tag}>{children}</Label>
+				<Label tag={tag} separated>
+					{children}
+				</Label>
 			</span>
 			{state && (
 				<span
@@ -220,7 +253,9 @@ function Rail({ tag, itemKey, children }: BodyProps) {
 			>
 				<Icon name={state?.icon ?? kindIcons[kind]} className={glyph} />
 			</span>
-			<Label tag={tag}>{children}</Label>
+			<Label tag={tag} separated={false}>
+				{children}
+			</Label>
 			{state && (
 				<span
 					data-reference-state={itemKey}

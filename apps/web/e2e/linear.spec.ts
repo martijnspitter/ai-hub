@@ -166,7 +166,13 @@ test("the Overview lists a Linear issue with its status, assignee, priority and 
 	await expect(row).toHaveCount(1);
 	await expect(row.getByRole("link", { name: "ENG-1234" })).toHaveAttribute("href", issueUrl);
 	await expect(row.getByText("In progress", { exact: true })).toBeVisible();
-	await expect(row).toContainText("Linear issue · Fix the login redirect");
+	// The title is in the tag (#835), whole in its name, and not written beside it again.
+	await expect(row.locator("[data-reference-title]")).toHaveText("Fix the login redirect");
+	await expect(
+		row.getByRole("link", { name: "ENG-1234 Fix the login redirect, issue on Linear" }),
+	).toHaveAttribute("href", issueUrl);
+	await expect(row).toContainText("Linear issue");
+	await expect(row.getByText("Fix the login redirect", { exact: true })).toHaveCount(1);
 	await expect(row).toContainText("Assigned to anna · High priority");
 	await expect(row).toContainText("Linked by hand");
 });
@@ -400,7 +406,9 @@ test("a status change is a compact line from Linear, never a person's message", 
 	await expect(tag).toHaveAttribute("data-reference-tag", "rail");
 	await expect(tag.getByText("Done", { exact: true })).toBeVisible();
 	await expect(tag.getByRole("link", { name: "ENG-1234" })).toHaveAttribute("href", issueUrl);
-	await expect(line.getByText("Fix the login redirect")).toBeVisible();
+	await expect(tag.locator("[data-reference-title]")).toHaveText("Fix the login redirect");
+	// The title is in the tag, not on a line of its own (#835).
+	await expect(line.getByText("Fix the login redirect", { exact: true })).toHaveCount(1);
 	await expect(messages(page).getByRole("article")).toHaveCount(1);
 });
 

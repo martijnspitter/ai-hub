@@ -68,8 +68,11 @@ const linkedByKeys: Record<string, Key> = {
 /** What a reference tag is drawn from: the Overview's item, or an event line's card (#729). */
 type TagSource = Pick<
 	OverviewReference,
-	"kind" | "repo" | "number" | "state" | "provider" | "status" | "stateType" | "ci"
->;
+	"kind" | "repo" | "number" | "state" | "provider" | "status" | "stateType" | "ci" | "title"
+> & {
+	/** The fields the hub left out because they held a secret; a `title` among them is never drawn (#835). */
+	readonly withheld?: readonly string[];
+};
 
 const isLinear = (item: Pick<OverviewReference, "provider">) => item.provider === "linear";
 
@@ -195,18 +198,29 @@ function issueStatusOf(item: TagSource): ReferenceTagState | null {
 /** The repo without its owner: `acme/web-app` → `web-app`. */
 const repoName = (repo: string): string => repo.slice(repo.lastIndexOf("/") + 1);
 
+/** The title the tag draws (#835): null while unknown, empty or withheld (a secret never reaches the page, even if the title came). */
+function titleOf(item: TagSource): string | null {
+	const title = item.title?.trim() ?? "";
+	return title === "" || item.withheld?.includes("title") ? null : title;
+}
+
 /**
  * The tag's short label and full name (#754): a pull request (or an item that may be one) by its repo without the owner
  * and its number (`web-app#812`), a GitHub issue by its number (`#826`), a Linear issue by its key (`ENG-1235`); the
- * full name says all of it ("acme/web-app#812, pull request on GitHub").
+ * full name says all of it ("acme/web-app#812, pull request on GitHub"), and the title when there is one
+ * ("acme/web-app#812 Fix the login, pull request on GitHub", #835).
  */
-function labelOf(item: TagSource, words: KindWords): Pick<ReferenceTagViewModel, "label" | "name"> {
+function labelOf(
+	item: TagSource,
+	words: KindWords,
+	title: string | null,
+): Pick<ReferenceTagViewModel, "label" | "name"> {
 	const linearIssue = isLinear(item);
 	const full = linearIssue ? `${item.repo}-${item.number}` : `${item.repo}#${item.number}`;
 	const label = linearIssue
 		? { repo: "", number: full }
 		: { repo: words.kind === "issue" ? "" : repoName(item.repo), number: `#${item.number}` };
-	return { label, name: translate(words.name, { item: full }) };
+	return { label, name: translate(words.name, { item: title ? `${full} ${title}` : full }) };
 }
 
 /**
@@ -218,6 +232,7 @@ export function referenceTag(item: TagSource): ReferenceTagViewModel {
 	const ci = ciOf(item);
 	const words = kindOf(item, ci);
 	const linearIssue = isLinear(item);
+	const title = titleOf(item);
 	return {
 		kind: words.kind,
 		kindLabel: translate(words.label),
@@ -225,7 +240,8 @@ export function referenceTag(item: TagSource): ReferenceTagViewModel {
 		providerLabel: translate(
 			linearIssue ? "overview.references.provider.linear" : "overview.references.provider.github",
 		),
-		...labelOf(item, words),
+		...labelOf(item, words, title),
+		title,
 		state: words.kind === "issue" ? issueStatusOf(item) : stateOf(item.state, words.kind),
 		ci,
 	};
@@ -257,7 +273,7 @@ function peopleOf(item: OverviewReference): string | null {
 }
 
 /**
- * A pull request or issue as its tag (its state and CI), its title, who opened it and who was asked to review, and how
+ * A pull request or issue as its tag (its title, state and CI), who opened it and who was asked to review, and how
  * it was linked (#636, #729). A state the hub says as `unknown` (or one we don't know) leaves the tag without its
  * state; a field left out because it held a secret says "withheld: secret detected" (never what it held).
  */
@@ -266,7 +282,6 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
 	const tag = referenceTag(item);
 	return {
 		key: item.url,
-		title: item.title,
 		url: item.url,
 		itemKey: isLinear(item) ? linearItemKey(item.label) : itemKey(item.repo, item.number),
 		tag,

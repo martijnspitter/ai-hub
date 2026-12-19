@@ -130,7 +130,6 @@ function referenceOptions(
 			const row = referenceRow(item);
 			return {
 				value: item.label,
-				title: row.title,
 				itemKey: row.itemKey,
 				tag: row.tag,
 				selected: picked !== "" && picked === item.label.toLowerCase(),

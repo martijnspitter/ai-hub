@@ -504,7 +504,8 @@ describe("toCardViewModels", () => {
 				provider: "github",
 				providerLabel: "GitHub",
 				label: { repo: "web-app", number: "#812" },
-				name: "acme/web-app#812, pull request on GitHub",
+				name: "acme/web-app#812 Fix the login redirect, pull request on GitHub",
+				title: "Fix the login redirect",
 				state,
 				ci,
 			},
@@ -520,7 +521,8 @@ describe("toCardViewModels", () => {
 					comment: null,
 					line: "GitHub · merged",
 					tag: pullTag({ label: "Merged", tone: "accent", icon: "pullRequestMerged" }),
-					title: "Fix the login redirect",
+					// The title is in the tag (#835), not a line under the entry.
+					title: null,
 					withheld: null,
 					url: "https://github.com/acme/web-app/pull/812",
 				},
@@ -540,7 +542,8 @@ describe("toCardViewModels", () => {
 						view: {
 							kind: "issue",
 							label: { repo: "", number: "#7" },
-							name: "acme/web-app#7, issue on GitHub",
+							name: "acme/web-app#7 Fix the login redirect, issue on GitHub",
+							title: "Fix the login redirect",
 							state: { label: "Closed", tone: "neutral", icon: "done" },
 						},
 					},
@@ -553,6 +556,7 @@ describe("toCardViewModels", () => {
 				{
 					line: "GitHub · locked",
 					title: null,
+					tag: { view: { title: null, name: "acme/web-app#812, pull request on GitHub" } },
 					withheld: "withheld: secret detected",
 				},
 			]);
@@ -633,13 +637,14 @@ describe("toCardViewModels", () => {
 								provider: "linear",
 								providerLabel: "Linear",
 								label: { repo: "", number: "ENG-1234" },
-								name: "ENG-1234, issue on Linear",
+								name: "ENG-1234 Fix the login redirect, issue on Linear",
+								title: "Fix the login redirect",
 								state: { label: "In progress", tone: "accent", icon: "issue" },
 								ci: null,
 							},
 						},
 						comment: null,
-						title: "Fix the login redirect",
+						title: null,
 						withheld: null,
 						url: linear.url,
 					},
@@ -667,6 +672,8 @@ describe("toCardViewModels", () => {
 					{
 						line: "Linear · anna commented on ENG-1234",
 						tag: null,
+						// A comment has no tag, so its issue's title stays a line under it.
+						title: "Fix the login redirect",
 						comment: { body: "Looks good.\nShip it.", withheld: null, edited: "(edited)" },
 					},
 				]);
