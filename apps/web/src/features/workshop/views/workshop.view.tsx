@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
+import { AddressedSpecimensView } from "@/features/addressed-specimens";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
 import { DesignsSpecimensView } from "@/features/designs-specimens";
@@ -825,6 +826,7 @@ export function WorkshopView() {
 				<NewThreadSpecimensView />
 				<ScheduledMessagesSpecimensView />
 				<SplitButtonSpecimensView />
+				<AddressedSpecimensView />
 				<DesignsSpecimensView />
 				<DiffsSpecimensView />
 				<OnboardingSpecimensView />

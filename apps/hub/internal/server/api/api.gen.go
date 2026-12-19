@@ -4065,7 +4065,7 @@ type CreateAskRequest struct {
 	// Recommendation Markdown (#609): which option you would pick, and why. Required of an agent asking a person.
 	Recommendation *string `json:"recommendation,omitempty"`
 
-	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
+	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked (an agent's is its owner's with them, ADR-0008).
 	ThreadId *string `json:"thread_id,omitempty"`
 }
 

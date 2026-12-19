@@ -41,6 +41,13 @@ func ResolveDirect(creator Party, handles []string, resolved map[string]Party) (
 		}
 		parties = append(parties, p)
 	}
+	return DirectParticipants(parties), nil
+}
+
+// DirectParticipants is the participant set of a direct conversation between parties, by the rule of ResolveDirect:
+// each agent counts as its owner, except in a conversation with only its owner. It is sorted and deduplicated.
+// ResolveDirect names the parties by handle; the hub's own messages for an ask (#833) know them by id.
+func DirectParticipants(parties []Party) []string {
 	var literal, counted []string
 	for _, p := range parties {
 		literal = addOnce(literal, p.ID)
@@ -55,7 +62,7 @@ func ResolveDirect(creator Party, handles []string, resolved map[string]Party) (
 		set = literal
 	}
 	slices.Sort(set)
-	return set, nil
+	return set
 }
 
 func addOnce(set []string, id string) []string {

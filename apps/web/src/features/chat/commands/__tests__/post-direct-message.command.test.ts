@@ -34,22 +34,37 @@ describe("PostDirectMessageCommand handler", () => {
 	});
 
 	it("shows the message at once (one dispatch) and resolves to the posted id", async () => {
-		const calls: (string | undefined)[][] = [];
+		const calls: unknown[][] = [];
 		const { result, dispatched } = run(async (...args) => {
 			calls.push(args);
 			return "msg_new";
 		});
 
 		await expect(result).resolves.toBe("msg_new");
-		expect(calls).toEqual([["spc_dm", "Hello **there**", "key-1", undefined]]);
+		expect(calls).toEqual([["spc_dm", "Hello **there**", "key-1", undefined, undefined]]);
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]).toMatchObject(
 			messageSending({ ...input, clientId: "key-1", createdAt: expect.any(String) }),
 		);
 	});
 
+	it("names the agents it is for in the optimistic message and to the hub, so a retry names them again (#833)", async () => {
+		const calls: unknown[][] = [];
+		const addressed = withIdempotencyKey(
+			PostDirectMessageCommand({ ...input, addressed: ["anna/agent"] }),
+			"key-4",
+		);
+		const { dispatched } = run(async (...args) => {
+			calls.push(args);
+			return "msg_new";
+		}, addressed);
+
+		expect(calls).toEqual([["spc_dm", "Hello **there**", "key-4", undefined, ["anna/agent"]]]);
+		expect(dispatched[0]).toMatchObject({ payload: { addressed: ["anna/agent"] } });
+	});
+
 	it("holds it for later when it has a time: nothing is shown, and it resolves to the scheduled id (#309)", async () => {
-		const calls: (string | undefined)[][] = [];
+		const calls: unknown[][] = [];
 		const later = withIdempotencyKey(
 			PostDirectMessageCommand({ ...input, sendAt: "2026-12-17T08:00:00Z" }),
 			"key-3",
@@ -60,7 +75,9 @@ describe("PostDirectMessageCommand handler", () => {
 		}, later);
 
 		await expect(result).resolves.toBe("sch_1");
-		expect(calls).toEqual([["spc_dm", "Hello **there**", "key-3", "2026-12-17T08:00:00Z"]]);
+		expect(calls).toEqual([
+			["spc_dm", "Hello **there**", "key-3", "2026-12-17T08:00:00Z", undefined],
+		]);
 		expect(dispatched).toHaveLength(0);
 	});
 

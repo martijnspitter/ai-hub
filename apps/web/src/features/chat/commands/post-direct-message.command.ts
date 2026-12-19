@@ -17,7 +17,7 @@ export function createPostDirectMessageHandler(
 ): CommandHandler<ReturnType<typeof PostDirectMessageCommand>> {
 	return (command, { dispatch }) => {
 		const key = idempotencyKeyOf(command);
-		const { spaceId, threadId, body, author, sendAt } = command.payload;
+		const { spaceId, threadId, body, author, sendAt, addressed } = command.payload;
 		if (!sendAt) {
 			dispatch(
 				messageSending({
@@ -26,10 +26,11 @@ export function createPostDirectMessageHandler(
 					threadId,
 					body,
 					author,
+					...(addressed ? { addressed } : {}),
 					createdAt: new Date().toISOString(),
 				}),
 			);
 		}
-		return adapter.postDirectMessage(spaceId, body, key, sendAt);
+		return adapter.postDirectMessage(spaceId, body, key, sendAt, addressed);
 	};
 }

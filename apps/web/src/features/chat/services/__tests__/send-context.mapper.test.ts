@@ -38,6 +38,21 @@ describe("toSendContext", () => {
 		).toMatchObject({ threadId: "msg_root", answersAskId: "ask_1" });
 	});
 
+	it("carries who a direct message is for, as handles joined by commas (#833)", () => {
+		const input = {
+			kind: "direct",
+			spaceId: "spc_dm",
+			threadId: null,
+			body: "Hi",
+			author: anna,
+		} as const;
+
+		expect(toSendContext({ ...input, addressed: ["anna/agent", "bob/agent"] })).toMatchObject({
+			addressed: "anna/agent,bob/agent",
+		});
+		expect(toSendContext({ ...input, addressed: [] })).not.toHaveProperty("addressed");
+	});
+
 	it("carries the first idempotency key of a retry", () => {
 		expect(
 			toSendContext({
