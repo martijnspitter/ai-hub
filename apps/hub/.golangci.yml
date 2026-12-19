@@ -39,6 +39,7 @@ linters:
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/extmanifest # the manifest rules (ADR-0038): pure, stdlib and the TOML decoder; the hub checks a catalog with the CLI's own rules
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references # the pull request and issue forms (#267, #732): pure, stdlib only
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor # the anchor on a diff and its quote (#444): pure, stdlib and kernel only; messaging and artifacts share it
             - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/setuphealth # the hub's verdict on a runner's setup (#813): pure, stdlib only; onboarding and identity share it
           deny:
             - pkg: net/http

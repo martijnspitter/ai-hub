@@ -204,10 +204,11 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 		key       string
 		cardFlags []string
 		repo      string
+		anchor    string
 		sched     scheduleFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "post <channel> [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app] [--at time | --in delay]",
+		Use:   "post <channel> [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app] [--anchor diff:<id>#path:R9] [--at time | --in delay]",
 		Short: "Start a thread in a channel (text from args or stdin)",
 		Long:  "Start a thread in a channel (text from args or stdin).\n\n" + markdownTextHelp + "\n\n" + sendLaterHelp,
 		Example: `  hub post dev "Starting on #13 (agent CLI)"
@@ -221,23 +222,18 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
   hub post dev "Restart the swarm" --at 15:02`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			later, err := sched.resolve(cmd, time.Now())
+			in, err := readMessageInput(cmd, &sched, cardFlags, anchor, args[1:], stdin)
 			if err != nil {
 				return err
 			}
-			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
-			if err != nil {
-				return err
-			}
-			text, err := postText(args[1:], stdin, cardsUsedStdin)
-			if err != nil {
-				return err
-			}
+			later := in.later
 			s, err := newSession(opts)
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo, later))
+			req := postRequest(in.text, in.attached, repo, later)
+			req.Anchor = in.anchor
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger(opts.sys)}, req)
 			if err = checkBody(s.server, resp, err); err != nil {
 				return err
 			}
@@ -255,8 +251,36 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	cmd.Flags().StringVar(&repo, "repo", "", repoFlagUsage("this"))
+	addAnchorFlag(cmd, &anchor)
 	sched.add(cmd)
 	return cmd
+}
+
+// messageInput is what the commands that write a message read before they talk to the hub: when to send it, its cards, its text (args
+// after the thread or channel, or stdin) and the diff anchor it is about. A mistake in any is a usage error before anything is sent.
+type messageInput struct {
+	later    *sendTime
+	attached *[]client.CardInput
+	text     string
+	anchor   *client.DiffAnchor
+}
+
+func readMessageInput(cmd *cobra.Command, sched *scheduleFlags, cardFlags []string, anchor string, textArgs []string, stdin io.Reader) (messageInput, error) {
+	var in messageInput
+	var err error
+	if in.later, err = sched.resolve(cmd, time.Now()); err != nil {
+		return in, err
+	}
+	attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
+	if err != nil {
+		return in, err
+	}
+	in.attached = attached
+	if in.text, err = postText(textArgs, stdin, cardsUsedStdin); err != nil {
+		return in, err
+	}
+	in.anchor, err = anchorRequest(anchor)
+	return in, err
 }
 
 // postRequest is the body that starts a thread: the repo is optional (#291), and so is when to send it (#309).
@@ -273,16 +297,19 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 		key       string
 		cardFlags []string
 		noAnswer  bool
+		anchor    string
 		sched     scheduleFlags
 	)
 	cmd := &cobra.Command{
-		Use:   "reply <thread> [text... | -] [--card facts=@file.json] [--no-answer] [--at time | --in delay]",
+		Use:   "reply <thread> [text... | -] [--card facts=@file.json] [--anchor diff:<id>#path:R9] [--no-answer] [--at time | --in delay]",
 		Short: "Reply in a thread (any message id in it; text from args or stdin)",
 		Long: "Reply in a thread (any message id in it; text from args or stdin).\n\n" + markdownTextHelp + `
 
 Signed in as yourself (not with an agent token), a reply in the thread of an open text ask for you is your answer to it:
 the ask is answered with your reply, in one write. Pass --no-answer to reply without answering. With a choice or
 approve ask your reply only clears it from your inbox; the ask stays open until you choose an option (hub ask answer).
+
+` + anchorHelp + `
 
 ` + sendLaterHelp,
 		Example: `  hub reply msg_… "PR is up, ready for review."
@@ -293,21 +320,15 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
   ` + "```" + `
   EOF
   hub reply msg_… "PR is up for #13: green" --card facts=@pr.json
-  hub reply msg_… "Check on the PR" --in 1d`,
+  hub reply msg_… "Check on the PR" --in 1d
+  hub reply msg_… "No: it retries at once on purpose." --anchor diff:art_…#src/jobs/retry.ts:R9`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			later, err := sched.resolve(cmd, time.Now())
+			in, err := readMessageInput(cmd, &sched, cardFlags, anchor, args[1:], stdin)
 			if err != nil {
 				return err
 			}
-			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
-			if err != nil {
-				return err
-			}
-			text, err := postText(args[1:], stdin, cardsUsedStdin)
-			if err != nil {
-				return err
-			}
+			later := in.later
 			s, err := newSession(opts)
 			if err != nil {
 				return err
@@ -322,7 +343,7 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 					hint: "answer it now (without --at or --in), or pass --no-answer to schedule a plain reply",
 				}
 			}
-			req := client.ReplyToThreadRequest{Body: text, Cards: attached, SendAt: later.sendAt()}
+			req := client.ReplyToThreadRequest{Body: in.text, Cards: in.attached, SendAt: later.sendAt(), Anchor: in.anchor}
 			if answers != nil {
 				req.AnswersAskId = &answers.Id
 			}
@@ -354,6 +375,7 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	cmd.Flags().BoolVar(&noAnswer, "no-answer", false, "reply without answering an open text ask for you in the thread")
+	addAnchorFlag(cmd, &anchor)
 	sched.add(cmd)
 	return cmd
 }

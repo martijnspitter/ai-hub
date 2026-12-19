@@ -259,6 +259,42 @@ func (e AskState) Valid() bool {
 	}
 }
 
+// Defines values for AskSubjectKind.
+const (
+	AskSubjectKindDiff    AskSubjectKind = "diff"
+	AskSubjectKindMessage AskSubjectKind = "message"
+)
+
+// Valid indicates whether the value is a known member of the AskSubjectKind enum.
+func (e AskSubjectKind) Valid() bool {
+	switch e {
+	case AskSubjectKindDiff:
+		return true
+	case AskSubjectKindMessage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AskSubjectSide.
+const (
+	AskSubjectSideNew AskSubjectSide = "new"
+	AskSubjectSideOld AskSubjectSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the AskSubjectSide enum.
+func (e AskSubjectSide) Valid() bool {
+	switch e {
+	case AskSubjectSideNew:
+		return true
+	case AskSubjectSideOld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChannelNotify.
 const (
 	ChannelNotifyFollowing ChannelNotify = "following"
@@ -733,6 +769,39 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for DiffAnchorKind.
+const (
+	DiffAnchorKindDiff DiffAnchorKind = "diff"
+)
+
+// Valid indicates whether the value is a known member of the DiffAnchorKind enum.
+func (e DiffAnchorKind) Valid() bool {
+	switch e {
+	case DiffAnchorKindDiff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffAnchorSide.
+const (
+	DiffAnchorSideNew DiffAnchorSide = "new"
+	DiffAnchorSideOld DiffAnchorSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the DiffAnchorSide enum.
+func (e DiffAnchorSide) Valid() bool {
+	switch e {
+	case DiffAnchorSideNew:
+		return true
+	case DiffAnchorSideOld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiffCollapsedReason.
 const (
 	DiffCollapsedReasonBinary    DiffCollapsedReason = "binary"
@@ -817,6 +886,27 @@ func (e DiffLineType) Valid() bool {
 	case DiffLineTypeContext:
 		return true
 	case DiffLineTypeRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffQuoteLineT.
+const (
+	Empty DiffQuoteLineT = " "
+	Minus DiffQuoteLineT = "-"
+	Plus  DiffQuoteLineT = "+"
+)
+
+// Valid indicates whether the value is a known member of the DiffQuoteLineT enum.
+func (e DiffQuoteLineT) Valid() bool {
+	switch e {
+	case Empty:
+		return true
+	case Minus:
+		return true
+	case Plus:
 		return true
 	default:
 		return false
@@ -3137,6 +3227,26 @@ type Ask struct {
 	Wake *AskWakeContext `json:"wake,omitempty"`
 }
 
+// AskAgentAboutRequest defines model for AskAgentAboutRequest.
+type AskAgentAboutRequest struct {
+	// Body The question, Markdown. May be empty or left out: the message then carries a default "explain this" prompt.
+	// With `to: null` (a plain comment) it can't be empty (422 `comment_empty`).
+	Body *string `json:"body,omitempty"`
+
+	// Subject What the question is about. `kind: message` names a message (`message_id`); `kind: diff` is an anchor (`DiffAnchor`: its own fields
+	// sit beside `kind`). More kinds are additive.
+	Subject AskSubject `json:"subject"`
+
+	// ThreadId Where to post (`msg_…`, any message in a thread). Default: the subject's own thread (the diff's, the message's).
+	// A subject in another thread is fine as long as you may read it; the message you post quotes it.
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// To Who to ask: a handle (`anna/agent`, `@bob`) the message mentions. **Left out**: your own agent (your handle with `/agent`).
+	// **`null`**: nobody, a plain comment that wakes no one beyond what the thread's own policy does (ADR-0008). An owner's message to
+	// their own agent wakes it without an approval (ADR-0029).
+	To json.RawMessage `json:"to,omitempty"`
+}
+
 // AskAnsweredPayload The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 type AskAnsweredPayload struct {
 	Answer string `json:"answer"`
@@ -3214,6 +3324,38 @@ type AskOptionAnalysis struct {
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 // question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
 type AskState string
+
+// AskSubject What the question is about. `kind: message` names a message (`message_id`); `kind: diff` is an anchor (`DiffAnchor`: its own fields
+// sit beside `kind`). More kinds are additive.
+type AskSubject struct {
+	// DiffId `kind: diff`: as `DiffAnchor.diff_id`.
+	DiffId *string `json:"diff_id,omitempty"`
+
+	// EndLine `kind: diff`: as `DiffAnchor.end_line`.
+	EndLine *int `json:"end_line,omitempty"`
+
+	// Hunk `kind: diff`: as `DiffAnchor.hunk`.
+	Hunk *string        `json:"hunk,omitempty"`
+	Kind AskSubjectKind `json:"kind"`
+
+	// Line `kind: diff`: as `DiffAnchor.line`.
+	Line *int `json:"line,omitempty"`
+
+	// MessageId `kind: message`: the message (`msg_…`) the question is about. You must be able to read its thread.
+	MessageId *string `json:"message_id,omitempty"`
+
+	// Path `kind: diff`: as `DiffAnchor.path`.
+	Path *string `json:"path,omitempty"`
+
+	// Side `kind: diff`: as `DiffAnchor.side`.
+	Side *AskSubjectSide `json:"side,omitempty"`
+}
+
+// AskSubjectKind defines model for AskSubject.Kind.
+type AskSubjectKind string
+
+// AskSubjectSide `kind: diff`: as `DiffAnchor.side`.
+type AskSubjectSide string
 
 // AskWakeContext Wake asks only. What waking the agent is about.
 type AskWakeContext struct {
@@ -4224,6 +4366,42 @@ type DeviceLoginRequest struct {
 	TokenName *string `json:"token_name,omitempty"`
 }
 
+// DiffAnchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+//
+// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+//
+// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+type DiffAnchor struct {
+	// DiffId The diff's artifact id (`art_…`).
+	DiffId string `json:"diff_id"`
+
+	// EndLine The last line of a range; the hub fills it with `line` for a single line. Lines only.
+	EndLine *int `json:"end_line,omitempty"`
+
+	// Hunk A hunk instead of lines: `-<old_start>,<old_lines>+<new_start>,<new_lines>`, the numbers of the hunk's header.
+	Hunk *string        `json:"hunk,omitempty"`
+	Kind DiffAnchorKind `json:"kind"`
+
+	// Line The line, or the first line of a range. Lines only.
+	Line *int `json:"line,omitempty"`
+
+	// Path The file, as the diff lists it (its new path).
+	Path string `json:"path"`
+
+	// Side Which file the line numbers are of. Lines only.
+	Side *DiffAnchorSide `json:"side,omitempty"`
+}
+
+// DiffAnchorKind defines model for DiffAnchor.Kind.
+type DiffAnchorKind string
+
+// DiffAnchorSide Which file the line numbers are of. Lines only.
+type DiffAnchorSide string
+
 // DiffCardV1 The `diff@1` card (ADR-0036, #443): the summary of a diff, for the message that points at it. It holds counts and the first
 // files, never hunks, so events, wake-ups and search stay small: the content is the artifact (`get_artifact_content`). When
 // the message is posted the hub checks that the artifact exists, is a `diff`, is in **this thread** and isn't withdrawn
@@ -4427,6 +4605,47 @@ type DiffOmitted struct {
 	// Url Where to see them: an `https://` link, to the pull request's files on GitHub.
 	Url string `json:"url"`
 }
+
+// DiffQuote What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+// The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+// so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+// A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+//
+// Example: {"lines":[{"context":true,"n":8,"o":8,"s":"export async function withRetry\u003cT\u003e(fn: () =\u003e Promise\u003cT\u003e, attempts = 3): Promise\u003cT\u003e {","t":" "},{"n":9,"s":"  try { return await fn(); } catch (err) { if (attempts \u003c= 1) throw err; return withRetry(fn, attempts - 1); }","t":"+"},{"context":true,"n":10,"s":"}","t":"+"}],"path":"src/jobs/retry.ts"}
+type DiffQuote struct {
+	Lines []DiffQuoteLine `json:"lines"`
+
+	// OldPath The file's old path, for a renamed file.
+	OldPath *string `json:"old_path,omitempty"`
+	Path    string  `json:"path"`
+
+	// Truncated The anchor covers more than 40 rows; the first 40 are here.
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+// DiffQuoteLine One row of a diff, as in `DiffContentV1`.
+type DiffQuoteLine struct {
+	// Context A row around the anchor, not part of it.
+	Context *bool `json:"context,omitempty"`
+
+	// N The line in the new file, for the rows that have one.
+	N *int `json:"n,omitempty"`
+
+	// O The line in the old file, for the rows that have one.
+	O *int `json:"o,omitempty"`
+
+	// S The row's text. Absent when `withheld`.
+	S *string `json:"s,omitempty"`
+
+	// T Context, added or removed.
+	T DiffQuoteLineT `json:"t"`
+
+	// Withheld The text was kept out because the secret guard (ADR-0012) would refuse it in a message.
+	Withheld *bool `json:"withheld,omitempty"`
+}
+
+// DiffQuoteLineT Context, added or removed.
+type DiffQuoteLineT string
 
 // DiffRevision One side of the diff, a base or a head.
 type DiffRevision struct {
@@ -5545,6 +5764,18 @@ type MemoryEntryRequest struct {
 
 // Message defines model for Message.
 type Message struct {
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor *DiffAnchor `json:"anchor,omitempty"`
+
 	// Answers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
 	// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
 	// one (what the question and the answer said is removed with it).
@@ -5592,6 +5823,15 @@ type Message struct {
 	// Mentions The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
 	// Handles that match nobody stay plain text.
 	Mentions *[]Actor `json:"mentions,omitempty"`
+
+	// Quote What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+	// The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+	// so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+	// A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+	//
+	//
+	// Example: {"lines":[{"context":true,"n":8,"o":8,"s":"export async function withRetry\u003cT\u003e(fn: () =\u003e Promise\u003cT\u003e, attempts = 3): Promise\u003cT\u003e {","t":" "},{"n":9,"s":"  try { return await fn(); } catch (err) { if (attempts \u003c= 1) throw err; return withRetry(fn, attempts - 1); }","t":"+"},{"context":true,"n":10,"s":"}","t":"+"}],"path":"src/jobs/retry.ts"}
+	Quote *DiffQuote `json:"quote,omitempty"`
 
 	// Reactions Who reacted with what (add_reaction, #300), in the order each emoji was first used. Omitted when there are none
 	// and on deleted messages.
@@ -5688,6 +5928,17 @@ type MessageEditedPayload struct {
 
 // MessagePostedPayload The payload of `message.posted` (messaging module): records a message.
 type MessagePostedPayload struct {
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor  *DiffAnchor `json:"anchor,omitempty"`
 	Answers *struct {
 		Answer            string  `json:"answer"`
 		AnswerLabel       string  `json:"answer_label"`
@@ -5704,11 +5955,20 @@ type MessagePostedPayload struct {
 	Hop             *int         `json:"hop,omitempty"`
 	Mentions        *[]string    `json:"mentions,omitempty"`
 	MessageId       string       `json:"message_id"`
-	Repo            *string      `json:"repo,omitempty"`
-	ScheduledFor    *time.Time   `json:"scheduled_for,omitempty"`
-	ScheduledId     *string      `json:"scheduled_id,omitempty"`
-	SpaceId         string       `json:"space_id"`
-	ThreadId        string       `json:"thread_id"`
+
+	// Quote What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+	// The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+	// so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+	// A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+	//
+	//
+	// Example: {"lines":[{"context":true,"n":8,"o":8,"s":"export async function withRetry\u003cT\u003e(fn: () =\u003e Promise\u003cT\u003e, attempts = 3): Promise\u003cT\u003e {","t":" "},{"n":9,"s":"  try { return await fn(); } catch (err) { if (attempts \u003c= 1) throw err; return withRetry(fn, attempts - 1); }","t":"+"},{"context":true,"n":10,"s":"}","t":"+"}],"path":"src/jobs/retry.ts"}
+	Quote        *DiffQuote `json:"quote,omitempty"`
+	Repo         *string    `json:"repo,omitempty"`
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+	ScheduledId  *string    `json:"scheduled_id,omitempty"`
+	SpaceId      string     `json:"space_id"`
+	ThreadId     string     `json:"thread_id"`
 }
 
 // MessageScheduleCancelledPayload The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log.
@@ -6214,6 +6474,18 @@ type PostMessageRequest struct {
 	// by the hub though the text doesn't say so, so they are woken (#833). Handles that match nobody or anyone else are ignored.
 	Addressed *[]string `json:"addressed,omitempty"`
 
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor *DiffAnchor `json:"anchor,omitempty"`
+
 	// Body Markdown. With cards, the summary line that clients without the card type show.
 	Body string `json:"body"`
 
@@ -6233,6 +6505,7 @@ type PostMessageRequest struct {
 	// runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
 	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
 	// `cancel_scheduled_message`.
+	// A scheduled message can't carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor`.
 	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
@@ -6390,6 +6663,18 @@ type ReleaseThreadSessionRequestState string
 
 // ReplyToThreadRequest defines model for ReplyToThreadRequest.
 type ReplyToThreadRequest struct {
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor *DiffAnchor `json:"anchor,omitempty"`
+
 	// AnswersAskId `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
 	// 403 `person_only`. Leave it out to reply without answering.
 	AnswersAskId *string `json:"answers_ask_id,omitempty"`
@@ -6409,6 +6694,7 @@ type ReplyToThreadRequest struct {
 	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
 	// `cancel_scheduled_message`.
 	// A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+	// Nor can it carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor` (a diff comment is made when you read the diff).
 	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
@@ -9064,6 +9350,18 @@ type WithdrawArtifactParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AskAgentAboutParams defines parameters for AskAgentAbout.
+type AskAgentAboutParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // ListAsksParams defines parameters for ListAsks.
 type ListAsksParams struct {
 	// State Only asks in these states (repeat the parameter for several). Defaults to `open`.
@@ -10740,6 +11038,9 @@ type AddRepoJSONRequestBody = AddRepoRequest
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
 
+// AskAgentAboutJSONRequestBody defines body for AskAgentAbout for application/json ContentType.
+type AskAgentAboutJSONRequestBody = AskAgentAboutRequest
+
 // CreateAskJSONRequestBody defines body for CreateAsk for application/json ContentType.
 type CreateAskJSONRequestBody = CreateAskRequest
 
@@ -11680,6 +11981,9 @@ type ServerInterface interface {
 	// WithdrawArtifact Withdraw an artifact
 	// (POST /artifacts/{artifact_id}/withdraw)
 	WithdrawArtifact(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params WithdrawArtifactParams)
+	// AskAgentAbout Ask your agent about this
+	// (POST /ask-agent-about)
+	AskAgentAbout(w http.ResponseWriter, r *http.Request, params AskAgentAboutParams)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(w http.ResponseWriter, r *http.Request, params ListAsksParams)
@@ -13919,6 +14223,89 @@ func (siw *ServerInterfaceWrapper) WithdrawArtifact(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.WithdrawArtifact(w, r, artifactId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AskAgentAbout operation middleware
+func (siw *ServerInterfaceWrapper) AskAgentAbout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AskAgentAboutParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AskAgentAbout(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -24820,6 +25207,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/leave", wrapper.LeaveChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}/threads", wrapper.ListThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/messages", wrapper.PostMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/ask-agent-about", wrapper.AskAgentAbout)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
@@ -26189,6 +26577,46 @@ type WithdrawArtifactdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response WithdrawArtifactdefaultApplicationProblemPlusJSONResponse) VisitWithdrawArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskAgentAboutRequestObject struct {
+	Params AskAgentAboutParams
+	Body   *AskAgentAboutJSONRequestBody
+}
+
+type AskAgentAboutResponseObject interface {
+	VisitAskAgentAboutResponse(w http.ResponseWriter) error
+}
+
+type AskAgentAbout201JSONResponse Message
+
+func (response AskAgentAbout201JSONResponse) VisitAskAgentAboutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AskAgentAboutdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AskAgentAboutdefaultApplicationProblemPlusJSONResponse) VisitAskAgentAboutResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -32050,6 +32478,9 @@ type StrictServerInterface interface {
 	// WithdrawArtifact Withdraw an artifact
 	// (POST /artifacts/{artifact_id}/withdraw)
 	WithdrawArtifact(ctx context.Context, request WithdrawArtifactRequestObject) (WithdrawArtifactResponseObject, error)
+	// AskAgentAbout Ask your agent about this
+	// (POST /ask-agent-about)
+	AskAgentAbout(ctx context.Context, request AskAgentAboutRequestObject) (AskAgentAboutResponseObject, error)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(ctx context.Context, request ListAsksRequestObject) (ListAsksResponseObject, error)
@@ -33236,6 +33667,39 @@ func (sh *strictHandler) WithdrawArtifact(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(WithdrawArtifactResponseObject); ok {
 		if err := validResponse.VisitWithdrawArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AskAgentAbout operation middleware
+func (sh *strictHandler) AskAgentAbout(w http.ResponseWriter, r *http.Request, params AskAgentAboutParams) {
+	var request AskAgentAboutRequestObject
+
+	request.Params = params
+
+	var body AskAgentAboutJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AskAgentAbout(ctx, request.(AskAgentAboutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AskAgentAbout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AskAgentAboutResponseObject); ok {
+		if err := validResponse.VisitAskAgentAboutResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

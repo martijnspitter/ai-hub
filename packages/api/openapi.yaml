@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.41
+  version: 0.4.42
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -1296,6 +1296,7 @@ paths:
         With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
         A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
         A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+        A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -1337,6 +1338,77 @@ paths:
               examples:
                 pending:
                   $ref: "#/components/examples/ScheduledMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /ask-agent-about:
+    post:
+      operationId: ask_agent_about
+      x-person-only: true
+      tags: [messaging]
+      summary: Ask your agent about this
+      description: |
+        **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+        of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+        path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+        separate `comment_on_diff`.
+
+        - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+          `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+          characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+        - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+          (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+          the thread's own policy (ADR-0008).
+        - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+        - `thread_id` defaults to the subject's thread.
+
+        Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AskAgentAboutRequest"
+            examples:
+              askMyAgentAboutALine:
+                summary: Ask your own agent about a line of a diff
+                value:
+                  subject:
+                    kind: diff
+                    diff_id: art_01jd7k6n9fexbr5q2w8y3zt4hz
+                    path: src/jobs/retry.ts
+                    side: new
+                    line: 9
+                  body: Why does this retry without a delay?
+              explainThisMessage:
+                summary: "No text: the default \"explain this\" prompt"
+                value:
+                  subject:
+                    kind: message
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+              plainComment:
+                summary: A comment on a line, waking nobody
+                value:
+                  subject:
+                    kind: diff
+                    diff_id: art_01jd7k6n9fexbr5q2w8y3zt4hz
+                    path: src/jobs/retry.ts
+                    hunk: "-14,9+14,17"
+                  body: Needs a test.
+                  to: null
+      responses:
+        "201":
+          description: The reply that was posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                reply:
+                  $ref: "#/components/examples/AnchoredReply"
         default:
           $ref: "#/components/responses/Problem"
   /search:
@@ -2130,6 +2202,13 @@ paths:
       description: |
         Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
         Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
+
+        **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+        of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+        diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+        `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+        one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+        message for the inbox, wakes, search and read state.
 
         **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
         (one message, never two):
@@ -8183,6 +8262,10 @@ components:
           description: The message's typed cards (ADR-0026), in order. Omitted when there are none.
           items:
             $ref: "#/components/schemas/Card"
+        anchor:
+          $ref: "#/components/schemas/DiffAnchor"
+        quote:
+          $ref: "#/components/schemas/DiffQuote"
         answers:
           $ref: "#/components/schemas/MessageAnswers"
         via:
@@ -8425,6 +8508,8 @@ components:
           description: Typed cards from the hub's catalog (ADR-0026), shown below the body.
           items:
             $ref: "#/components/schemas/CardInput"
+        anchor:
+          $ref: "#/components/schemas/DiffAnchor"
         repo:
           type: string
           maxLength: 200
@@ -8454,6 +8539,7 @@ components:
             runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
             is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
             `cancel_scheduled_message`.
+            A scheduled message can't carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor`.
     ReplyToThreadRequest:
       type: object
       additionalProperties: false
@@ -8469,6 +8555,8 @@ components:
           description: Typed cards from the hub's catalog (ADR-0026), shown below the body.
           items:
             $ref: "#/components/schemas/CardInput"
+        anchor:
+          $ref: "#/components/schemas/DiffAnchor"
         answers_ask_id:
           type: string
           description: |
@@ -8487,6 +8575,170 @@ components:
             is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
             `cancel_scheduled_message`.
             A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+            Nor can it carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor` (a diff comment is made when you read the diff).
+    DiffAnchor:
+      type: object
+      additionalProperties: false
+      required: [kind, diff_id, path]
+      description: |
+        The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+        diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+        (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+        or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+
+        The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+        `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+      properties:
+        kind:
+          type: string
+          enum: [diff]
+        diff_id:
+          type: string
+          description: The diff's artifact id (`art_…`).
+        path:
+          type: string
+          maxLength: 1000
+          description: The file, as the diff lists it (its new path).
+        side:
+          type: string
+          enum: [old, new]
+          description: Which file the line numbers are of. Lines only.
+        line:
+          type: integer
+          minimum: 1
+          description: The line, or the first line of a range. Lines only.
+        end_line:
+          type: integer
+          minimum: 1
+          description: The last line of a range; the hub fills it with `line` for a single line. Lines only.
+        hunk:
+          type: string
+          pattern: '^-\d+,\d+\+\d+,\d+$'
+          description: "A hunk instead of lines: `-<old_start>,<old_lines>+<new_start>,<new_lines>`, the numbers of the hunk's header."
+      example:
+        kind: diff
+        diff_id: art_01jd7k6n9fexbr5q2w8y3zt4hz
+        path: src/jobs/retry.ts
+        side: new
+        line: 9
+        end_line: 9
+    DiffQuote:
+      type: object
+      additionalProperties: false
+      required: [path, lines]
+      description: |
+        What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+        The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+        so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+        A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+      properties:
+        path:
+          type: string
+        old_path:
+          type: string
+          description: The file's old path, for a renamed file.
+        lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/DiffQuoteLine"
+        truncated:
+          type: boolean
+          description: The anchor covers more than 40 rows; the first 40 are here.
+      example:
+        path: src/jobs/retry.ts
+        lines:
+          - { t: " ", o: 8, n: 8, s: "export async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {", context: true }
+          - { t: "+", n: 9, s: "  try { return await fn(); } catch (err) { if (attempts <= 1) throw err; return withRetry(fn, attempts - 1); }" }
+          - { t: "+", n: 10, s: "}", context: true }
+    DiffQuoteLine:
+      type: object
+      additionalProperties: false
+      required: [t]
+      description: One row of a diff, as in `DiffContentV1`.
+      properties:
+        t:
+          type: string
+          enum: [" ", "+", "-"]
+          description: Context, added or removed.
+        o:
+          type: integer
+          description: The line in the old file, for the rows that have one.
+        n:
+          type: integer
+          description: The line in the new file, for the rows that have one.
+        s:
+          type: string
+          description: The row's text. Absent when `withheld`.
+        withheld:
+          type: boolean
+          description: The text was kept out because the secret guard (ADR-0012) would refuse it in a message.
+        context:
+          type: boolean
+          description: A row around the anchor, not part of it.
+    AskAgentAboutRequest:
+      type: object
+      additionalProperties: false
+      required: [subject]
+      properties:
+        subject:
+          $ref: "#/components/schemas/AskSubject"
+        body:
+          type: string
+          maxLength: 10000
+          description: |
+            The question, Markdown. May be empty or left out: the message then carries a default "explain this" prompt.
+            With `to: null` (a plain comment) it can't be empty (422 `comment_empty`).
+        thread_id:
+          type: string
+          description: |
+            Where to post (`msg_…`, any message in a thread). Default: the subject's own thread (the diff's, the message's).
+            A subject in another thread is fine as long as you may read it; the message you post quotes it.
+        to:
+          type: [string, "null"]
+          x-go-type: json.RawMessage
+          x-go-type-skip-optional-pointer: true
+          x-omitempty: true
+          x-go-type-import:
+            path: encoding/json
+          description: |
+            Who to ask: a handle (`anna/agent`, `@bob`) the message mentions. **Left out**: your own agent (your handle with `/agent`).
+            **`null`**: nobody, a plain comment that wakes no one beyond what the thread's own policy does (ADR-0008). An owner's message to
+            their own agent wakes it without an approval (ADR-0029).
+    AskSubject:
+      type: object
+      additionalProperties: false
+      required: [kind]
+      description: |
+        What the question is about. `kind: message` names a message (`message_id`); `kind: diff` is an anchor (`DiffAnchor`: its own fields
+        sit beside `kind`). More kinds are additive.
+      properties:
+        kind:
+          type: string
+          enum: [message, diff]
+        message_id:
+          type: string
+          description: "`kind: message`: the message (`msg_…`) the question is about. You must be able to read its thread."
+        diff_id:
+          type: string
+          description: "`kind: diff`: as `DiffAnchor.diff_id`."
+        path:
+          type: string
+          description: "`kind: diff`: as `DiffAnchor.path`."
+        side:
+          type: string
+          enum: [old, new]
+          description: "`kind: diff`: as `DiffAnchor.side`."
+        line:
+          type: integer
+          minimum: 1
+          description: "`kind: diff`: as `DiffAnchor.line`."
+        end_line:
+          type: integer
+          minimum: 1
+          description: "`kind: diff`: as `DiffAnchor.end_line`."
+        hunk:
+          type: string
+          description: "`kind: diff`: as `DiffAnchor.hunk`."
     ScheduledMessage:
       type: object
       additionalProperties: false
@@ -13538,6 +13790,10 @@ components:
           type: string
         repo:
           type: string
+        anchor:
+          "$ref": "#/components/schemas/DiffAnchor"
+        quote:
+          "$ref": "#/components/schemas/DiffQuote"
         scheduled_id:
           type: string
         scheduled_for:
@@ -16987,6 +17243,36 @@ components:
         member_count: 3
         is_member: true
         starred: true
+    AnchoredReply:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hx
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: bob
+          display_name: Bob
+        body: "@anna/agent Why does this retry without a delay?"
+        mentions:
+          - type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+        anchor:
+          kind: diff
+          diff_id: art_01jd7k6n9fexbr5q2w8y3zt4hz
+          path: src/jobs/retry.ts
+          side: new
+          line: 9
+          end_line: 9
+        quote:
+          path: src/jobs/retry.ts
+          lines:
+            - { t: "+", n: 9, s: "  try { return await fn(); } catch (err) { if (attempts <= 1) throw err; return withRetry(fn, attempts - 1); }" }
+            - { t: "+", n: 10, s: "}", context: true }
+        version: 1
+        created_at: "2026-12-01T10:25:00Z"
     ReplyWithFactsCard:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hw

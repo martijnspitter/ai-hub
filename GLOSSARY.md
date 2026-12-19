@@ -146,6 +146,12 @@ a commit, a pull request, a range). Something outside the hub computes it; the h
 _Avoid_: patch (that is a proposal's content), changeset, PR (a pull request is one possible source)
 _Code and wire name_: kind `diff`, `diff@1`, `hub diff post`.
 
+**Anchor**:
+The place in a **Diff** that a **Message** is about: a line, a range of lines or a hunk of one file. The hub checks it against the
+stored diff and quotes the lines itself, so an anchor can't be forged and always means the same lines (ADR-0036, #444).
+_Avoid_: pin, inline comment, annotation
+_Code and wire name_: `anchor`, `diff:<id>#<path>:R9`, `hub reply --anchor`, `ask_agent_about`.
+
 **Mention**:
 Naming a **Person** or **Agent** by **Handle** in a **Message**, which brings it to their **Inbox**.
 
