@@ -21,4 +21,6 @@ type Artifact struct {
 	Supersedes  *string
 	WithdrawnAt *time.Time
 	CreatedAt   time.Time
+	Source      string
+	Revision    string
 }

@@ -11,7 +11,7 @@ import (
 )
 
 const artifactByID = `-- name: ArtifactByID :one
-SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at FROM artifacts WHERE id = $1
+SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at, source, revision FROM artifacts WHERE id = $1
 `
 
 func (q *Queries) ArtifactByID(ctx context.Context, id string) (Artifact, error) {
@@ -30,6 +30,8 @@ func (q *Queries) ArtifactByID(ctx context.Context, id string) (Artifact, error)
 		&i.Supersedes,
 		&i.WithdrawnAt,
 		&i.CreatedAt,
+		&i.Source,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -44,7 +46,7 @@ WITH RECURSIVE up AS (
     UNION
     SELECT c.id FROM artifacts c JOIN down ON c.supersedes = down.id
 )
-SELECT a.id, a.kind, a.thread_id, a.author_id, a.name, a.rationale, a.media_type, a.size, a.sha256, a.supersedes, a.withdrawn_at, a.created_at FROM artifacts a
+SELECT a.id, a.kind, a.thread_id, a.author_id, a.name, a.rationale, a.media_type, a.size, a.sha256, a.supersedes, a.withdrawn_at, a.created_at, a.source, a.revision FROM artifacts a
 WHERE a.id IN (SELECT up.id FROM up UNION SELECT down.id FROM down)
 ORDER BY a.id
 `
@@ -72,6 +74,8 @@ func (q *Queries) ArtifactChain(ctx context.Context, id string) ([]Artifact, err
 			&i.Supersedes,
 			&i.WithdrawnAt,
 			&i.CreatedAt,
+			&i.Source,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -84,7 +88,7 @@ func (q *Queries) ArtifactChain(ctx context.Context, id string) ([]Artifact, err
 }
 
 const artifactsByIDs = `-- name: ArtifactsByIDs :many
-SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at FROM artifacts WHERE id = ANY($1::text[])
+SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at, source, revision FROM artifacts WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) ArtifactsByIDs(ctx context.Context, ids []string) ([]Artifact, error) {
@@ -109,6 +113,8 @@ func (q *Queries) ArtifactsByIDs(ctx context.Context, ids []string) ([]Artifact,
 			&i.Supersedes,
 			&i.WithdrawnAt,
 			&i.CreatedAt,
+			&i.Source,
+			&i.Revision,
 		); err != nil {
 			return nil, err
 		}
@@ -121,8 +127,8 @@ func (q *Queries) ArtifactsByIDs(ctx context.Context, ids []string) ([]Artifact,
 }
 
 const insertArtifact = `-- name: InsertArtifact :exec
-INSERT INTO artifacts (id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $11, $10)
+INSERT INTO artifacts (id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, created_at, source, revision)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $13, $10, $11, $12)
 `
 
 type InsertArtifactParams struct {
@@ -136,6 +142,8 @@ type InsertArtifactParams struct {
 	Size       int64
 	Sha256     string
 	CreatedAt  time.Time
+	Source     string
+	Revision   string
 	Supersedes *string
 }
 
@@ -151,9 +159,43 @@ func (q *Queries) InsertArtifact(ctx context.Context, arg InsertArtifactParams) 
 		arg.Size,
 		arg.Sha256,
 		arg.CreatedAt,
+		arg.Source,
+		arg.Revision,
 		arg.Supersedes,
 	)
 	return err
+}
+
+const latestOfSource = `-- name: LatestOfSource :one
+SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at, source, revision FROM artifacts WHERE thread_id = $1 AND source = $2 AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1
+`
+
+type LatestOfSourceParams struct {
+	ThreadID string
+	Source   string
+}
+
+// The newest diff of a source (a pull request) a thread holds that is not withdrawn: what a thread opens again, and what a push supersedes.
+func (q *Queries) LatestOfSource(ctx context.Context, arg LatestOfSourceParams) (Artifact, error) {
+	row := q.db.QueryRow(ctx, latestOfSource, arg.ThreadID, arg.Source)
+	var i Artifact
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.ThreadID,
+		&i.AuthorID,
+		&i.Name,
+		&i.Rationale,
+		&i.MediaType,
+		&i.Size,
+		&i.Sha256,
+		&i.Supersedes,
+		&i.WithdrawnAt,
+		&i.CreatedAt,
+		&i.Source,
+		&i.Revision,
+	)
+	return i, err
 }
 
 const liveArtifactsWithBlob = `-- name: LiveArtifactsWithBlob :one
@@ -193,7 +235,7 @@ func (q *Queries) LiveBlobs(ctx context.Context, hashes []string) ([]string, err
 }
 
 const lockArtifact = `-- name: LockArtifact :one
-SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at FROM artifacts WHERE id = $1 FOR UPDATE
+SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at, source, revision FROM artifacts WHERE id = $1 FOR UPDATE
 `
 
 // An artifact, locked for a change, so a withdrawal and a new version that supersedes it queue up.
@@ -213,6 +255,8 @@ func (q *Queries) LockArtifact(ctx context.Context, id string) (Artifact, error)
 		&i.Supersedes,
 		&i.WithdrawnAt,
 		&i.CreatedAt,
+		&i.Source,
+		&i.Revision,
 	)
 	return i, err
 }
@@ -243,6 +287,31 @@ func (q *Queries) ThreadUsage(ctx context.Context, threadID string) (ThreadUsage
 	var i ThreadUsageRow
 	err := row.Scan(&i.Total, &i.LiveBytes)
 	return i, err
+}
+
+const threadsOfSource = `-- name: ThreadsOfSource :many
+SELECT DISTINCT thread_id FROM artifacts WHERE source = $1 AND withdrawn_at IS NULL ORDER BY thread_id
+`
+
+// The threads that hold a diff of a source that is not withdrawn.
+func (q *Queries) ThreadsOfSource(ctx context.Context, source string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsOfSource, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const withdrawArtifact = `-- name: WithdrawArtifact :exec

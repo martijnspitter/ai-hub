@@ -14,6 +14,7 @@ const (
 	KindPrecondition                    // If-Match / version mismatch (412)
 	KindLimit                           // a limit stops the action, e.g. the agent loop guard (429)
 	KindGone                            // it existed and is gone for good, e.g. a withdrawn artifact's content (410)
+	KindUnavailable                     // a service the hub reads from couldn't answer, e.g. GitHub (502)
 )
 
 // Error is a typed domain error with a stable machine-readable code and a hint for the caller (ADR-0016).
@@ -65,3 +66,6 @@ func Limit(code, msg, hint string) *Error { return newErr(KindLimit, code, msg, 
 
 // Gone reports something that existed and is gone, unlike NotFound, which never was or isn't visible.
 func Gone(code, msg, hint string) *Error { return newErr(KindGone, code, msg, hint) }
+
+// Unavailable reports an outside service the hub depends on for this request that couldn't be reached or answered badly.
+func Unavailable(code, msg, hint string) *Error { return newErr(KindUnavailable, code, msg, hint) }

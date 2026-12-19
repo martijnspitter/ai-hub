@@ -64,7 +64,7 @@ const (
 var (
 	diffSourceKinds = []string{"worktree", "commit", "pr", "range"}
 	diffStatuses    = []string{"A", "M", "D", "R"}
-	diffCollapsed   = []string{"generated", "lock", "binary", "large", "excluded"}
+	diffCollapsed   = []string{"generated", "lock", "binary", "large", "excluded", "withheld"}
 	diffShortSHA    = regexp.MustCompile(`^[0-9a-f]{7,12}$`)
 )
 

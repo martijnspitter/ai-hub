@@ -1,6 +1,6 @@
 -- name: InsertArtifact :exec
-INSERT INTO artifacts (id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.narg(supersedes), $10);
+INSERT INTO artifacts (id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, created_at, source, revision)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.narg(supersedes), $10, $11, $12);
 
 -- name: WithdrawArtifact :exec
 UPDATE artifacts SET withdrawn_at = $2 WHERE id = $1 AND withdrawn_at IS NULL;
@@ -45,3 +45,11 @@ SELECT count(*) FROM artifacts WHERE sha256 = $1 AND withdrawn_at IS NULL;
 -- name: LiveBlobs :many
 -- Which of these blobs a live artifact names.
 SELECT DISTINCT sha256 FROM artifacts WHERE sha256 = ANY(sqlc.arg(hashes)::text[]) AND withdrawn_at IS NULL;
+
+-- name: LatestOfSource :one
+-- The newest diff of a source (a pull request) a thread holds that is not withdrawn: what a thread opens again, and what a push supersedes.
+SELECT * FROM artifacts WHERE thread_id = $1 AND source = $2 AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1;
+
+-- name: ThreadsOfSource :many
+-- The threads that hold a diff of a source that is not withdrawn.
+SELECT DISTINCT thread_id FROM artifacts WHERE source = $1 AND withdrawn_at IS NULL ORDER BY thread_id;

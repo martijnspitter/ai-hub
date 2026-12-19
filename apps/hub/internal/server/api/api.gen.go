@@ -740,6 +740,7 @@ const (
 	DiffCollapsedReasonGenerated DiffCollapsedReason = "generated"
 	DiffCollapsedReasonLarge     DiffCollapsedReason = "large"
 	DiffCollapsedReasonLock      DiffCollapsedReason = "lock"
+	DiffCollapsedReasonWithheld  DiffCollapsedReason = "withheld"
 )
 
 // Valid indicates whether the value is a known member of the DiffCollapsedReason enum.
@@ -754,6 +755,8 @@ func (e DiffCollapsedReason) Valid() bool {
 	case DiffCollapsedReasonLarge:
 		return true
 	case DiffCollapsedReasonLock:
+		return true
+	case DiffCollapsedReasonWithheld:
 		return true
 	default:
 		return false
@@ -3013,6 +3016,21 @@ type ArtifactDetail struct {
 	Versions []Artifact `json:"versions"`
 }
 
+// ArtifactDiffWithheldPayload The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value.
+type ArtifactDiffWithheldPayload struct {
+	ArtifactId string `json:"artifact_id"`
+	Files      *[]struct {
+		Path string `json:"path"`
+
+		// Rule The secret guard's rule that matched (its name, never the value).
+		Rule string `json:"rule"`
+	} `json:"files"`
+
+	// Source `pr:acme/web-app#812`
+	Source   string `json:"source"`
+	ThreadId string `json:"thread_id"`
+}
+
 // ArtifactKind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
 // clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
 // the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
@@ -3026,8 +3044,14 @@ type ArtifactPostedPayload struct {
 	MediaType  string  `json:"media_type"`
 	Name       string  `json:"name"`
 	Rationale  *string `json:"rationale,omitempty"`
-	Sha256     string  `json:"sha256"`
-	Size       int     `json:"size"`
+
+	// Revision The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing.
+	Revision *string `json:"revision,omitempty"`
+	Sha256   string  `json:"sha256"`
+	Size     int     `json:"size"`
+
+	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one.
+	Source     *string `json:"source,omitempty"`
 	Supersedes *string `json:"supersedes,omitempty"`
 	ThreadId   string  `json:"thread_id"`
 }
@@ -4234,7 +4258,9 @@ type DiffCardV1File struct {
 	Additions int `json:"additions"`
 
 	// Collapsed `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+	// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 	// Clients must tolerate reasons they don't know.
 	Collapsed *DiffCollapsedReason `json:"collapsed,omitempty"`
 	Deletions int                  `json:"deletions"`
@@ -4255,7 +4281,7 @@ type DiffCardV1Revision struct {
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 	Pr   *int           `json:"pr,omitempty"`
@@ -4269,13 +4295,20 @@ type DiffCollapsed struct {
 	Lines *int `json:"lines,omitempty"`
 
 	// Reason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+	// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 	// Clients must tolerate reasons they don't know.
 	Reason DiffCollapsedReason `json:"reason"`
+
+	// Url Where to see the file's change when the hub could not keep it: an `https://` link to the file on GitHub (a diff fetched from GitHub: `large`; never for `withheld`). Absent for a diff posted from a checkout.
+	Url *string `json:"url,omitempty"`
 }
 
 // DiffCollapsedReason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 // Clients must tolerate reasons they don't know.
 type DiffCollapsedReason string
 
@@ -4306,6 +4339,10 @@ type DiffContentV1 struct {
 
 	// Head One side of the diff, a base or a head.
 	Head DiffRevision `json:"head"`
+
+	// Omitted Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+	// than that. The totals in `stats` are those of the listed files only.
+	Omitted *DiffOmitted `json:"omitted,omitempty"`
 
 	// Source Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 	Source DiffSource `json:"source"`
@@ -4381,6 +4418,16 @@ type DiffLine struct {
 // DiffLineType `" "` context, `+` added, `-` removed.
 type DiffLineType string
 
+// DiffOmitted Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+// than that. The totals in `stats` are those of the listed files only.
+type DiffOmitted struct {
+	// Files How many files are not listed.
+	Files int `json:"files"`
+
+	// Url Where to see them: an `https://` link, to the pull request's files on GitHub.
+	Url string `json:"url"`
+}
+
 // DiffRevision One side of the diff, a base or a head.
 type DiffRevision struct {
 	// Dirty The head is the working tree, not a commit (uncommitted changes), so it has no `sha`. Only a head can be dirty.
@@ -4396,11 +4443,11 @@ type DiffRevision struct {
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 
-	// Pr The pull request's number (`kind: pr`, and only then).
+	// Pr The pull request's number (`kind: pr`, and only then). A `pr` diff with a `repo` is the diff of that pull request in a thread: a push to it adds a version when the org has a GitHub connection (#445).
 	Pr *int `json:"pr,omitempty"`
 
 	// Repo The repo, e.g. `acme/web-app`.
@@ -4411,7 +4458,7 @@ type DiffSource struct {
 }
 
 // DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
 
@@ -4523,6 +4570,9 @@ type EventPayloads struct {
 
 	// AgentRegistered The payload of `agent.registered` (identity module): records a new agent identity.
 	AgentRegistered *AgentRegisteredPayload `json:"agent.registered,omitempty"`
+
+	// ArtifactDiffWithheld The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value.
+	ArtifactDiffWithheld *ArtifactDiffWithheldPayload `json:"artifact.diff_withheld,omitempty"`
 
 	// ArtifactPosted The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
 	ArtifactPosted *ArtifactPostedPayload `json:"artifact.posted,omitempty"`
@@ -5021,6 +5071,12 @@ type FinishSubAgentRequest struct {
 
 	// State How a sub-agent ended.
 	State SubAgentEndState `json:"state"`
+}
+
+// GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
+type GetPullRequestDiffRequest struct {
+	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version).
+	Link string `json:"link"`
 }
 
 // Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
@@ -10508,6 +10564,23 @@ type UpdateThreadOverviewParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetPullRequestDiffParams defines parameters for GetPullRequestDiff.
+type GetPullRequestDiffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -10829,6 +10902,9 @@ type SetThreadNotifyJSONRequestBody = SetNotifyRequest
 
 // UpdateThreadOverviewJSONRequestBody defines body for UpdateThreadOverview for application/json ContentType.
 type UpdateThreadOverviewJSONRequestBody = UpdateThreadOverviewRequest
+
+// GetPullRequestDiffJSONRequestBody defines body for GetPullRequestDiff for application/json ContentType.
+type GetPullRequestDiffJSONRequestBody = GetPullRequestDiffRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -11986,6 +12062,9 @@ type ServerInterface interface {
 	// UpdateThreadOverview Update a thread's Overview
 	// (PATCH /threads/{thread_id}/overview)
 	UpdateThreadOverview(w http.ResponseWriter, r *http.Request, threadId ThreadId, params UpdateThreadOverviewParams)
+	// GetPullRequestDiff Open a pull request's diff in a thread, fetched from the GitHub connection
+	// (POST /threads/{thread_id}/pull-request-diff)
+	GetPullRequestDiff(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetPullRequestDiffParams)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
@@ -23657,6 +23736,117 @@ func (siw *ServerInterfaceWrapper) UpdateThreadOverview(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// GetPullRequestDiff operation middleware
+func (siw *ServerInterfaceWrapper) GetPullRequestDiff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetPullRequestDiffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetPullRequestDiff(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkThreadRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http.Request) {
 
@@ -24639,6 +24829,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/artifacts", wrapper.PostArtifact)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/pull-request-diff", wrapper.GetPullRequestDiff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}", wrapper.GetArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}/content", wrapper.GetArtifactContent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/artifacts/{artifact_id}/withdraw", wrapper.WithdrawArtifact)
@@ -31367,6 +31558,47 @@ func (response UpdateThreadOverviewdefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type GetPullRequestDiffRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   GetPullRequestDiffParams
+	Body     *GetPullRequestDiffJSONRequestBody
+}
+
+type GetPullRequestDiffResponseObject interface {
+	VisitGetPullRequestDiffResponse(w http.ResponseWriter) error
+}
+
+type GetPullRequestDiff200JSONResponse ArtifactDetail
+
+func (response GetPullRequestDiff200JSONResponse) VisitGetPullRequestDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetPullRequestDiffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetPullRequestDiffdefaultApplicationProblemPlusJSONResponse) VisitGetPullRequestDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkThreadReadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   MarkThreadReadParams
@@ -32200,6 +32432,9 @@ type StrictServerInterface interface {
 	// UpdateThreadOverview Update a thread's Overview
 	// (PATCH /threads/{thread_id}/overview)
 	UpdateThreadOverview(ctx context.Context, request UpdateThreadOverviewRequestObject) (UpdateThreadOverviewResponseObject, error)
+	// GetPullRequestDiff Open a pull request's diff in a thread, fetched from the GitHub connection
+	// (POST /threads/{thread_id}/pull-request-diff)
+	GetPullRequestDiff(ctx context.Context, request GetPullRequestDiffRequestObject) (GetPullRequestDiffResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
@@ -36773,6 +37008,40 @@ func (sh *strictHandler) UpdateThreadOverview(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateThreadOverviewResponseObject); ok {
 		if err := validResponse.VisitUpdateThreadOverviewResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetPullRequestDiff operation middleware
+func (sh *strictHandler) GetPullRequestDiff(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetPullRequestDiffParams) {
+	var request GetPullRequestDiffRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body GetPullRequestDiffJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetPullRequestDiff(ctx, request.(GetPullRequestDiffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetPullRequestDiff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetPullRequestDiffResponseObject); ok {
+		if err := validResponse.VisitGetPullRequestDiffResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
