@@ -1429,6 +1429,16 @@ export interface paths {
          *     (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
          *     it is returned (200) instead of starting another (201). Direct conversations are visible to their
          *     participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+         *
+         *     **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+         *     conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+         *     `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+         *     agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+         *     (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+         *     someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+         *     wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+         *     own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+         *     stay as they are; new messages go to the merged one.
          */
         post: operations["create_direct_conversation"];
         delete?: never;
@@ -1515,8 +1525,16 @@ export interface paths {
         /**
          * Start a thread in a direct conversation
          * @description Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-         *     a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-         *     characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+         *     a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+         *     participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+         *     are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+         *
+         *     **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+         *     `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+         *     the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+         *     participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+         *     as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+         *     The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
          */
         post: operations["post_direct_message"];
         delete?: never;
@@ -4213,6 +4231,12 @@ export interface components {
              *     thread's session, and never changes.
              */
             repo?: string;
+            /**
+             * @description Who the message is for, by handle (`anna/agent`), in `post_direct_message` only (`post_message` ignores it): the
+             *     personal agents among them whose owner takes part in the conversation, and who don't themselves, are mentioned
+             *     by the hub though the text doesn't say so, so they are woken (#833). Handles that match nobody or anyone else are ignored.
+             */
+            addressed?: string[];
             /**
              * Format: date-time
              * @description Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the

@@ -38,7 +38,7 @@ func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []
 		trailing, _, err := threadLoad(ctx, q, threadID)
 		return domain.Hop(actorID, trailing, -1), err
 	}
-	placed, err := replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, hop)
+	placed, err := replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, nil, hop)
 	if err != nil {
 		return placed, err
 	}
@@ -135,7 +135,7 @@ func withHubCards(placed Placed, hubCards []cards.Card) (Placed, error) {
 }
 
 // replyAs posts a reply; hop gives the reply's hop for its thread, or refuses it (the loop guard).
-func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []string, ref, messageID, body string, attached []cards.Card, mentions []string,
+func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []string, ref, messageID, body string, attached []cards.Card, mentions []string, owners map[string]string,
 	hop func(threadID string) (int, error),
 ) (Placed, error) {
 	m, err := q.MessageByID(ctx, ref)
@@ -167,6 +167,7 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 		if !d.VisibleTo(unit) {
 			return Placed{}, domain.ErrThreadNotFound
 		}
+		d.Owners = owners
 		n, err := hop(m.ThreadID)
 		if err != nil {
 			return Placed{}, err

@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"maps"
+	"slices"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -35,23 +38,29 @@ func requestHash(ref, body string, attached []cards.Card, extra ...string) strin
 }
 
 // newMessage is what every message write knows before its transaction: the id the message will have, who it mentions
-// (resolved in the transaction) and the writer's unit.
+// (resolved in the transaction), the writer's unit, and for a direct conversation whom the message is addressed to (#833).
 type newMessage struct {
 	id       string
 	mentions []string
+	owners   map[string]string // the personal agents among the mentions, and whom they act for
 	unit     []string
+	// addressed is who the writer says the message is for (post_direct_message's addressed), resolved before the transaction.
+	addressed []domain.Party
 }
 
 // post is the shape the three message writes share: resolve the unit, then the mentions in the command's transaction,
 // run decide, and read the message back. When the write is refused for the loop guard, the actor is told about it
 // (notifyLimit) with limitRef, the thread or message the guard counted for. Each write passes the rules that are its
 // own as decide.
-func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command, body, limitRef, trigger string,
+func (s *Service) post(ctx context.Context, a auth.Actor, cmd eventstore.Command, body, limitRef, trigger string, addressed []string,
 	decide func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error),
 ) (MessageView, error) {
 	m := newMessage{id: kernel.NewID("msg")}
 	var err error
 	if m.unit, err = s.unit(ctx, a); err != nil {
+		return MessageView{}, err
+	}
+	if m.addressed, err = s.addressedParties(ctx, addressed); err != nil {
 		return MessageView{}, err
 	}
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -70,7 +79,7 @@ func (s *Service) decideWrite(ctx context.Context, tx pgx.Tx, a auth.Actor, m *n
 	decide func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error),
 ) (eventstore.Decision[string], error) {
 	var err error
-	if m.mentions, err = s.MentionsTx(ctx, tx, body); err != nil {
+	if m.mentions, m.owners, err = s.mentionsTx(ctx, tx, body); err != nil {
 		return eventstore.Decision[string]{}, err
 	}
 	d, err := decide(ctx, tx, *m)
@@ -107,20 +116,23 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 // PostAnchored is Post for a message about a place in a diff (#444): the anchor is checked against the stored diff, and the quote the
 // message carries is derived from it.
 func (s *Service) PostAnchored(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string, anchor *diffanchor.Anchor) (MessageView, error) {
-	return s.postRoot(ctx, a, "post_message", idemKey, ref, body, attached, trigger, repo, anchor, s.decidePost)
+	return s.postRoot(ctx, a, "post_message", idemKey, ref, body, attached, trigger, repo, anchor, nil, s.decidePost)
 }
 
 // rootDecider decides the post that starts a thread in ref (a channel, or a direct conversation): decidePost, decidePostDirect.
 type rootDecider func(ctx context.Context, tx pgx.Tx, actorID string, m newMessage, ref, body string, attached []cards.Card, repo string, guard guardFunc) (eventstore.Decision[string], error)
 
 // postRoot is the write that starts a thread: operation, the request's hash, and the rules of decide.
-func (s *Service) postRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, trigger, repo string, anchor *diffanchor.Anchor, decide rootDecider) (MessageView, error) {
+func (s *Service) postRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, trigger, repo string,
+	anchor *diffanchor.Anchor, addressed []string, decide rootDecider,
+) (MessageView, error) {
 	at, err := s.resolveAnchor(ctx, a, anchor)
 	if err != nil {
 		return MessageView{}, err
 	}
-	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, append(repoExtra(repo), anchorExtra(anchor)...)...))
-	return s.post(ctx, a, cmd, body, trigger, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
+	extra := append(append(repoExtra(repo), anchorExtra(anchor)...), addressedExtra(addressed)...)
+	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, extra...))
+	return s.post(ctx, a, cmd, body, trigger, trigger, addressed, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
 		d, err := decide(ctx, tx, a.ID, m, ref, body, attached, repo, s.guardFor(ctx, tx, a, m, trigger))
 		if err != nil {
 			return d, err
@@ -198,7 +210,7 @@ func (s *Service) reply(ctx context.Context, a auth.Actor, operation, idemKey, r
 	at *Anchored, extra []string,
 ) (MessageView, error) {
 	cmd := s.withSession(ctx, a, ref, a.Command(operation, idemKey, requestHash(ref, body, attached, extra...)))
-	return s.post(ctx, a, cmd, body, ref, trigger, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
+	return s.post(ctx, a, cmd, body, ref, trigger, nil, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
 		d, err := s.decideReply(ctx, tx, a, m, ref, body, attached, answersAsk, s.guardFor(ctx, tx, a, m, trigger))
 		if err != nil {
 			return d, err
@@ -212,7 +224,7 @@ func (s *Service) reply(ctx context.Context, a auth.Actor, operation, idemKey, r
 func (s *Service) decideReply(ctx context.Context, tx pgx.Tx, a auth.Actor, m newMessage, ref, body string, attached []cards.Card, answersAsk string,
 	guard guardFunc,
 ) (eventstore.Decision[string], error) {
-	placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, m.mentions, guard)
+	placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, m.mentions, m.owners, guard)
 	if err != nil {
 		return eventstore.Decision[string]{}, err
 	}
@@ -238,9 +250,46 @@ func (s *Service) decideReply(ctx context.Context, tx pgx.Tx, a auth.Actor, m ne
 }
 
 // PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
-// participant adds them (ADR-0007).
-func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
-	return s.postRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, trigger, repo, nil, s.decidePostDirect)
+// participant adds them (ADR-0007), except a personal agent whose owner is one: it is part of its owner's unit and is
+// only woken by the mention (ADR-0008, #833). addressed are the handles the writer says the message is for: those
+// among them that are such agents are mentioned too, though the text doesn't say so (domain.AddressedMentions).
+func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string, addressed []string) (MessageView, error) {
+	return s.postRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, trigger, repo, nil, addressed, s.decidePostDirect)
+}
+
+// addressedExtra is the part of a request's hash that names who it is addressed to: nothing without, so the hash is what
+// it was before addressed existed.
+func addressedExtra(addressed []string) []string {
+	if len(addressed) == 0 {
+		return nil
+	}
+	norm := make([]string, len(addressed))
+	for i, h := range addressed {
+		norm[i] = domain.NormalizeHandle(h)
+	}
+	return []string{"addressed:" + strings.Join(norm, ",")}
+}
+
+// addressedParties resolves the handles a message is addressed to. Handles that match nobody are left out.
+func (s *Service) addressedParties(ctx context.Context, handles []string) ([]domain.Party, error) {
+	if len(handles) == 0 {
+		return nil, nil
+	}
+	norm := make([]string, len(handles))
+	for i, h := range handles {
+		norm[i] = domain.NormalizeHandle(h)
+	}
+	found, err := s.directory.ProfilesByHandle(ctx, norm)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.Party
+	for _, h := range norm {
+		if p, ok := found[h]; ok {
+			out = append(out, partyOf(p, h))
+		}
+	}
+	return out, nil
 }
 
 // decidePostDirect is what post_direct_message decides: the conversation, and the events that post the root of the thread.
@@ -264,11 +313,29 @@ func (s *Service) decidePostDirect(ctx context.Context, tx pgx.Tx, actorID strin
 	if err != nil {
 		return eventstore.Decision[string]{}, err
 	}
-	events, err := domain.PostDirect(d, m.unit, actorID, m.id, body, attached, m.mentions, hop)
+	mentions, owners := withAddressed(d, actorID, m)
+	d.Owners = owners
+	events, err := domain.PostDirect(d, m.unit, actorID, m.id, body, attached, mentions, hop)
 	if err == nil {
 		events, err = domain.StartedIn(events, m.id, repo)
 	}
 	return decision(scopeOf(sp), events, err, m.id)
+}
+
+// withAddressed is the mentions of a message in the direct conversation d, and whom its mentioned agents act for: the
+// ones its text makes, and the agents it is addressed to that took part only as their owner (#833).
+func withAddressed(d domain.Direct, actorID string, m newMessage) ([]string, map[string]string) {
+	mentions, owners := slices.Clone(m.mentions), maps.Clone(m.owners)
+	if owners == nil {
+		owners = map[string]string{}
+	}
+	for _, p := range domain.AddressedMentions(d.Participants, actorID, m.addressed) {
+		if !slices.Contains(mentions, p.ID) {
+			mentions = append(mentions, p.ID)
+		}
+		owners[p.ID] = p.OwnerID
+	}
+	return mentions, owners
 }
 
 // answersAskOf is the part of a reply's request hash that names the ask it answers: nothing without one, so replies

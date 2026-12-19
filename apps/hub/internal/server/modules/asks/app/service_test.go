@@ -213,7 +213,7 @@ func TestAnExpiredWakeAskDeclinesTheWakeUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	posted, err := h.messaging.PostDirect(ctx, bob, "k2", direct.Space.ID, "Can you look at the flaky test?", nil, "", "")
+	posted, err := h.messaging.PostDirect(ctx, bob, "k2", direct.Space.ID, "Can you look at the flaky test?", nil, "", "", []string{"anna/agent"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +264,7 @@ func TestAThreadGrantLastsADay(t *testing.T) {
 		t.Helper()
 		var posted messagingapp.MessageView
 		if ref == "" {
-			posted, err = h.messaging.PostDirect(ctx, bob, key, direct.Space.ID, body, nil, "", "")
+			posted, err = h.messaging.PostDirect(ctx, bob, key, direct.Space.ID, body, nil, "", "", []string{"anna/agent"})
 		} else {
 			posted, err = h.messaging.Reply(ctx, bob, key, ref, body, nil, "", "")
 		}
@@ -294,14 +294,14 @@ func TestAThreadGrantLastsADay(t *testing.T) {
 	}
 
 	h.clock.advance(domain.GrantDuration - time.Minute)
-	if got := wakeOf("k4", "The logs are in CI.", thread); got.State != domain.WakeApproved || got.AskID != nil {
+	if got := wakeOf("k4", "@anna/agent The logs are in CI.", thread); got.State != domain.WakeApproved || got.AskID != nil {
 		t.Fatalf("a follow-up within the day: %+v", got)
 	}
 	if grants, _, err := h.asks.Grants(ctx, anna, "", 50); err != nil || len(grants) != 1 {
 		t.Fatalf("Anna's grants within the day: %+v %v", grants, err)
 	}
 	h.clock.advance(time.Minute)
-	if got := wakeOf("k5", "One more thing.", thread); got.State != domain.WakePending {
+	if got := wakeOf("k5", "@anna/agent One more thing.", thread); got.State != domain.WakePending {
 		t.Fatalf("a follow-up after the day: %+v", got)
 	}
 	if grants, _, err := h.asks.Grants(ctx, anna, "", 50); err != nil || len(grants) != 0 {

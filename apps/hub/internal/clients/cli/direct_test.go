@@ -45,7 +45,7 @@ func TestDirectMessagesThroughTheCLI(t *testing.T) {
 	as("anna")
 	setenv(t, "HUB_TOKEN", mintAgentToken(t))
 	code, out, errOut := run(t, "dm", "bob", "Can you review the migration?")
-	if code != ExitOK || !strings.Contains(out, "Sent to Anna's agent (@anna/agent), Bob (@bob) as Anna's agent") {
+	if code != ExitOK || !strings.Contains(out, "Sent to Anna (@anna), Bob (@bob) as Anna's agent") {
 		t.Fatalf("dm: %d %q %q", code, out, errOut)
 	}
 	conv, thread := conversationID.FindString(out), threadID.FindString(out)
@@ -56,7 +56,7 @@ func TestDirectMessagesThroughTheCLI(t *testing.T) {
 	setenv(t, "HUB_TOKEN", "")
 
 	as("bob")
-	if code, out, _ := run(t, "conversations"); code != ExitOK || !strings.Contains(out, conv) || !strings.Contains(out, "Anna's agent (@anna/agent)") {
+	if code, out, _ := run(t, "conversations"); code != ExitOK || !strings.Contains(out, conv) || !strings.Contains(out, "Anna (@anna)") {
 		t.Fatalf("conversations: %d %q", code, out)
 	}
 	if code, out, _ := run(t, "read", conv); code != ExitOK || !strings.Contains(out, "Direct conversation "+conv) ||
@@ -75,7 +75,7 @@ func TestDirectMessagesThroughTheCLI(t *testing.T) {
 	}
 	as("carol")
 	code, out, _ = run(t, "read", thread)
-	if code != ExitOK || !strings.Contains(out, "Direct conversation with Anna's agent (@anna/agent), Bob (@bob), Carol (@carol)") ||
+	if code != ExitOK || !strings.Contains(out, "Direct conversation with Anna (@anna), Bob (@bob), Carol (@carol)") ||
 		!strings.Contains(out, "Bob (@bob) · mentions Carol (@carol)") || !strings.Contains(out, "Can you review the migration?") {
 		t.Fatalf("carol reads after the mention: %d\n%s", code, out)
 	}

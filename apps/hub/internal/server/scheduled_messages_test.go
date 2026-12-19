@@ -305,7 +305,7 @@ func TestAnOwnersScheduledMessageWakesTheirAgentLikeALiveOne(t *testing.T) {
 			c = dm.JSON200
 		}
 		at := clock.Now().Add(time.Hour)
-		r, _ := from.PostDirectMessageWithResponse(ctx, c.Id, &client.PostDirectMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: body, SendAt: &at})
+		r, _ := from.PostDirectMessageWithResponse(ctx, c.Id, &client.PostDirectMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: body, SendAt: &at, Addressed: &[]string{"anna/agent"}})
 		if r.JSON202 == nil {
 			t.Fatalf("schedule %q: %d %s", body, r.StatusCode(), r.Body)
 		}

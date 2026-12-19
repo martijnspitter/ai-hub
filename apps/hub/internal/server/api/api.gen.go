@@ -6469,6 +6469,11 @@ type PostCommandResultSection struct {
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
+	// Addressed Who the message is for, by handle (`anna/agent`), in `post_direct_message` only (`post_message` ignores it): the
+	// personal agents among them whose owner takes part in the conversation, and who don't themselves, are mentioned
+	// by the hub though the text doesn't say so, so they are woken (#833). Handles that match nobody or anyone else are ignored.
+	Addressed *[]string `json:"addressed,omitempty"`
+
 	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
 	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
 	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)

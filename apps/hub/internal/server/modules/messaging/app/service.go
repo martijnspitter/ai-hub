@@ -318,33 +318,46 @@ func (s *Service) unit(ctx context.Context, a auth.Actor) ([]string, error) {
 // Mentions resolves the handles mentioned in body to actor ids; unknown handles stay plain text. Other modules that
 // post messages (an ask's question) use it too.
 func (s *Service) Mentions(ctx context.Context, body string) ([]string, error) {
-	return s.resolveMentions(body, func(handles []string) (map[string]auth.Profile, error) {
+	ids, _, err := s.resolveMentions(body, func(handles []string) (map[string]auth.Profile, error) {
 		return s.directory.ProfilesByHandle(ctx, handles)
 	})
+	return ids, err
 }
 
 // MentionsTx is Mentions read through the command's transaction: call it inside the decide function.
 func (s *Service) MentionsTx(ctx context.Context, tx pgx.Tx, body string) ([]string, error) {
+	ids, _, err := s.mentionsTx(ctx, tx, body)
+	return ids, err
+}
+
+// mentionsTx is MentionsTx that also says whom the personal agents among them act for (domain.Direct.Owners).
+func (s *Service) mentionsTx(ctx context.Context, tx pgx.Tx, body string) ([]string, map[string]string, error) {
 	if s.txHandles == nil {
-		return s.Mentions(ctx, body)
+		return s.resolveMentions(body, func(handles []string) (map[string]auth.Profile, error) {
+			return s.directory.ProfilesByHandle(ctx, handles)
+		})
 	}
 	return s.resolveMentions(body, func(handles []string) (map[string]auth.Profile, error) {
 		return s.txHandles.ProfilesByHandle(ctx, tx, handles)
 	})
 }
 
-func (s *Service) resolveMentions(body string, lookup func([]string) (map[string]auth.Profile, error)) ([]string, error) {
+func (s *Service) resolveMentions(body string, lookup func([]string) (map[string]auth.Profile, error)) ([]string, map[string]string, error) {
 	handles := domain.MentionedHandles(body)
 	if len(handles) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 	found, err := lookup(handles)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	resolved := make(map[string]string, len(found))
+	owners := make(map[string]string)
 	for h, p := range found {
 		resolved[h] = p.ID
+		if p.OnBehalfOf != nil {
+			owners[p.ID] = p.OnBehalfOf.ID
+		}
 	}
-	return domain.ResolveMentions(handles, resolved), nil
+	return domain.ResolveMentions(handles, resolved), owners, nil
 }
