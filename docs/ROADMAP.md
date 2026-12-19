@@ -467,12 +467,14 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 
 All three are parked by the owner (`priority/later`).
 
-S5, one command and proof (#797, round 16 of #227, the owner's ask, Dec 16): **code done, waiting on a release and one real run.**
+S5, one command and proof (#797, round 16 of #227, the owner's ask, Dec 16): **Done** (Dec 19: the owner confirmed it works
+end to end on `v0.1.1`, after the fixes a new developer's first runs turned up: #814 a thread whose repo the machine can't
+clone, #819 Claude Code agents that couldn't run `hub`).
 `hub doctor` checks this machine (hub and versions, signed in, skill, harness, daemon, runner online), each ✗ with its fix (#798,
 done: #803, #807; the daemon reports its checks in the runner's inventory, ADR-0030 amendment 3). The hub serves
 `curl -fsSL <hub>/install | sh`: install `hub`, sign in, skill, daemon, `hub doctor`; `hub login` remembers the hub (#799: #804).
 The Get started checklist ends with proof: the one command, the agent live with its checks, and Test it's stages with the reason a
-stage stalls (#800: #806, #809; `get_onboarding_proof`). #799 and #800 close after `v0.1.0` (#200) and one new developer's real run.
+stage stalls (#800: #806, #809; `get_onboarding_proof`).
 
 ### D4 · The thread
 - **Done:** answers carry their question, server, CLI and daemon (#341, part 1; the web part follows): the message that answers an ask (`answer_ask`, or a reply with `answers_ask_id`, #271) carries `answers` `{ask_id, question_message_id, question, kind, answer, answer_label}` (additive on `Message`; deleting the message redacts it; deleting the question clears only its copy, the answer stays) and, for `answer_ask`, a body that names the ask (`**B · Postgres** (answer to ask_…)`, an approve ask as `**Approved**`/`**Denied**`); `hub read` shows `↳ answer to "…" (ask_…): <label>`; the daemon's prompt names the answered asks by id (ids only) and several answers share one wake; the hub skill says one question per ask and to read answers with `hub ask show`. Later: the `ask` on inbox items, `hub asks --answered`, multi-question asks.
