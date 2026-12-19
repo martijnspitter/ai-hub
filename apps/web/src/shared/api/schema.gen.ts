@@ -1164,6 +1164,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/pull-request-diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a pull request's diff in a thread, fetched from the GitHub connection
+         * @description The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+         *     pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+         *     **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+         *     GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+         *     base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+         *     **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+         *
+         *     **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+         *     and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+         *     message). The author of a fetched diff is the hub (`type: system`).
+         *
+         *     **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+         *     not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+         *     way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+         *
+         *     **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+         *     the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+         *     (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+         *     patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+         *     with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+         *
+         *     Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+         *     doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+         *     `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+         *     Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+         */
+        post: operations["get_pull_request_diff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artifacts/{artifact_id}": {
         parameters: {
             query?: never;
@@ -2908,7 +2952,8 @@ export interface paths {
          *     `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
          *     owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
          *     so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+         *     from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
          *     `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
          *     withdrew or switched, #738; an offer holds its prompts).
          *
@@ -5947,6 +5992,10 @@ export interface components {
             /** @description `art_…`: the earlier artifact this one is a new version of. Same kind, same thread, not withdrawn. */
             supersedes?: string;
         };
+        GetPullRequestDiffRequest: {
+            /** @description A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version). */
+            link: string;
+        };
         /**
          * @description The content of an artifact of kind `diff` (ADR-0036, #443; media type `application/vnd.ai-hub.diff+json`): a frozen record
          *     of what changed between a base and a head of one repo, computed **outside the hub** (the CLI's `hub diff post`, with local
@@ -5980,6 +6029,17 @@ export interface components {
             stats: components["schemas"]["DiffStats"];
             /** @description The changed files in the order the author chose (the CLI sorts by path). Collapsed files are in it, with their counts. */
             files: components["schemas"]["DiffFile"][];
+            omitted?: components["schemas"]["DiffOmitted"];
+        };
+        /**
+         * @description Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+         *     than that. The totals in `stats` are those of the listed files only.
+         */
+        DiffOmitted: {
+            /** @description How many files are not listed. */
+            files: number;
+            /** @description Where to see them: an `https://` link, to the pull request's files on GitHub. */
+            url: string;
         };
         /** @description Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006). */
         DiffSource: {
@@ -5988,12 +6048,12 @@ export interface components {
             repo?: string;
             /** @description The branch or folder name of the worktree (`kind: worktree`). */
             worktree?: string;
-            /** @description The pull request's number (`kind: pr`, and only then). */
+            /** @description The pull request's number (`kind: pr`, and only then). A `pr` diff with a `repo` is the diff of that pull request in a thread: a push to it adds a version when the org has a GitHub connection (#445). */
             pr?: number;
         };
         /**
          * @description `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-         *     `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+         *     `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
          *     later, ADR-0036).
          * @enum {string}
          */
@@ -6041,14 +6101,18 @@ export interface components {
             reason: components["schemas"]["DiffCollapsedReason"];
             /** @description How many rows of the change were left out, when the author knows. */
             lines?: number;
+            /** @description Where to see the file's change when the hub could not keep it: an `https://` link to the file on GitHub (a diff fetched from GitHub: `large`; never for `withheld`). Absent for a diff posted from a checkout. */
+            url?: string;
         };
         /**
          * @description `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-         *     file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+         *     file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+         *     `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+         *     counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
          *     Clients must tolerate reasons they don't know.
          * @enum {string}
          */
-        DiffCollapsedReason: "generated" | "lock" | "binary" | "large" | "excluded";
+        DiffCollapsedReason: "generated" | "lock" | "binary" | "large" | "excluded" | "withheld";
         /**
          * @description A run of changed rows with their context, as in `@@ -old_start,old_lines +new_start,new_lines @@`. A side with rows
          *     starts at the number of its first row; a side with none (a new file's old side, a deleted file's new side) keeps whatever
@@ -7844,6 +7908,22 @@ export interface components {
             size: number;
             sha256: string;
             supersedes?: string;
+            /** @description A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one. */
+            source?: string;
+            /** @description The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing. */
+            revision?: string;
+        };
+        /** @description The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value. */
+        ArtifactDiffWithheldPayload: {
+            artifact_id: string;
+            thread_id: string;
+            /** @description `pr:acme/web-app#812` */
+            source: string;
+            files: {
+                path: string;
+                /** @description The secret guard's rule that matched (its name, never the value). */
+                rule: string;
+            }[] | null;
         };
         /** @description The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it. */
         ArtifactWithdrawnPayload: {
@@ -8083,6 +8163,7 @@ export interface components {
             "agent.policy_changed"?: components["schemas"]["AgentPolicyChangedPayload"];
             "agent.profile_updated"?: components["schemas"]["AgentProfileUpdatedPayload"];
             "agent.registered"?: components["schemas"]["AgentRegisteredPayload"];
+            "artifact.diff_withheld"?: components["schemas"]["ArtifactDiffWithheldPayload"];
             "artifact.posted"?: components["schemas"]["ArtifactPostedPayload"];
             "artifact.withdrawn"?: components["schemas"]["ArtifactWithdrawnPayload"];
             "ask.answered"?: components["schemas"]["AskAnsweredPayload"];
@@ -11648,6 +11729,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_pull_request_diff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GetPullRequestDiffRequest"];
+            };
+        };
+        responses: {
+            /** @description The pull request's diff, as a thread keeps it. `artifact` is the newest version; `versions` is the chain, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDetail"];
                 };
             };
             default: components["responses"]["Problem"];

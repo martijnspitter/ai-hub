@@ -288,6 +288,26 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
 - Tests: `artifacts/domain/anchor_test.go` and `messaging/domain/anchor_test.go` (given/when/then: the quote, context, withheld rows, every refusal, `to` me versus
   null), `internal/server/anchored_comments_test.go` (real Postgres: visibility, withdrawn, replay, delete, the wake without approval, `to: null` waking nobody),
   `clients/cli/anchor_test.go`, `runner/daemon/anchored_prompt_test.go`.
+- **A diff from the GitHub connection** (#445, source B of `docs/design/diff-view.md`; `artifacts/app/githubdiff.go`, `domain/githubdiff.go`, connections' `app/githubdiff.go`).
+  **On demand, never a card per link**: `get_pull_request_diff` (`Service.OpenPullRequestDiff`) takes a thread and a pull request the thread **references**
+  (`connections.PullRequestOfLink`: a URL, `owner/repo#12`, `#12` with the thread's repo; `thread_references`, the thread's agent branch; anything else is
+  `pull_request_not_in_thread`, so it is no way to read every repo the App sees; a commit link isn't indexed, so isn't supported). The thread's newest
+  non-withdrawn diff of that source (`artifacts.source`, `pr:<lower repo>#<n>`, from `artifact.posted`'s `source`/`revision`, derived from the content by
+  `domain.DiffSourceOf`, so a `hub diff post --pr` diff counts too) is returned and nothing is fetched; else the hub reads the pull request and its files
+  (`connections.PullRequestFiles`: `GitHubAuth.Item` and `.PullRequestFiles`, pages of 50, at most 500 files), `domain.BuildPullRequestDiff` makes the content, and it
+  goes through `checkContent` like any diff, then `Service.keep` stores it **as the hub** (`SystemActor`; the author shows as `hub`, an admin can withdraw it).
+  The modules meet only at the port `artifactsapp.GitHub`, implemented by `internal/server/github_diffs.go`; connections has no artifact code and artifacts has no
+  GitHub code. No connection: 409 `github_not_connected` unless the thread already holds one; GitHub unreachable or unreadable: 502 `github_unavailable`
+  (`kernel.Unavailable`); not shown to the App: 404 `github_item_not_found`.
+  **The secret guard is per file here** (nobody can fix GitHub's content): `BuildPullRequestDiff` withholds a file whose rows, header or path hold a secret
+  (`collapsed.reason: withheld`, path and counts kept; a path that holds one is replaced by `(withheld file n)`; a title or ref that holds one is left out) and `artifact.diff_withheld`
+  (rule and path, never a value; scope `internal`, in `auditedTypes`) is appended with `artifact.posted` in the same command. The whole diff still passes `CheckDiff`, so a bug
+  in the builder is `github_unavailable`, never a stored secret. GitHub's limits are `large` with `collapsed.url`: no patch with changes, a patch that doesn't match its
+  counts (cut), over 2,000 rows, a line over 2,000 characters, and what no longer fits the 1.75 MiB budget; `omitted` says how many files beyond 500 are not listed.
+  **A push adds a version**: the reactor `artifacts.pull_request_versions` reads `connection.event_received` (`pull_request` `synchronize`, from `connectionsevents`),
+  finds the threads whose newest diff of that source isn't at the pushed head, fetches **once** and, in each thread, `keep` with `ruleVersion` supersedes the newest
+  (`LatestOfSource` under the thread's artifact lock, so two pushes can't both add one). A transient GitHub failure fails the event (retried, then dead-lettered, #495);
+  no connection or a pull request that is gone adds nothing. Tests: `domain/githubdiff_test.go`, `internal/server/github_diffs_test.go` (fake GitHub with paged files).
 - Tests: `domain/artifact_test.go` and `domain/diff_test.go` (given/when/then, every limit, every shape rule, every place the guard looks, with a fake scanner),
   `app/diff_test.go` (the real secret rules over a diff, no database), `internal/server/artifacts_test.go` and `artifacts_diff_test.go` (the API against real Postgres and a
   temporary data directory: a refused diff leaves no event and no file).

@@ -13,6 +13,8 @@ import (
 const (
 	TypeArtifactPosted    = domain.TypeArtifactPosted    // artifact.posted
 	TypeArtifactWithdrawn = domain.TypeArtifactWithdrawn // artifact.withdrawn
+	// TypeArtifactDiffWithheld is artifact.diff_withheld.
+	TypeArtifactDiffWithheld = domain.TypeArtifactDiffWithheld
 )
 
 // Payloads.
@@ -21,10 +23,13 @@ type (
 	ArtifactPosted = domain.ArtifactPosted
 	// ArtifactWithdrawn is artifact.withdrawn: records that an artifact was taken back.
 	ArtifactWithdrawn = domain.ArtifactWithdrawn
+	// ArtifactDiffWithheld is artifact.diff_withheld: the secret guard withheld files of a diff fetched from GitHub.
+	ArtifactDiffWithheld = domain.ArtifactDiffWithheld
 )
 
 // All has one zero value of every event this module emits, in a stable order.
 var All = []kernel.Event{
 	ArtifactPosted{},
 	ArtifactWithdrawn{},
+	ArtifactDiffWithheld{},
 }

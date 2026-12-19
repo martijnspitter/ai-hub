@@ -41,6 +41,19 @@ func (h *Artifacts) PostArtifact(ctx context.Context, req api.PostArtifactReques
 	return api.PostArtifact201JSONResponse(toArtifact(v)), nil
 }
 
+// GetPullRequestDiff implements get_pull_request_diff.
+func (h *Artifacts) GetPullRequestDiff(ctx context.Context, req api.GetPullRequestDiffRequestObject) (api.GetPullRequestDiffResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.svc.OpenPullRequestDiff(ctx, a, req.ThreadId, req.Body.Link)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetPullRequestDiff200JSONResponse(toDetail(d)), nil
+}
+
 // GetArtifact implements get_artifact.
 func (h *Artifacts) GetArtifact(ctx context.Context, req api.GetArtifactRequestObject) (api.GetArtifactResponseObject, error) {
 	a, err := auth.Require(ctx)
@@ -51,11 +64,15 @@ func (h *Artifacts) GetArtifact(ctx context.Context, req api.GetArtifactRequestO
 	if err != nil {
 		return nil, err
 	}
-	out := api.GetArtifact200JSONResponse{Artifact: toArtifact(d.View), Versions: make([]api.Artifact, len(d.Versions))}
+	return api.GetArtifact200JSONResponse(toDetail(d)), nil
+}
+
+func toDetail(d app.Detail) api.ArtifactDetail {
+	out := api.ArtifactDetail{Artifact: toArtifact(d.View), Versions: make([]api.Artifact, len(d.Versions))}
 	for i, v := range d.Versions {
 		out.Versions[i] = toArtifact(v)
 	}
-	return out, nil
+	return out
 }
 
 // The headers of the content endpoint, exactly (ADR-0039 decision 4): the HTML runs only in a sandbox with an opaque origin and no

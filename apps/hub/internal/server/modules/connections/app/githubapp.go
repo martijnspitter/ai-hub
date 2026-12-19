@@ -48,6 +48,10 @@ type GitHubAuth interface {
 	// Checks fetches the check suites and the check runs of a commit (#424, Checks: read-only): GitHub's lists as it answers them,
 	// the latest run of each check. found is false when the repo or commit isn't there or the installation can't read its checks.
 	Checks(ctx context.Context, t InstallationToken, repo, sha string) (suites, runs []byte, found bool, err error)
+	// PullRequestFiles fetches the files of a pull request (#445, read-only): GitHub's list as a JSON array, the first max of them (it pages
+	// through the API). Files carry their patch unless GitHub omits it (a binary file, a very large diff). found is false when the repo or
+	// the pull request isn't there or the installation can't read it.
+	PullRequestFiles(ctx context.Context, t InstallationToken, repo string, number int64, max int) (files []byte, found bool, err error)
 }
 
 // DefaultGitHubAPI is GitHub's API. A GitHub Enterprise Server hub would use its own base URL.
@@ -210,6 +214,43 @@ func (c *GitHubClient) Checks(ctx context.Context, t InstallationToken, repo, sh
 	return suites, runs, true, nil
 }
 
+// filesPerPage is how many files one page of a pull request asks for: patches can be large, and a page is read whole (maxFilesPage).
+const (
+	filesPerPage = 50
+	maxFilesPage = 8 << 20
+)
+
+// PullRequestFiles implements GitHubAuth: GET /repos/{repo}/pulls/{n}/files, page by page until max files or the last page. GitHub lists
+// at most 3000 files of a pull request; the hub takes at most max (500) of them.
+func (c *GitHubClient) PullRequestFiles(ctx context.Context, t InstallationToken, repo string, number int64, max int) ([]byte, bool, error) {
+	if !validRepo(repo) || number <= 0 {
+		return nil, false, nil
+	}
+	var all []json.RawMessage
+	for page := 1; len(all) < max; page++ {
+		body, found, err := c.getLimited(ctx, t, fmt.Sprintf("/repos/%s/pulls/%d/files?per_page=%d&page=%d", repo, number, filesPerPage, page), maxFilesPage)
+		if err != nil || !found {
+			return nil, false, err
+		}
+		var batch []json.RawMessage
+		if err := json.Unmarshal(body, &batch); err != nil {
+			return nil, false, errors.New("GitHub's answer could not be read")
+		}
+		all = append(all, batch...)
+		if len(batch) < filesPerPage {
+			break
+		}
+	}
+	if len(all) > max {
+		all = all[:max]
+	}
+	out, err := json.Marshal(all)
+	if all == nil {
+		out = []byte("[]")
+	}
+	return out, true, err
+}
+
 func validRepo(repo string) bool {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
@@ -229,6 +270,11 @@ func repoChar(r rune) bool {
 
 // get reads one path of the API with an installation token: found is false for a 404 (or a 403 the installation can't read).
 func (c *GitHubClient) get(ctx context.Context, t InstallationToken, path string) ([]byte, bool, error) {
+	return c.getLimited(ctx, t, path, maxGitHubResponse)
+}
+
+// getLimited is get with the most bytes of an answer it reads.
+func (c *GitHubClient) getLimited(ctx context.Context, t InstallationToken, path string, limit int64) ([]byte, bool, error) {
 	base := strings.TrimRight(c.BaseURL, "/")
 	if base == "" {
 		base = DefaultGitHubAPI
@@ -246,7 +292,7 @@ func (c *GitHubClient) get(ctx context.Context, t InstallationToken, path string
 		return nil, false, errors.New("GitHub could not be reached")
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxGitHubResponse))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
 		return nil, false, errors.New("GitHub's answer could not be read")
 	}

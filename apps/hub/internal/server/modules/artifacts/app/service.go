@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -45,7 +46,12 @@ type Deps struct {
 	Admins    Admins
 	Place     Placer
 	Blobs     Blobs
-	Logger    *slog.Logger
+	// GitHub is the GitHub connection as a source of diffs (connections implements it): the pull requests a thread references, and
+	// their files. Without it no diff is fetched (#445).
+	GitHub GitHub
+	// Scopes says in which scope a thread's events are, for the diffs the hub stores without a request to know it from (a push).
+	Scopes Scopes
+	Logger *slog.Logger
 }
 
 // Service is the artifacts module's application service.
@@ -58,6 +64,8 @@ type Service struct {
 	place     Placer
 	blobs     Blobs
 	locks     blobstore.Locks
+	github    GitHub
+	scopes    Scopes
 	logger    *slog.Logger
 }
 
@@ -67,7 +75,7 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, d Deps) *Service {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
-	return &Service{events: events, pool: pool, q: store.New(pool), directory: d.Directory, admins: d.Admins, place: d.Place, blobs: d.Blobs, logger: logger}
+	return &Service{events: events, pool: pool, q: store.New(pool), directory: d.Directory, admins: d.Admins, place: d.Place, blobs: d.Blobs, github: d.GitHub, scopes: d.Scopes, logger: logger}
 }
 
 // View is an artifact with its author resolved.
@@ -104,28 +112,99 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref string, i
 	if err != nil {
 		return View{}, err
 	}
-	kind, _ := domain.KindOf(in.Kind)
-	sum := sha256.Sum256(content)
-	hash := hex.EncodeToString(sum[:])
+	w := write{threadID: threadID, scope: scope, kind: in.Kind, name: name, rationale: rationale, content: content, supersedes: in.Supersedes}
+	if in.Kind == domain.KindDiff {
+		w.source, w.revision = sourceOf(content)
+	}
+	cmd := a.Command("post_artifact", idemKey, eventstore.HashRequest(threadID, in.Kind, name, rationale, hex.EncodeToString(sum(content)), in.Supersedes))
+	id, err := s.keep(ctx, cmd, w)
+	if err != nil {
+		return View{}, err
+	}
+	return s.view(ctx, id)
+}
+
+// sourceOf is what the stored content of a diff is a diff of (domain.DiffSourceOf), or nothing.
+func sourceOf(content []byte) (source, revision string) {
+	var d domain.DiffContent
+	if json.Unmarshal(content, &d) != nil {
+		return "", ""
+	}
+	return domain.DiffSourceOf(d)
+}
+
+func sum(content []byte) []byte {
+	h := sha256.Sum256(content)
+	return h[:]
+}
+
+// rule says what to do when the thread holds a diff of the same source already (a pull request, #445).
+type rule int
+
+const (
+	// ruleNone: nothing; a post is a post.
+	ruleNone rule = iota
+	// ruleOpen: keep nothing and return the stored diff, if there is one: a thread opens a pull request's diff once.
+	ruleOpen
+	// ruleVersion: add a version that supersedes the newest stored diff, unless it already is at this revision or the thread holds none.
+	ruleVersion
+)
+
+// write is an artifact to keep: its content is checked already.
+type write struct {
+	threadID, scope       string // scope empty: the thread's own, read in the transaction
+	kind, name, rationale string
+	content               []byte
+	supersedes            string
+	source, revision      string
+	rule                  rule
+	withheld              []domain.WithheldFile
+}
+
+// keep stores the blob and appends the artifact's event (and the withheld files') in one command; the result is the id of the artifact
+// it stored, of the one it found instead (ruleOpen, ruleVersion), or "" when ruleVersion had nothing to add.
+func (s *Service) keep(ctx context.Context, cmd eventstore.Command, w write) (string, error) {
+	kind, _ := domain.KindOf(w.kind)
+	hash := hex.EncodeToString(sum(w.content))
 
 	// The blob's stripe is held until the event is committed, so a reactor can't erase the blob of an artifact that was just
 	// withdrawn (same bytes) between this write and this commit.
 	defer s.locks.Lock(hash)()
-	if _, err := s.blobs.Put(ctx, kind.MediaType, content); err != nil {
-		return View{}, err
+	if _, err := s.blobs.Put(ctx, kind.MediaType, w.content); err != nil {
+		return "", err
 	}
 	post := domain.Post{
-		ID: kernel.NewID("art"), ThreadID: threadID, Kind: in.Kind, Name: name, Rationale: rationale,
-		Size: int64(len(content)), SHA256: hash, Supersedes: in.Supersedes,
+		ID: kernel.NewID("art"), ThreadID: w.threadID, Kind: w.kind, Name: w.name, Rationale: w.rationale,
+		Size: int64(len(w.content)), SHA256: hash, Supersedes: w.supersedes, Source: w.source, Revision: w.revision, Withheld: w.withheld,
 	}
-	cmd := a.Command("post_artifact", idemKey, eventstore.HashRequest(threadID, in.Kind, name, rationale, hash, in.Supersedes))
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		q := store.New(tx)
 		// One post at a time per thread, so the limits can't be passed by two at once; then what a supersede names, locked.
-		if err := q.LockThreadArtifacts(ctx, threadID); err != nil {
+		if err := q.LockThreadArtifacts(ctx, w.threadID); err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		usage, err := q.ThreadUsage(ctx, threadID)
+		if w.rule != ruleNone && w.source != "" {
+			latest, err := q.LatestOfSource(ctx, store.LatestOfSourceParams{ThreadID: w.threadID, Source: w.source})
+			switch {
+			case err != nil && !errors.Is(err, pgx.ErrNoRows):
+				return eventstore.Decision[string]{}, err
+			case err == nil && (w.rule == ruleOpen || latest.Revision == w.revision):
+				return eventstore.Decision[string]{Result: latest.ID}, nil // nothing to add: the stored one is what is asked for
+			case err != nil && w.rule == ruleVersion:
+				return eventstore.Decision[string]{}, nil // the thread holds none: a push gives it nothing
+			case err == nil:
+				post.Supersedes = latest.ID
+			}
+		}
+		scope := w.scope
+		if scope == "" {
+			var ok bool
+			var err error
+			if scope, ok, err = s.scopes.ScopeOfThread(ctx, tx, w.threadID); err != nil || !ok {
+				return eventstore.Decision[string]{}, err // a thread that is gone keeps nothing
+			}
+		}
+		usage, err := q.ThreadUsage(ctx, w.threadID)
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
@@ -141,12 +220,9 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref string, i
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		return eventstore.Decision[string]{Events: toEvents(threadID, scope, events), Result: post.ID}, nil
+		return eventstore.Decision[string]{Events: toEvents(w.threadID, scope, events), Result: post.ID}, nil
 	})
-	if err != nil {
-		return View{}, err
-	}
-	return s.view(ctx, out.Result)
+	return out.Result, err
 }
 
 // checkContent checks the content of an artifact of the kind, the secret guard included, and returns the bytes to keep: a design's
@@ -193,6 +269,11 @@ func (s *Service) Get(ctx context.Context, a auth.Actor, id string) (Detail, err
 	if err != nil {
 		return Detail{}, err
 	}
+	return s.detailOf(ctx, row.ID)
+}
+
+// detailOf is an artifact and its versions, without a check of who asks.
+func (s *Service) detailOf(ctx context.Context, id string) (Detail, error) {
 	chain, err := s.q.ArtifactChain(ctx, id)
 	if err != nil {
 		return Detail{}, err
@@ -203,7 +284,7 @@ func (s *Service) Get(ctx context.Context, a auth.Actor, id string) (Detail, err
 	}
 	d := Detail{Versions: views}
 	for _, v := range views {
-		if v.Artifact.ID == row.ID {
+		if v.Artifact.ID == id {
 			d.View = v
 		}
 	}
@@ -370,6 +451,18 @@ func toEvents(threadID, scope string, events []kernel.Event) []eventstore.NewEve
 	out := make([]eventstore.NewEvent, len(events))
 	for i, e := range events {
 		out[i] = eventstore.NewEvent{Subject: "thread:" + threadID, Scope: scope, Data: e}
+		if e.EventType() == domain.TypeArtifactDiffWithheld {
+			out[i].Scope = ScopeInternal // for the admin: nobody receives it on the stream
+		}
 	}
 	return out
+}
+
+// ScopeInternal is the scope of an event no visibility hook answers for: nobody receives it on the stream, the log and the admin
+// audit log still have it.
+const ScopeInternal = "internal"
+
+// Scopes says in which scope a thread's events are, read through the command's transaction (messaging's TxThreads implements it).
+type Scopes interface {
+	ScopeOfThread(ctx context.Context, tx pgx.Tx, threadID string) (scope string, ok bool, err error)
 }
