@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
+import { AddressedSpecimensView } from "@/features/addressed-specimens";
 import { AnswerLineView } from "@/features/asks";
 import { CommandResultSpecimensView } from "@/features/command-results";
 import { DesignsSpecimensView } from "@/features/designs-specimens";
@@ -207,7 +208,7 @@ function Group({
  * picker in the sidebar switches it between light, dark and high contrast; the Playwright tests screenshot all three.
  *
  * `?only=<group>` draws one group alone (`components`, `reference-tags`, `scroll-area`, `command-results`, `new-thread`,
- * `scheduled`, `split-button`, `designs`, `diffs`, `onboarding`, `settings-page`, `machines`, `drilldown`) and
+ * `scheduled`, `split-button`, `addressed`, `designs`, `diffs`, `onboarding`, `settings-page`, `machines`, `drilldown`) and
  * `&part=<part>` hides the group's other `data-specimen-part`s (#831): a shot never depends on what is drawn above it, so a
  * specimen that grows moves only its own shots, and a test loads one group instead of the whole page.
  */
@@ -877,6 +878,9 @@ export function WorkshopView({
 				</Group>
 				<Group name="split-button" only={only}>
 					<SplitButtonSpecimensView />
+				</Group>
+				<Group name="addressed" only={only}>
+					<AddressedSpecimensView />
 				</Group>
 				<Group name="designs" only={only}>
 					<DesignsSpecimensView />

@@ -25,6 +25,7 @@ export interface IChatAdapter {
 		body: string,
 		key: string,
 		sendAt?: string,
+		addressed?: readonly string[],
 	): Promise<string>;
 	/** Replies in a thread of a channel or a direct conversation (`reply_to_thread`). */
 	replyToThread(
@@ -97,14 +98,18 @@ export function createChatAdapter(client: HubApiClient): IChatAdapter {
 			);
 			return message.id;
 		},
-		async postDirectMessage(conversationId, body, key, sendAt) {
+		async postDirectMessage(conversationId, body, key, sendAt, addressed) {
 			const message = await unwrap(
 				client.POST("/conversations/{conversation_id}/messages", {
 					params: {
 						path: { conversation_id: conversationId },
 						header: { "Idempotency-Key": key },
 					},
-					body: { body, ...later(sendAt) },
+					body: {
+						body,
+						...(addressed?.length ? { addressed: [...addressed] } : {}),
+						...later(sendAt),
+					},
 				}),
 			);
 			return message.id;

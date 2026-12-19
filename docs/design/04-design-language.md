@@ -229,6 +229,12 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   button does (a `Select`), for more than about five variants (a `Menu` on its own), or when the variant is rare *and* needs
   to be found by someone who has never seen it: put its key in the label's tooltip or help. Workshop: "Split button" (each
   state, the menu open, the sheet).
+- **Removable chip** (#833, `shared/ui/removable-chip.tsx`): *something that applies until the person takes it away.* A pill in the
+  accent-soft tone with its words ("For Anna's agent") and a cross button at its end, whose name says what removing does
+  ("Remove: this message is no longer for Anna's agent", passed translated); the button is 44px on a phone and chips wrap.
+  The composer shows one above its input for each agent a conversation's messages are for. *Use it* for a setting of the
+  thing being written that the person may drop. *Don't* for a label that is just information (a `Badge`) or a filter with
+  states (a toggle). Workshop: "Addressed chip".
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
   **A form with several fields** (#650, Connect GitHub) is a dialog too: `size="wide"`, the form scrolls inside it

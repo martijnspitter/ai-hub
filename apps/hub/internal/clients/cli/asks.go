@@ -82,7 +82,8 @@ func newAskCreateCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Co
 		Use:   "create --to <handle>[,<handle>] [--thread <msg_…>] [--kind text|choice|approve] [--option …] [--consequence …] [--irreversible] [question… | -]",
 		Short: "Ask people a question that waits for their answer",
 		Long: `Ask people a question that waits for their answer. It is posted as your message: a reply in --thread, or a new
-thread in your direct conversation with the people asked. They get it in their inbox and answer with
+thread in your direct conversation with the people asked (as an agent, your owner's with them: asking Bob as Anna's
+agent is the conversation of Anna and Bob, and his answer still reaches you). They get it in their inbox and answer with
 hub ask answer; their answer comes back to you as their reply in the thread (wait for it with hub wait --thread).
 
   hub ask create --to anna --kind approve "May I merge #12 now that CI is green?"

@@ -60,6 +60,8 @@ export interface PendingMessage {
 	readonly messageId: string | null;
 	/** The repo the new thread was started with (#522); kept so a retry sends it again. Omitted when none was chosen. */
 	readonly repo?: string;
+	/** The agents a direct message was for (#833); kept so a retry names them again. */
+	readonly addressed?: readonly string[];
 }
 
 /** What a post command needs: where, what, and who to show it from until the event arrives. */
@@ -74,6 +76,8 @@ export interface SendInput {
 	readonly repo?: string;
 	/** Hold it for the hub to post then, as you (#309, RFC 3339): the commands answer with the scheduled message's id. */
 	readonly sendAt?: string;
+	/** A new thread in a direct conversation only (#833): the handles of the agents it is for (`addressed`). */
+	readonly addressed?: readonly string[];
 }
 
 /** Where a link in the chat goes: a space's chat, optionally with one of its threads open. */

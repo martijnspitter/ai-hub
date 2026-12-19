@@ -225,3 +225,82 @@ test("someone who joins while the app is open can be mentioned without a reload"
 		page.getByRole("listbox", { name: "People and agents" }).getByRole("option"),
 	).toHaveText([/^@carol\s*Carol$/, /^@carol\/agent\s*Carol's agent$/]);
 });
+
+// A conversation opened through someone's agent is the conversation with the person (#833), so its composer says who the
+// messages are for: every message names the agent in `addressed` until the chip is removed.
+test("a conversation opened through Bob's agent writes 'For Bob's agent': each message is addressed to it, until the chip is removed", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	const withBob = directConversation("spc_bob", [anna, bob]);
+	const created = await mockCreateConversation(page, withBob);
+	await mockConversationThreads(page, "spc_bob", []);
+	const posts = await mockPost(page, "/v1/conversations/spc_bob/messages", ({ body }) => ({
+		...message("msg_m", "msg_m", anna, body, "2026-12-01T10:05:00Z"),
+		channel_id: "spc_bob",
+	}));
+
+	await page.goto("/");
+	await page.getByRole("button", { name: "New conversation" }).click();
+	const palette = page.getByRole("dialog", { name: "Command centre" });
+	await palette.getByRole("combobox", { name: "Search actions and places" }).fill("bob");
+	await mockConversations(page, [withBob]);
+	await palette
+		.getByRole("listbox")
+		.getByRole("option", { name: /Bob's agent/ })
+		.click();
+	await expect(page).toHaveURL(/\/direct\/spc_bob$/);
+	expect(created[0]?.postDataJSON()).toEqual({ participants: ["bob/agent"] });
+	stream.publish(conversationCreated(1, withBob));
+
+	const composer = page.getByRole("combobox", { name: "Message Bob" });
+	const chips = page.getByRole("list", { name: "This message is for" });
+	await expect(chips.getByText("For Bob's agent")).toBeVisible();
+
+	await composer.fill("Can you review the migration?");
+	await composer.press("Enter");
+	await expect.poll(() => posts.length).toBe(1);
+	expect(posts[0]?.postDataJSON()).toEqual({
+		body: "Can you review the migration?",
+		addressed: ["bob/agent"],
+	});
+
+	// The chip comes back after a reload, as the draft does.
+	await mockConversations(page, [withBob]);
+	await page.reload();
+	await expect(chips.getByText("For Bob's agent")).toBeVisible();
+
+	// Removing the chip makes the messages go to Bob only.
+	await chips
+		.getByRole("button", { name: "Remove: this message is no longer for Bob's agent" })
+		.click();
+	await expect(chips).toHaveCount(0);
+	await composer.fill("Thanks, Bob!");
+	await composer.press("Enter");
+	await expect.poll(() => posts.length).toBe(2);
+	expect(posts[1]?.postDataJSON()).toEqual({ body: "Thanks, Bob!" });
+
+	await page.reload();
+	await expect(composer).toBeVisible();
+	await expect(chips).toHaveCount(0);
+});
+
+test("a conversation opened through a person has no chip: its messages are for them", async ({
+	page,
+}) => {
+	const withBob = directConversation("spc_bob", [anna, bob]);
+	await mockConversations(page, [withBob]);
+	await mockConversationThreads(page, "spc_bob", []);
+	const posts = await mockPost(page, "/v1/conversations/spc_bob/messages", ({ body }) => ({
+		...message("msg_m", "msg_m", anna, body, "2026-12-01T10:05:00Z"),
+		channel_id: "spc_bob",
+	}));
+
+	await page.goto("/direct/spc_bob");
+	await expect(page.getByRole("list", { name: "This message is for" })).toHaveCount(0);
+	const composer = page.getByRole("combobox", { name: "Message Bob" });
+	await composer.fill("Hi Bob");
+	await composer.press("Enter");
+	await expect.poll(() => posts.length).toBe(1);
+	expect(posts[0]?.postDataJSON()).toEqual({ body: "Hi Bob" });
+});

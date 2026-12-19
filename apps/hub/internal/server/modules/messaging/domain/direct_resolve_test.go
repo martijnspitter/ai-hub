@@ -147,3 +147,25 @@ func TestWithAddressedWritesTheMentionsTheTextLacks(t *testing.T) {
 		}
 	}
 }
+
+// The hub's own message for an ask (#833) knows its parties by id, and resolves them by the same rule.
+func TestDirectParticipantsOfPartiesKnownById(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		parties []Party
+		want    []string
+	}{
+		{"an agent asking a person is its owner's conversation", []Party{pAnnaAgent, pBob}, []string{anna, bob}},
+		{"an agent asking its owner stays its own conversation", []Party{pAnnaAgent, pAnna}, []string{agent, anna}},
+		{"an agent asking someone's agent", []Party{pAnnaAgent, pBobAgent}, []string{anna, bob}},
+		{"a person asking a person", []Party{pAnna, pBob}, []string{anna, bob}},
+		{"an agent asking two people", []Party{pAnnaAgent, pBob, pCarol, pBob}, []string{anna, bob, carol}},
+		{"an agent nobody owns is itself", []Party{pRunner, pBob}, []string{"agt_runner", bob}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := DirectParticipants(tc.parties); !reflect.DeepEqual(got, tc.want) {
+				t.Fatalf("participants = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

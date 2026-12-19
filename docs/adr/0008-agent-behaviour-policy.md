@@ -109,5 +109,11 @@ next to `{Anna, Bob}`: two places for one relationship, and Anna didn't see what
    for later, if it turns out noisy.
 
 Implemented as `domain.ResolveDirect` (the participants) and `domain.AddressedMentions` (the mention), pure and tested
-given/when/then. Not covered: a direct message the hub posts for an ask (`PostDirectAs`) still opens its own
-conversation with the agent as the author (#833 follow-up).
+given/when/then.
+
+**The hub's own direct messages follow the same rule.** The message the hub posts for an ask
+(`messaging.TxThreads.PostDirectAs`, used by the asks module) resolves its participants with the same function
+(`domain.DirectParticipants`, which `ResolveDirect` uses too): Anna's agent asking Bob lands in `{Anna, Bob}`, with the
+agent as author ("on behalf of Anna", ADR-0027) and not a participant. Bob's answer still reaches the agent, because it
+wrote the thread (rule 5). An ask to its own owner stays `{Anna, Anna's agent}` (rule 2), which is also where a handoff
+request, a wake ask and a scope ask go: the agent asks its owner.
