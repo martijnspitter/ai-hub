@@ -52,7 +52,7 @@ const askFileTemplate = `---
 to: anna
 kind: choice
 question: Which store do the asks use?
-# thread: msg_…        (ask in this thread; without it, in your direct conversation with the people asked)
+# thread: msg_…        (ask in this thread; without it, in your direct conversation with the people asked; an agent's is its owner's)
 # consequence: One line on what happens when it is chosen or approved.
 # irreversible: true
 ---

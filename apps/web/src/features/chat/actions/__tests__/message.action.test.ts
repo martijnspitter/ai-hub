@@ -48,6 +48,27 @@ describe("message.send", () => {
 		);
 	});
 
+	it("names the agents a new direct thread is for (#833)", () => {
+		const command = send({
+			kind: "direct",
+			spaceId: "spc_dm",
+			threadId: null,
+			body: "Hi",
+			author: anna,
+			addressed: ["anna/agent"],
+		});
+
+		expect(command).toEqual(
+			PostDirectMessageCommand({
+				spaceId: "spc_dm",
+				threadId: null,
+				body: "Hi",
+				author: anna,
+				addressed: ["anna/agent"],
+			}),
+		);
+	});
+
 	it("replies in a thread with reply_to_thread", () => {
 		const command = send({
 			kind: "channel",

@@ -1813,7 +1813,10 @@ export interface paths {
          * Ask people a question
          * @description Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
          *     approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-         *     new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+         *     new thread in the direct conversation with the people asked. As an agent you count as your owner there
+         *     (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+         *     participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+         *     with them. They get an inbox item of kind `ask`
          *     and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
          *     any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
          *     (request_wake), never here.
@@ -8539,7 +8542,7 @@ export interface components {
             question: string;
             /** @description Handles of the people asked (`anna`); people only, not yourself. */
             for: string[];
-            /** @description Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked. */
+            /** @description Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked (an agent's is its owner's with them, ADR-0008). */
             thread_id?: string;
             /** @description `choice` only: 2–8 options to choose from. */
             options?: string[];

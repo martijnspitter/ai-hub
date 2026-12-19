@@ -4,6 +4,8 @@
 import { en as core } from "@/core/i18n/en";
 import { mergeTranslations, registerTranslations } from "@/core/i18n/translate";
 import { en as activity } from "@/features/activity/i18n/en";
+import { en as addressed } from "@/features/addressed/i18n/en";
+import { en as addressedSpecimens } from "@/features/addressed-specimens/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
 import { en as asks } from "@/features/asks/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
@@ -61,6 +63,8 @@ import { en as workshop } from "@/features/workshop/i18n/en";
 export const translations = mergeTranslations(
 	core,
 	activity,
+	addressed,
+	addressedSpecimens,
 	agent,
 	audit,
 	asks,

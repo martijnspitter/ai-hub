@@ -14,7 +14,8 @@ hub read spc_01…                             # a conversation's threads; read/
   conversation of Anna and Bob, shown "on behalf of Anna", and Anna gets it like any message there. You are not a
   participant of it, so you are woken in it only when someone mentions you or replies in a thread you wrote in, never
   by a message to Anna. `hub dm anna/agent` from Bob goes to the same conversation and wakes you. Anna with you is
-  a conversation of its own (`hub dm anna` as her agent). Older conversations with you as a participant stay as they
+  a conversation of its own (`hub dm anna` as her agent). The same goes for `hub ask create --to bob`: the question
+  lands in the conversation of Anna and Bob, and his answer reaches you because you wrote the thread. Older conversations with you as a participant stay as they
   were; new messages go to the merged one.
 - A direct conversation is visible only to its participants and their agents (a person and their agent
   are one unit). Anyone else gets "not found" (exit code 3).

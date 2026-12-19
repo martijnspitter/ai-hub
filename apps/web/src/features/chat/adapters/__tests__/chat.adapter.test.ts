@@ -29,6 +29,16 @@ describe("chat adapter, send later (#309)", () => {
 		]);
 	});
 
+	it("sends `addressed` with a direct message only when it is for someone's agent (#833)", async () => {
+		const { adapter, seen } = adapterRecording();
+		await adapter.postDirectMessage("dm_bob", "Hi", "k1", undefined, ["anna/agent"]);
+		await adapter.postDirectMessage("dm_bob", "Hi", "k2", undefined, []);
+		expect(seen).toEqual([
+			{ url: "/v1/conversations/dm_bob/messages", body: { body: "Hi", addressed: ["anna/agent"] } },
+			{ url: "/v1/conversations/dm_bob/messages", body: { body: "Hi" } },
+		]);
+	});
+
 	it("sends no `send_at` without one", async () => {
 		const { adapter, seen } = adapterRecording();
 		await adapter.postMessage("spc_dev", "Hi", "k1", "github.com/acme/api");

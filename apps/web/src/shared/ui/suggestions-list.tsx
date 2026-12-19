@@ -1,4 +1,4 @@
-import { cx } from "@/shared/lib/cx";
+import { cx } from "../lib/cx";
 
 export interface SuggestionViewModel {
 	readonly id: string;
@@ -9,7 +9,7 @@ export interface SuggestionViewModel {
 }
 
 /** The autocomplete list under an input: people and agents after an @, commands after a /. */
-export function SuggestionsView({
+export function SuggestionsList({
 	id,
 	label,
 	suggestions,

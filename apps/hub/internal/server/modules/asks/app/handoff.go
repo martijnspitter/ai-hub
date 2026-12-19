@@ -140,7 +140,7 @@ func (s *Service) RequestHandoff(ctx context.Context, a auth.Actor, idemKey stri
 	hash := eventstore.HashRequest(in.Agent, in.ThreadRef, in.What, in.Repo)
 	out, err := eventstore.Execute(ctx, s.events, a.Command("request_handoff", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			placed, err := s.Threads.PostDirectAs(ctx, tx, agentID, ask.AskedFor, kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
+			placed, err := s.Threads.PostDirectAs(ctx, tx, agentID, ask.AskedFor, ownersOf(profiles), kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
