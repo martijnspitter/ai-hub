@@ -267,6 +267,27 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
   `application/vnd.ai-hub.diff+json` with `nosniff` and `default-src 'none'; sandbox`: the spec types that response with `DiffContentV1` for clients, and the generated
   response type would re-encode it, so the handler returns its own response object. A new field, status or reason is a change to the schema, the domain's lists and the card's
   (`shared/cards/diff.go`), checked by `TestCatalogMatchesTheSpec` and `TestCardEnumsAndNestedLimitsMatchTheSpec`.
+- **Anchors on a diff (#444, `domain/anchor.go`, `app/anchor.go`, `shared/diffanchor`).** A message may carry the place in a diff it is about (a line, a range or a
+  hunk of one file: messaging's `message.posted` has `anchor` and `quote`, read model columns `messages.anchor`, `messages.quote`; deleting the message redacts
+  both). **Artifacts decides, messaging stores:** `messagingapp.DiffAnchors` (implemented by `artifactsapp.Service.ResolveAnchor`, bound late, `diffAnchors` in
+  `internal/server/server.go`) is asked **before the message's transaction opens**: a diff is immutable, so nothing can change between the check and the write, and the
+  blob is read outside the transaction. It checks the shape (`diffanchor.Anchor.Check`), that the diff is of kind `diff`, not withdrawn and **readable by the author**
+  (`readable`: the thread's visibility, a session token's intersection; any miss is the same `anchor_diff_not_found`, so an anchor can't probe what exists elsewhere),
+  and derives the **quote from the stored content, never from the client** (`domain.ResolveAnchor`: the anchored rows, up to 40; for a line or a range ten rows of the
+  same hunk on each side, flagged `context`; a row the secret guard would refuse in a message, scanned alone as the event guard does, is `withheld` without its text).
+  A range stays inside what the diff shows (`anchor_line_not_in_diff` says which lines it shows); a collapsed file has no lines (`anchor_file_collapsed`). The anchor is
+  part of the request's idempotency hash. `post_message` and `reply_to_thread` take it (`PostAnchored`, `ReplyAnchored`; scheduled messages refuse it,
+  `schedule_cannot_anchor`); `post_direct_message` does not yet.
+- **`ask_agent_about` is a reply, not a second write path** (`messaging/app/ask.go`, `domain/anchor.go` `AskBody`): it resolves the subject (a diff anchor, or a message the
+  asker may read, whose own anchor is passed on when the asker may read that diff too), the thread (`thread_id`, checked **first**, so an unreadable one is an
+  unknown one; else the subject's), and who is asked (`to` left out = the asker's own agent, `<handle>/agent`; a handle; `null` = nobody: a comment needs text), composes the
+  text (the mention, the question or "Please explain this.", a blockquote of a message subject with its `@` neutralised so a quoted mention wakes nobody) and
+  posts it through `Service.reply`, the same function as `reply_to_thread`: the secret guard, the loop guard, the events, the inbox items and the wake policy are
+  unchanged (an owner's message to their own agent wakes it without approval, ADR-0029). `x-person-only`: an agent answers at a line with `reply_to_thread` and an anchor.
+  `to` is `json.RawMessage` in the generated types (`x-go-type`, `x-omitempty`) because absent and `null` mean different things.
+- Tests: `artifacts/domain/anchor_test.go` and `messaging/domain/anchor_test.go` (given/when/then: the quote, context, withheld rows, every refusal, `to` me versus
+  null), `internal/server/anchored_comments_test.go` (real Postgres: visibility, withdrawn, replay, delete, the wake without approval, `to: null` waking nobody),
+  `clients/cli/anchor_test.go`, `runner/daemon/anchored_prompt_test.go`.
 - Tests: `domain/artifact_test.go` and `domain/diff_test.go` (given/when/then, every limit, every shape rule, every place the guard looks, with a fake scanner),
   `app/diff_test.go` (the real secret rules over a diff, no database), `internal/server/artifacts_test.go` and `artifacts_diff_test.go` (the API against real Postgres and a
   temporary data directory: a refused diff leaves no event and no file).

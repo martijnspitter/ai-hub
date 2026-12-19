@@ -21,7 +21,7 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	}
 	rules := operationRulesOf(doc)
 	want := []string{
-		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "CreateAgentToken", "CreateConnection", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetConnection", "GetOnboarding", "GetOnboardingProof", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListConnections", "ListHubExtensions", "ListTokens", "ListUserTokens", "ListWakeGrants",
+		"AddPushSubscription", "AddRepo", "AnswerAsk", "AnswerScopeRequest", "AskAgentAbout", "CreateAgentToken", "CreateConnection", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetConnection", "GetOnboarding", "GetOnboardingProof", "GetOrgSettings", "GoAheadHandoff", "ListAuditLog", "ListConnections", "ListHubExtensions", "ListTokens", "ListUserTokens", "ListWakeGrants",
 		"OfferExtension", "OpenSessionView", "ReactivateUser", "RebuildProjections", "RegisterExtension", "RegisterRunner", "RemovePushSubscription", "RemoveRepo", "RevokeConnection", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
 		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetChannelStar", "SetCommandEnabled", "SetDirectConversationStar", "SetMe", "SetOrg", "SetRunnerRepoPlacement", "SetRunnerSettings", "SetSwarmSettings", "SetUserRole", "StopThreadSession", "UnlinkExtension",
 		"WithdrawExtension",

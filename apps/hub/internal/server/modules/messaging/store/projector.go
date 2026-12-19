@@ -92,6 +92,18 @@ func onMemberLeft(ctx context.Context, q *Queries, e eventstore.Recorded, ev dom
 	return q.DeleteMember(ctx, DeleteMemberParams{SpaceID: ev.SpaceID, ActorID: ev.ActorID})
 }
 
+// anchorJSON is the anchor and the quote of a posted message as the read model keeps them: nil for a message with none.
+func anchorJSON(ev domain.MessagePosted) (anchor, quote []byte, err error) {
+	if ev.Anchor == nil {
+		return nil, nil, nil
+	}
+	if anchor, err = json.Marshal(ev.Anchor); err != nil || ev.Quote == nil {
+		return anchor, nil, err
+	}
+	quote, err = json.Marshal(ev.Quote)
+	return anchor, quote, err
+}
+
 func onMessagePosted(ctx context.Context, q *Queries, e eventstore.Recorded, ev domain.MessagePosted) error {
 	via, err := json.Marshal(e.Via)
 	if err != nil {
@@ -115,10 +127,14 @@ func onMessagePosted(ctx context.Context, q *Queries, e eventstore.Recorded, ev 
 			return err
 		}
 	}
+	anchor, quote, err := anchorJSON(ev)
+	if err != nil {
+		return err
+	}
 	if err := q.InsertMessage(ctx, InsertMessageParams{
 		ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
 		Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq, Hop: int32(ev.Hop), Answers: answers,
-		ScheduledID: optional(ev.ScheduledID), ScheduledFor: ev.ScheduledFor,
+		ScheduledID: optional(ev.ScheduledID), ScheduledFor: ev.ScheduledFor, Anchor: anchor, Quote: quote,
 	}); err != nil {
 		return err
 	}

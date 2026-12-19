@@ -333,6 +333,12 @@ no-layout-shift rule as code blocks).
   shows a dot "1 comment on v1" **only if the line's text is unchanged** (a plain text match, no fuzzy mapping); otherwise it
   is "outdated" and listed in the thread. No clever re-anchoring: it is wrong in confusing ways.
 - **Never mirrored to GitHub** (§3).
+- **As built (#444, server and CLI).** `diff_id` is the diff's artifact id (`art_…`; there is no `dif_`). The anchor is `anchor` on `post_message` and
+  `reply_to_thread` and, with `quote`, on the `Message` the API returns (`DiffAnchor`, `DiffQuote` in the spec); a hunk anchor has `hunk` and no `side`/`line`.
+  The text form is `diff:<id>#<path>:R9`, `…:R9-R12`, `…:L14` or `…@-14,9+14,17`, the one `hub reply --anchor` takes (`shared/diffanchor`). The quote holds the
+  anchored rows (40 at most) and, for a line or a range, ten rows of the same hunk on each side flagged `context`; a row the secret guard would refuse in a
+  message is `withheld` (no text). A range stays inside what the diff shows. The diff must be one the author can read; anything else is the same
+  `anchor_diff_not_found`. A woken agent gets the anchored rows and the context in its prompt, framed as data.
 
 ### One command for "ask my agent about this" and "comment on this"
 
@@ -354,6 +360,10 @@ secret guard, idempotency (`Idempotency-Key`) and events are the existing ones.
 And a **plain comment** (`c` without `⌘↵`) is the *same* command with no mention: `comment_on_diff` is **not** a second command;
 `ask_agent_about` has `to: null` ("comment, wake nobody") and the thread's normal wake policy (ADR-0008) decides. The button
 "Ask my agent about this" and `⌘↵` are `to: me`; "Comment" is `to: null`.
+
+As built, the request is `{subject, body?, thread_id?, to?}` with `to` left out = your own agent, a handle, or `null` = nobody (a comment, which needs text);
+`subject` is `{kind: "diff", diff_id, path, side, line, end_line | hunk}` or `{kind: "message", message_id}` (a message subject is quoted in the text, and its own
+anchor is passed on). It is owner-only (`x-person-only`): an agent answers at a line with `reply_to_thread` and an anchor.
 
 Where the answer appears: **in the thread, under the anchor** (so Bob sees it too). The thread is the place; no hidden
 side-conversation. When the subject is a search result and the person is in no thread, "My agent" (#281) is the default.

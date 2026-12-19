@@ -389,8 +389,13 @@ has added its own command without changing the hub.
   `DiffContentV1` and the `diff@1` card (PRs #824, #826), and the read-only view in the web (#825 and the wiring): the card
   in the thread, the panel beside it (`?panel=diff:<id>`) and the full page `/threads/<thread>/diff/<art_…>`, a file tree beside
   every file in one scroll, unified or split, viewed marks (this browser), versions ("v2 of 2", a new one arrives live).
-  Left in #443: comparing two versions. Then anchored comments and "ask my agent about this" (#444); from the GitHub
-  connector: #445 (M3).
+  Left in #443: comparing two versions. From the GitHub connector: #445 (M3).
+- **Diff view, slice 2: anchored comments and "ask my agent about this"** (#444). Server and CLI are in: a message carries an
+  **anchor** (a line, a range or a hunk of a stored diff; `reply_to_thread` and `post_message` take `anchor`, `hub reply --anchor
+  diff:<id>#path:R9`) and the **quote** the hub derives from the diff itself; one command, `ask_agent_about` (a diff line or a message,
+  to your own agent, to a handle, or `to: null` for a plain comment); `hub read` shows the quote with its text form; a woken agent gets the
+  anchored line and ten rows around it. Left in #444: the web (inline threads in the diff view, the quote in the thread, the search
+  result's "Ask my agent about this").
 - Editing a document together, people and agents.
 - Later, possibly a whiteboard.
 

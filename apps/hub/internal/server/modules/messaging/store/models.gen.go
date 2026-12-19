@@ -28,6 +28,8 @@ type Message struct {
 	Search       interface{}
 	ScheduledID  *string
 	ScheduledFor *time.Time
+	Anchor       []byte
+	Quote        []byte
 }
 
 type ScheduledMessage struct {
