@@ -1,11 +1,25 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
+import {
+	type DiffCommentsViewModel,
+	type DiffSelection,
+	noComments,
+	toHunkSelection,
+} from "@/features/anchored-comments";
 import type { DiffDocument, DiffFile } from "@/features/diff-code";
 import {
 	type DiffMode,
+	hunkId,
+	hunkOfLine,
 	hunksHeight,
+	isCollapsed,
+	signed,
+	sortedFiles,
 	toHunkViewModel,
 	toNewerVersionBanner,
+	toNote,
 	toOmittedBanner,
+	toStatus,
+	toTreeRows,
 } from "@/features/diff-code";
 import { languageOfPath } from "@/shared/lib/code-languages";
 import type { DiffSearch } from "@/shared/lib/panel";
@@ -16,14 +30,6 @@ import type {
 	DiffViewModel,
 	DiffViewState,
 } from "../types/diff.types";
-import {
-	isCollapsed,
-	signed,
-	sortedFiles,
-	toNote,
-	toStatus,
-	toTreeRows,
-} from "./diff-files.mapper";
 import { type DiffLinkContext, diffFullWidthHref, diffHref } from "./diff-links.mapper";
 
 /** What the mapper reads: the diff, what the person did to it, where it is drawn and what the URL says. */
@@ -34,6 +40,9 @@ export interface DiffViewInput {
 	readonly view: DiffViewState;
 	readonly links: DiffLinkContext;
 	readonly search: DiffSearch;
+	/** The line or hunk picked to comment on, and the comments (#444); none by default. */
+	readonly selection?: DiffSelection | null;
+	readonly comments?: DiffCommentsViewModel;
 	/** The mode this browser remembers. */
 	readonly preferredMode: DiffMode;
 	/** A phone: one column of code. */
@@ -113,6 +122,7 @@ function toFileViewModel(
 		readonly hunk: number | undefined;
 		readonly links: DiffLinkContext;
 		readonly note: boolean;
+		readonly selection: DiffSelection | null;
 	},
 ): DiffFileViewModel {
 	const { view, mode } = input;
@@ -138,7 +148,13 @@ function toFileViewModel(
 		note: input.note ? toNote(file) : null,
 		hunks: shownHunks
 			? file.hunks.map((hunk, index) =>
-					toHunkViewModel(hunk, `${file.path}#${index}`, mode, current && input.hunk === index),
+					toHunkViewModel(
+						hunk,
+						`${file.path}#${index}`,
+						mode,
+						current && input.hunk === index,
+						toHunkSelection(input.selection, file.path, hunkId(hunk)),
+					),
 				)
 			: [],
 		height: shownHunks ? hunksHeight(file.hunks, mode) : 0,
@@ -175,6 +191,7 @@ const emptyView = {
 	treeTitle: "",
 	collapsedTitle: "",
 	files: [],
+	comments: noComments,
 	collapsedFiles: [],
 	switcher: [],
 } as const;
@@ -201,6 +218,12 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 	const partition = partitionFiles(document);
 	const current = currentPath(partition, search.file);
 	const currentIndex = partition.stream.findIndex((file) => file.path === current);
+	const hunk =
+		search.hunk ??
+		hunkOfLine(
+			[...partition.stream, ...partition.collapsed].find((file) => file.path === current),
+			search.line,
+		);
 	const draw = (file: DiffFile, index: number, note: boolean) =>
 		toFileViewModel(file, {
 			index,
@@ -209,9 +232,10 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 			currentIndex,
 			view: input.view,
 			mode,
-			hunk: search.hunk,
+			hunk,
 			links,
 			note,
+			selection: input.selection ?? null,
 		});
 	const treeRow = (file: DiffFile) => ({
 		status: toStatus(file.status),
@@ -281,6 +305,7 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 		tree: toTreeRows(partition.stream, treeRow),
 		collapsedTree: toTreeRows(partition.collapsed, treeRow),
 		files: partition.stream.map((file, index) => draw(file, index, false)),
+		comments: input.comments ?? noComments,
 		collapsedFiles: partition.collapsed.map(withNote),
 		switcher: [
 			...partition.stream.map((file) => ({

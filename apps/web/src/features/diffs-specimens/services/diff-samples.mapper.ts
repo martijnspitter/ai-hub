@@ -1,4 +1,12 @@
 import { translate } from "@/core/i18n/translate";
+import {
+	type DiffCommentState,
+	type DiffSelection,
+	initialDiffComment,
+	toDiffCommentsViewModel,
+	toVersionLinks,
+} from "@/features/anchored-comments";
+import type { Message } from "@/features/channels";
 import { type DiffCardViewModel, toDiffCardData, toDiffCardViewModel } from "@/features/diff-card";
 import { toDiffDocument } from "@/features/diff-code";
 import { type DiffRecord, type DiffViewModel, toDiffViewModel } from "@/features/diffs";
@@ -6,7 +14,15 @@ import { fixtureDiffs } from "../types/diff-fixtures";
 
 /** One specimen: what it shows, its frame (a CSS width and height) and the view model of the surface it is drawn on. */
 interface DiffSpecimen {
-	readonly key: "tree" | "panel" | "collapsed" | "github" | "phone";
+	readonly key:
+		| "tree"
+		| "panel"
+		| "collapsed"
+		| "github"
+		| "phone"
+		| "comment-box"
+		| "inline-thread"
+		| "phone-comments";
 	readonly caption: string;
 	readonly surface: "page" | "panel";
 	readonly frame: string;
@@ -39,6 +55,51 @@ const thread = {
 	threadPath: "/channels/dev/threads/thr_01fixturediffs",
 };
 
+const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+const annasAgent = {
+	type: "agent",
+	id: "agt_anna",
+	handle: "anna/agent",
+	display_name: "Anna's agent",
+} as const;
+const retryPath = "src/jobs/retry.ts";
+
+/** A comment on lines of `retry.ts` as the hub posts it: the text, the anchor and the rows it quoted from the diff. */
+function comment(
+	record: DiffRecord,
+	over: { id: string; author: Message["author"]; body: string; at: string; line: number },
+): Message {
+	const rows =
+		record.document.files.find((f) => f.path === retryPath)?.hunks.flatMap((h) => h.lines) ?? [];
+	const row = rows.find((candidate) => candidate.newNumber === over.line);
+	return {
+		id: over.id,
+		threadId: thread.threadId,
+		channelId: "spc_dev",
+		author: over.author,
+		body: over.body,
+		via: null,
+		createdAt: over.at,
+		version: 1,
+		anchor: {
+			kind: "diff",
+			diff_id: record.id,
+			path: retryPath,
+			side: "new",
+			line: over.line,
+			end_line: over.line,
+		},
+		quote: { path: retryPath, lines: [{ t: "+", n: over.line, s: row?.text ?? "" }] },
+	};
+}
+
+/** What is on screen under the lines: the comments of the thread and the box being written. */
+interface CommentSample {
+	readonly messages: readonly Message[];
+	readonly selection?: DiffSelection;
+	readonly draft?: string;
+}
+
 function view(
 	record: DiffRecord,
 	surface: "page" | "panel",
@@ -47,9 +108,27 @@ function view(
 		viewed?: readonly string[];
 		narrow?: boolean;
 		mode?: "unified" | "split";
+		comments?: CommentSample;
 	} = {},
 ): DiffViewModel {
+	const sample = over.comments;
+	const state: DiffCommentState = {
+		...initialDiffComment,
+		...(sample?.selection ? { selection: sample.selection, open: true } : {}),
+		draft: sample?.draft ?? "",
+	};
 	return toDiffViewModel({
+		selection: sample?.selection ?? null,
+		comments: toDiffCommentsViewModel({
+			diffId: record.id,
+			document: record.document,
+			messages: sample?.messages ?? [],
+			links: toVersionLinks(
+				record.versions,
+				(id, file) => `/threads/${thread.threadId}/diff/${id}?file=${file}`,
+			),
+			state,
+		}),
 		record,
 		failed: false,
 		view: { viewed: over.viewed ?? [] },
@@ -89,6 +168,34 @@ function cardOf(record: DiffRecord): DiffCardViewModel {
 		throw new Error("diffs-specimens: the sample card is not a card");
 	}
 	return toDiffCardViewModel(card, `${thread.threadPath}?panel=diff%3A${record.id}`);
+}
+
+/** A question about a line, the agent's answer, and a comment made on v1 of the diff, where the same line is the same. */
+function sampleThread(record: DiffRecord): readonly Message[] {
+	const older = recordOf("art_fixture_small_1");
+	return [
+		comment(record, {
+			id: "msg_q",
+			author: anna,
+			body: "@anna/agent Why is the delay capped at 30 seconds?",
+			at: "2026-12-18T10:50:00Z",
+			line: 9,
+		}),
+		comment(record, {
+			id: "msg_a",
+			author: annasAgent,
+			body: "A job that fails for a minute is probably not coming back by itself. The cap keeps the retries inside the worker's lease.",
+			at: "2026-12-18T10:51:00Z",
+			line: 9,
+		}),
+		comment(older, {
+			id: "msg_old",
+			author: anna,
+			body: "Should this sleep be interruptible?",
+			at: "2026-12-18T10:45:00Z",
+			line: 10,
+		}),
+	];
 }
 
 /** The workshop's specimens of the diff view (#443): sample data only, from the fixtures. */
@@ -156,6 +263,59 @@ export function diffSpecimens(): DiffSpecimens {
 				surface: "page",
 				frame: "h-[40rem] w-[390px]",
 				viewModel: view(small, "page", { narrow: true }),
+			},
+			{
+				key: "comment-box",
+				caption: translate("diffs.specimens.commentBox"),
+				surface: "page",
+				frame: "h-[30rem] w-full max-w-6xl",
+				viewModel: view(small, "page", {
+					file: retryPath,
+					comments: {
+						messages: [],
+						selection: {
+							kind: "lines",
+							path: retryPath,
+							hunk: "-0,0+1,12",
+							side: "new",
+							from: 9,
+							to: 10,
+						},
+						draft: "Why is the delay capped here? Shouldn't the jitter be capped too?",
+					},
+				}),
+			},
+			{
+				key: "inline-thread",
+				caption: translate("diffs.specimens.inlineThread"),
+				surface: "page",
+				frame: "h-[34rem] w-full max-w-6xl",
+				viewModel: view(small, "page", {
+					file: retryPath,
+					comments: { messages: sampleThread(small) },
+				}),
+			},
+			{
+				key: "phone-comments",
+				caption: translate("diffs.specimens.phoneComments"),
+				surface: "page",
+				frame: "h-[54rem] w-[390px]",
+				viewModel: view(small, "page", {
+					file: retryPath,
+					narrow: true,
+					comments: {
+						messages: sampleThread(small).slice(0, 2),
+						selection: {
+							kind: "lines",
+							path: retryPath,
+							hunk: "-0,0+1,12",
+							side: "new",
+							from: 11,
+							to: 11,
+						},
+						draft: "",
+					},
+				}),
 			},
 		],
 	};

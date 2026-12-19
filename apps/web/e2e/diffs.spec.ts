@@ -60,6 +60,8 @@ test.beforeEach(async ({ page }) => {
 	await mockEventStream(page);
 	await mockChannels(page, [dev]);
 	await mockInbox(page, []);
+	// A diff's page reads its thread too: the comments on its lines are messages of it (#444).
+	await mockThread(page, thread(rootMessage(), 0, "2026-12-18T10:41:00Z"), [rootMessage()]);
 });
 
 /** The panel beside the thread (not the card, which is a region of its own). */

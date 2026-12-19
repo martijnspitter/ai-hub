@@ -7,6 +7,7 @@ import { en as activity } from "@/features/activity/i18n/en";
 import { en as addressed } from "@/features/addressed/i18n/en";
 import { en as addressedSpecimens } from "@/features/addressed-specimens/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
+import { en as anchoredComments } from "@/features/anchored-comments/i18n/en";
 import { en as asks } from "@/features/asks/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
 import { en as cards } from "@/features/cards/i18n/en";
@@ -95,9 +96,10 @@ export const translations = mergeTranslations(
 	scheduledList,
 	designs,
 	diffs,
-	diffCode,
 	pullRequestDiffs,
+	anchoredComments,
 	diffCard,
+	diffCode,
 	diffsSpecimens,
 	designsSpecimens,
 	onboardingProof,

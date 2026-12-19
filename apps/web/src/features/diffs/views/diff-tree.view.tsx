@@ -1,9 +1,10 @@
 import { translate } from "@/core/i18n/translate";
+import type { DiffTreeRowViewModel } from "@/features/diff-code";
 import { cx } from "@/shared/lib/cx";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Icon } from "@/shared/ui/icon";
 import { ScrollArea } from "@/shared/ui/scroll-area";
-import type { DiffTreeRowViewModel, DiffViewModel } from "../types/diff.types";
+import type { DiffViewModel } from "../types/diff.types";
 
 function TreeRows({ rows }: { rows: readonly DiffTreeRowViewModel[] }) {
 	return (

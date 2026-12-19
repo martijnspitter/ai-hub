@@ -1,11 +1,14 @@
 // The diff view's model (#443, ADR-0036): a diff as the view draws it (the artifact's chain and the document of its
 // content, `diff-code`), what a view keeps locally, and the view models.
 
+import type { DiffCommentHandlers, DiffCommentsViewModel } from "@/features/anchored-comments";
 import type {
 	DiffBannerViewModel,
 	DiffDocument,
 	DiffHunkViewModel,
 	DiffMode,
+	DiffNoteViewModel,
+	DiffTreeRowViewModel,
 } from "@/features/diff-code";
 import type { DiffSearch } from "@/shared/lib/panel";
 /** A diff as the view draws it: its artifact (`get_artifact`) and its document (`get_artifact_content`). */
@@ -85,30 +88,6 @@ export interface DiffFileViewModel {
 	readonly href: string;
 }
 
-export interface DiffNoteViewModel {
-	/** "Lock file · 800 lines not shown"; "Withheld: a secret was detected" (#445). */
-	readonly text: string;
-	/** A withheld file's note is a warning; every other is quiet. */
-	readonly tone: "quiet" | "warning";
-	/** The file on GitHub (a fetched diff's large file, #445): an external link; null for any other note. */
-	readonly link: { readonly label: string; readonly href: string } | null;
-}
-
-export type DiffTreeRowViewModel =
-	| { readonly kind: "dir"; readonly key: string; readonly name: string; readonly depth: number }
-	| {
-			readonly kind: "file";
-			readonly key: string;
-			readonly name: string;
-			readonly depth: number;
-			readonly status: { readonly letter: string; readonly label: string };
-			readonly additions: string;
-			readonly deletions: string;
-			readonly current: boolean;
-			readonly viewed: boolean;
-			readonly href: string;
-	  };
-
 interface DiffLinkViewModel {
 	readonly id: string;
 	readonly label: string;
@@ -161,6 +140,8 @@ export interface DiffViewModel {
 	readonly treeTitle: string;
 	readonly collapsedTitle: string;
 	readonly files: readonly DiffFileViewModel[];
+	/** The comments under the lines, the box being written and the outdated ones (#444). */
+	readonly comments: DiffCommentsViewModel;
 	/** The files collapsed by rule, as notes after the stream. */
 	readonly collapsedFiles: readonly DiffFileViewModel[];
 	/** The file chips of the panel's switcher: the stream's files and the collapsed ones. */
@@ -173,7 +154,7 @@ export interface DiffViewModel {
 }
 
 /** What the view's controls call. */
-export interface DiffViewHandlers {
+export interface DiffViewHandlers extends DiffCommentHandlers {
 	readonly onToggleMode: () => void;
 	readonly onToggleViewed: (path: string) => void;
 }

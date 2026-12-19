@@ -9,6 +9,7 @@ export { ListThreadsCommand } from "./commands/list-threads.command";
 export { useChannelsRepository } from "./repositories/use-channels.repository";
 export { useThreadsRepository } from "./repositories/use-threads.repository";
 export { ChannelsServiceToken } from "./services/channels.service";
+export { toProvenance } from "./services/provenance.mapper";
 export { toStateLabel, toThreadTitle } from "./services/thread-title.mapper";
 export {
 	MESSAGE_POSTED,
@@ -43,7 +44,9 @@ export type {
 	Card,
 	Channel,
 	Message,
+	MessageAnchor,
 	MessageAnswers,
+	MessageQuote,
 	NotifyMode,
 	Reaction,
 	ThreadSummary,

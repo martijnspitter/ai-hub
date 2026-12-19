@@ -40,6 +40,9 @@ export const excludedContexts: readonly (readonly [string, string])[] = [
 	["diff", "design-viewer"],
 	["diff", "settings"],
 	["diff", "agent-panel"],
+	// `c` comments on a picked line of a diff (#444); a channel's page starts a thread with it and a session row copies its command.
+	["diff", "channel"],
+	["diff", "own-session"],
 	// The selected row of a list is one kind of item: a granted access, a sub-agent or a session.
 	// A channel's page has no list of your agent's sessions (`C` starts a thread there, `c` copies a session's command).
 	["channel", "own-session"],

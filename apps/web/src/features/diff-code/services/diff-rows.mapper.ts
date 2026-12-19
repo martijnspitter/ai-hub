@@ -3,32 +3,66 @@ import type {
 	DiffHunk,
 	DiffHunkViewModel,
 	DiffLine,
+	DiffLineRef,
 	DiffMode,
 	DiffRowViewModel,
 } from "../types/diff-code.types";
+import type { DiffFile as DiffDocumentFile } from "../types/diff-document.types";
 
-function cell(line: DiffLine, lineIndex: number, side: "old" | "new"): DiffCellViewModel {
+/** What of a hunk is selected: the whole hunk (its header), or the lines `lines` says. Nothing by default. */
+export interface DiffHunkSelection {
+	readonly hunk: boolean;
+	readonly lines: (ref: DiffLineRef) => boolean;
+}
+
+const nothingSelected: DiffHunkSelection = { hunk: false, lines: () => false };
+
+/**
+ * One cell. `side` is the side whose number it shows; `anchorSide` the side a comment on it is anchored to: in unified a
+ * removed line shows no new number but is a line of the old file.
+ */
+function cell(
+	line: DiffLine,
+	lineIndex: number,
+	side: "old" | "new",
+	selection: DiffHunkSelection,
+	anchorSide: "old" | "new" = side,
+): DiffCellViewModel {
+	const ref: DiffLineRef = {
+		side: anchorSide,
+		line: (anchorSide === "old" ? line.oldNumber : line.newNumber) ?? 0,
+	};
 	return {
 		kind: line.kind === "+" ? "added" : line.kind === "-" ? "removed" : "context",
 		number: side === "old" ? line.oldNumber : line.newNumber,
 		sign: line.kind === "+" ? "+" : line.kind === "-" ? "−" : "",
 		text: line.text,
 		lineIndex,
+		ref,
+		selected: selection.lines(ref),
 	};
 }
 
 /** A hunk's lines one under the other: the old number, then the new one in the cell. */
-export function toUnifiedRows(hunk: DiffHunk, key: string): readonly DiffRowViewModel[] {
+export function toUnifiedRows(
+	hunk: DiffHunk,
+	key: string,
+	selection: DiffHunkSelection = nothingSelected,
+): readonly DiffRowViewModel[] {
 	return hunk.lines.map((line, index) => ({
 		layout: "unified",
 		key: `${key}:${index}`,
 		oldNumber: line.oldNumber,
-		cell: cell(line, index, "new"),
+		cell: cell(line, index, "new", selection, line.kind === "-" ? "old" : "new"),
 	}));
 }
 
 /** A hunk's lines in two columns: context on both sides, a block of removed lines beside the block of added ones. */
-export function toSplitRows(hunk: DiffHunk, key: string): readonly DiffRowViewModel[] {
+export function toSplitRows(
+	hunk: DiffHunk,
+	key: string,
+	selection: DiffHunkSelection = nothingSelected,
+): readonly DiffRowViewModel[] {
 	const rows: DiffRowViewModel[] = [];
 	let removed: number[] = [];
 	let added: number[] = [];
@@ -39,8 +73,10 @@ export function toSplitRows(hunk: DiffHunk, key: string): readonly DiffRowViewMo
 			rows.push({
 				layout: "split",
 				key: `${key}:${rows.length}`,
-				left: left === undefined ? null : cell(hunk.lines[left] as DiffLine, left, "old"),
-				right: right === undefined ? null : cell(hunk.lines[right] as DiffLine, right, "new"),
+				left:
+					left === undefined ? null : cell(hunk.lines[left] as DiffLine, left, "old", selection),
+				right:
+					right === undefined ? null : cell(hunk.lines[right] as DiffLine, right, "new", selection),
 			});
 		}
 		removed = [];
@@ -59,13 +95,18 @@ export function toSplitRows(hunk: DiffHunk, key: string): readonly DiffRowViewMo
 			rows.push({
 				layout: "split",
 				key: `${key}:${rows.length}`,
-				left: cell(line, index, "old"),
-				right: cell(line, index, "new"),
+				left: cell(line, index, "old", selection),
+				right: cell(line, index, "new", selection),
 			});
 		}
 	});
 	flush();
 	return rows;
+}
+
+/** The hunk as an anchor names it (`DiffAnchor.hunk`): `-14,9+14,17`, the numbers of its header. */
+export function hunkId(hunk: DiffHunk): string {
+	return `-${hunk.oldStart},${hunk.oldLines}+${hunk.newStart},${hunk.newLines}`;
 }
 
 /** `@@ −14,9 +14,17 @@ export async function runExport(job)`, with real minus signs. */
@@ -79,12 +120,16 @@ export function toHunkViewModel(
 	key: string,
 	mode: DiffMode,
 	current: boolean,
+	selection: DiffHunkSelection = nothingSelected,
 ): DiffHunkViewModel {
 	return {
 		key,
 		header: hunkHeader(hunk),
+		id: hunkId(hunk),
 		current,
-		rows: mode === "split" ? toSplitRows(hunk, key) : toUnifiedRows(hunk, key),
+		selected: selection.hunk,
+		rows:
+			mode === "split" ? toSplitRows(hunk, key, selection) : toUnifiedRows(hunk, key, selection),
 		code: hunk.lines.map((line) => line.text).join("\n"),
 	};
 }
@@ -103,4 +148,22 @@ export function hunksHeight(hunks: readonly DiffHunk[], mode: DiffMode): number 
 			(mode === "split" ? toSplitRows(hunk, "").length : hunk.lines.length) * rowHeight,
 		0,
 	);
+}
+
+/** The hunk of `file` a `?line=` names (`R9`, `L9`, `@-14,9+14,17`): the one the keyboard is put on. */
+export function hunkOfLine(
+	file: DiffDocumentFile | undefined,
+	line: string | undefined,
+): number | undefined {
+	if (!file || line === undefined) {
+		return undefined;
+	}
+	const index = line.startsWith("@")
+		? file.hunks.findIndex((hunk) => hunkId(hunk) === line.slice(1))
+		: file.hunks.findIndex((hunk) =>
+				hunk.lines.some(
+					(row) => (line.startsWith("L") ? row.oldNumber : row.newNumber) === Number(line.slice(1)),
+				),
+			);
+	return index < 0 ? undefined : index;
 }

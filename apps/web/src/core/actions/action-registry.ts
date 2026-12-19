@@ -1,6 +1,6 @@
 import { parseBinding } from "@/shared/lib/chord";
 import { createToken } from "../di/container";
-import { type ActionContext, type ActionDefinition, isAvailable } from "./action";
+import { type ActionContext, type ActionDefinition, firesWhileTyping, isAvailable } from "./action";
 import { excludes } from "./action-contexts";
 
 export const ActionRegistryToken = createToken<ActionRegistry>("ActionRegistry");
@@ -62,7 +62,13 @@ export class ActionRegistry {
 	#assertFree(action: ActionDefinition, sequence: readonly string[]): void {
 		for (const other of this.#actions.values()) {
 			const theirs = this.#bindings.get(other.id);
-			if (other.id === action.id || !theirs || !overlap(action, other)) {
+			if (
+				other.id === action.id ||
+				!theirs ||
+				!overlap(action, other) ||
+				action.overrides === other.id ||
+				other.overrides === action.id
+			) {
 				continue;
 			}
 			if (
@@ -97,7 +103,7 @@ export class ActionRegistry {
 
 	/**
 	 * What `sequence` (the chords pressed so far) means in `context`: an action to run, the start of a longer binding,
-	 * or nothing. While the person types, only actions that say so (`whileTyping`) fire, and only on a single chord.
+	 * or nothing. While the person types, only actions that say so (`whileTyping`, here) fire, and only on a single chord.
 	 */
 	resolve(
 		sequence: readonly string[],
@@ -107,17 +113,24 @@ export class ActionRegistry {
 		| { readonly kind: "none" | "prefix" }
 		| { readonly kind: "match"; readonly action: ActionDefinition } {
 		let prefix = false;
+		const matches: ActionDefinition[] = [];
 		for (const action of this.available(context)) {
 			const keys = this.#bindings.get(action.id);
-			if (!keys || (typing && !action.whileTyping)) {
+			if (!keys || (typing && !firesWhileTyping(action, context))) {
 				continue;
 			}
 			if (keys.length === sequence.length && keys.every((chord, i) => chord === sequence[i])) {
-				return { kind: "match", action };
+				matches.push(action);
+				continue;
 			}
 			if (isPrefix(sequence, keys) && !typing) {
 				prefix = true;
 			}
+		}
+		// Two actions on the same keys can only be both available when one overrides the other: that one wins.
+		const action = matches.find((candidate) => candidate.overrides !== undefined) ?? matches[0];
+		if (action) {
+			return { kind: "match", action };
 		}
 		return { kind: prefix ? "prefix" : "none" };
 	}

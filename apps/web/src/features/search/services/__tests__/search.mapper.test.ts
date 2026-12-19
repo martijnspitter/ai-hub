@@ -147,6 +147,10 @@ describe("toSearchViewData", () => {
 				},
 				more: [
 					{
+						actionId: "search.askAgent",
+						data: { messageId: "msg_2", path: "/channels/dev/threads/msg_1" },
+					},
+					{
 						actionId: "search.copyLink",
 						data: { text: "https://hub.example/channels/dev/threads/msg_1?message=msg_2" },
 					},
@@ -155,6 +159,12 @@ describe("toSearchViewData", () => {
 			detail: { threadId: "msg_1", messageId: "msg_2" },
 		});
 		expect(first?.hint).toMatch(/^#dev · .*2026.* · 2 matches$/);
+	});
+
+	it("offers 'Ask my agent about this' only where you can post: not on a swarm's read-only channel", () => {
+		const swarm = hit({ space: { id: "spc_s", kind: "swarm", name: null } });
+		const [item] = toSearchViewData({ ...base, results: { ...results, hits: [swarm] } }).items;
+		expect(item?.actions.more?.map((action) => action.actionId)).toEqual(["search.copyLink"]);
 	});
 
 	it("narrows to direct conversations on the client, since the hub has no operator for them", () => {

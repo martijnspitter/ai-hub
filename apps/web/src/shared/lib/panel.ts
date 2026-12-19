@@ -53,19 +53,26 @@ export function withPanel(path: string, value: string | null): string {
 	return text === "" ? base : `${base}?${text}`;
 }
 
-/** Where a diff is read (#443): the file, the hunk of it and the mode in the URL (`?file=`, `?hunk=`, `?mode=`). */
+/** Where a diff is read (#443): the file, the hunk of it and the mode in the URL (`?file=`, `?hunk=`, `?mode=`), and a line (#444). */
 export interface DiffSearch {
 	readonly file?: string;
+	/** A line of that file, in the text form of an anchor: `R9` (new side), `L9` (old side) or `@-14,9+14,17` (a hunk). */
+	readonly line?: string;
 	/** The index of a hunk of that file. */
 	readonly hunk?: number;
 	readonly mode?: "unified" | "split";
 }
+
+const linePattern = /^(?:[LR]\d+|@-\d+,\d+\+\d+,\d+)$/;
 
 /** The diff parameters of a search as the route keeps them: absent stays absent, anything unusable is dropped. */
 export function diffSearch(search: Record<string, unknown>): DiffSearch {
 	const hunk = typeof search.hunk === "string" ? Number(search.hunk) : search.hunk;
 	return {
 		...(typeof search.file === "string" && search.file !== "" ? { file: search.file } : {}),
+		...(typeof search.line === "string" && linePattern.test(search.line)
+			? { line: search.line }
+			: {}),
 		...(typeof hunk === "number" && Number.isInteger(hunk) && hunk >= 0 ? { hunk } : {}),
 		...(search.mode === "unified" || search.mode === "split" ? { mode: search.mode } : {}),
 	};
@@ -75,11 +82,14 @@ export function diffSearch(search: Record<string, unknown>): DiffSearch {
 export function withDiffSearch(path: string, search: DiffSearch): string {
 	const [base = path, query = ""] = path.split("?", 2);
 	const params = new URLSearchParams(query);
-	for (const key of ["file", "hunk", "mode"]) {
+	for (const key of ["file", "line", "hunk", "mode"]) {
 		params.delete(key);
 	}
 	if (search.file !== undefined) {
 		params.set("file", search.file);
+	}
+	if (search.line !== undefined) {
+		params.set("line", search.line);
 	}
 	if (search.hunk !== undefined) {
 		params.set("hunk", String(search.hunk));

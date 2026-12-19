@@ -1,6 +1,11 @@
 import { translate } from "@/core/i18n/translate";
-import { collapseReasonOf, fileStatusOf, sourceKindOf } from "@/features/diff-code";
-import { signed, toStatus } from "@/features/diffs";
+import {
+	collapseReasonOf,
+	fileStatusOf,
+	signed,
+	sourceKindOf,
+	toStatus,
+} from "@/features/diff-code";
 import { isRecord } from "@/shared/lib/guards";
 import { panelValue, withPanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";

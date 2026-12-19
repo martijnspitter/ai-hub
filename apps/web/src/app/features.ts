@@ -12,6 +12,7 @@ import { activityFeature } from "@/features/activity";
 import { addressedFeature } from "@/features/addressed";
 import { addressedSpecimensFeature } from "@/features/addressed-specimens";
 import { agentFeature } from "@/features/agent";
+import { anchoredCommentsFeature } from "@/features/anchored-comments";
 import { asksFeature } from "@/features/asks";
 import { auditFeature } from "@/features/audit";
 import { cardsFeature } from "@/features/cards";
@@ -74,6 +75,7 @@ export const features = [
 	// (core/actions/action-contexts.ts): they register before those.
 	diffsFeature,
 	pullRequestDiffsFeature,
+	anchoredCommentsFeature,
 	diffCodeFeature,
 	diffCardFeature,
 	diffsSpecimensFeature,

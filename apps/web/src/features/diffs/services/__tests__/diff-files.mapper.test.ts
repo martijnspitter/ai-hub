@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { binary, file, lockfile } from "../../types/diff-samples";
 import {
 	isCollapsed,
 	signed,
@@ -7,7 +6,8 @@ import {
 	toNote,
 	toStatus,
 	toTreeRows,
-} from "../diff-files.mapper";
+} from "@/features/diff-code";
+import { binary, file, lockfile } from "../../types/diff-samples";
 
 describe("sortedFiles", () => {
 	it("lists folders before the files of the folder above, each by name", () => {

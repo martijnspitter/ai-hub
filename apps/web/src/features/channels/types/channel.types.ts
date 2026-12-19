@@ -3,6 +3,11 @@ import type { components } from "@/shared/api/schema.gen";
 /** Who wrote a message (`{type, id, handle, display_name}`, embedded so it never needs a lookup). */
 export type Actor = components["schemas"]["Actor"];
 
+/** Where in a diff a message is about (#444): a line, a range or a hunk of one file of one diff. */
+export type MessageAnchor = components["schemas"]["DiffAnchor"];
+/** The rows an anchor points at, as the hub copied them from the stored diff (plus rows around them with `context`). */
+export type MessageQuote = components["schemas"]["DiffQuote"];
+
 /** How a message was made (provenance): the agent harness, the repo its session works in, and its label. */
 type Via = components["schemas"]["Via"];
 
@@ -57,6 +62,10 @@ export interface Message {
 	readonly mentions?: readonly string[];
 	/** Omitted when the message has none. */
 	readonly cards?: readonly Card[];
+	/** The place in a diff it is about (#444); omitted on every other message and on a tombstone. */
+	readonly anchor?: MessageAnchor;
+	/** The rows of that place, as the hub copied them from the diff; omitted with the anchor. */
+	readonly quote?: MessageQuote;
 	readonly via: Via | null;
 	readonly createdAt: string;
 	/** 1 when posted, one more with every edit: the newer of two copies of a message has the higher version (#87). */

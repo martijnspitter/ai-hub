@@ -1,10 +1,12 @@
-import { DiffHunkView } from "@/features/diff-code";
+import { CommentedHunkView } from "@/features/anchored-comments";
 import { cx } from "@/shared/lib/cx";
 import { Icon } from "@/shared/ui/icon";
 import { LazyRegion } from "@/shared/ui/lazy-region";
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { ScrollIntoViewWhen } from "@/shared/ui/scroll-into-view";
-import type { DiffFileViewModel, DiffViewHandlers } from "../types/diff.types";
+import type { DiffFileViewModel, DiffViewHandlers, DiffViewModel } from "../types/diff.types";
+
+type FileHandlers = Omit<DiffViewHandlers, "onToggleMode">;
 
 /**
  * One file of the stream: a header that sticks while its rows scroll (path, status, counts, the viewed mark), then its
@@ -13,10 +15,12 @@ import type { DiffFileViewModel, DiffViewHandlers } from "../types/diff.types";
  */
 export function DiffFileView({
 	file,
+	comments,
 	handlers,
 }: {
 	file: DiffFileViewModel;
-	handlers: Pick<DiffViewHandlers, "onToggleViewed">;
+	comments: DiffViewModel["comments"];
+	handlers: FileHandlers;
 }) {
 	return (
 		<ScrollIntoViewWhen
@@ -83,10 +87,17 @@ export function DiffFileView({
 				) : (
 					file.hunks.length > 0 && (
 						<LazyRegion height={file.height} eager={file.eager}>
-							<ScrollArea axis="x" surface="surface">
+							<ScrollArea axis="x" surface="surface" viewportClassName="@container">
 								<div className="w-max min-w-full">
 									{file.hunks.map((hunk) => (
-										<DiffHunkView key={hunk.key} hunk={hunk} language={file.language} />
+										<CommentedHunkView
+											key={hunk.key}
+											hunk={hunk}
+											language={file.language}
+											path={file.path}
+											comments={comments}
+											handlers={handlers}
+										/>
 									))}
 								</div>
 							</ScrollArea>

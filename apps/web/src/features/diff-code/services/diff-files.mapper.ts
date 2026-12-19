@@ -1,6 +1,6 @@
 import { type TranslationKey, translate } from "@/core/i18n/translate";
-import type { DiffCollapseReason, DiffFile, DiffFileStatus } from "@/features/diff-code";
-import type { DiffNoteViewModel, DiffTreeRowViewModel } from "../types/diff.types";
+import type { DiffNoteViewModel, DiffTreeRowViewModel } from "../types/diff-code.types";
+import type { DiffCollapseReason, DiffFile, DiffFileStatus } from "../types/diff-document.types";
 
 const statusOf: Readonly<Record<DiffFileStatus, { letter: string; label: TranslationKey }>> = {
 	added: { letter: "A", label: "diffs.status.added" },
