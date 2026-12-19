@@ -222,8 +222,9 @@ func dmItem(t *testing.T, from *client.ClientWithResponses, handle string, to *c
 	if conversation == nil {
 		t.Fatalf("create_direct_conversation: %s", dm.Body)
 	}
+	// The message is for that handle: an agent that takes part only as its owner (#833) is mentioned, so it is woken.
 	msg, _ := from.PostDirectMessageWithResponse(ctx, conversation.Id, &client.PostDirectMessageParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: body})
+		client.PostMessageRequest{Body: body, Addressed: &[]string{handle}})
 	if msg.JSON201 == nil {
 		t.Fatalf("post_direct_message: %s", msg.Body)
 	}

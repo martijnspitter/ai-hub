@@ -6209,6 +6209,11 @@ type PostCommandResultSection struct {
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
+	// Addressed Who the message is for, by handle (`anna/agent`), in `post_direct_message` only (`post_message` ignores it): the
+	// personal agents among them whose owner takes part in the conversation, and who don't themselves, are mentioned
+	// by the hub though the text doesn't say so, so they are woken (#833). Handles that match nobody or anyone else are ignored.
+	Addressed *[]string `json:"addressed,omitempty"`
+
 	// Body Markdown. With cards, the summary line that clients without the card type show.
 	Body string `json:"body"`
 

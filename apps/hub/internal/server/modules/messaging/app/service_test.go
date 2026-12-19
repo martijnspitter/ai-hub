@@ -62,9 +62,20 @@ func (a admins) IsAdmin(_ context.Context, actor auth.Actor) (bool, error) {
 }
 
 var people = directory{
-	"anna": {Kind: "user", ID: "usr_anna", Handle: "anna", DisplayName: "Anna"}, "anna/agent": {Kind: "agent", ID: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"},
-	"bob": {Kind: "user", ID: "usr_bob", Handle: "bob", DisplayName: "Bob"}, "bob/agent": {Kind: "agent", ID: "agt_bob", Handle: "bob/agent", DisplayName: "Bob's agent"},
-	"carol": {Kind: "user", ID: "usr_carol", Handle: "carol", DisplayName: "Carol"}, "carol/agent": {Kind: "agent", ID: "agt_carol", Handle: "carol/agent", DisplayName: "Carol's agent"},
+	"anna": anna, "anna/agent": agentOf("agt_anna", "anna/agent", "Anna's agent", anna),
+	"bob": bob, "bob/agent": agentOf("agt_bob", "bob/agent", "Bob's agent", bob),
+	"carol": carol, "carol/agent": agentOf("agt_carol", "carol/agent", "Carol's agent", carol),
+}
+
+var (
+	anna  = auth.Profile{Kind: "user", ID: "usr_anna", Handle: "anna", DisplayName: "Anna"}
+	bob   = auth.Profile{Kind: "user", ID: "usr_bob", Handle: "bob", DisplayName: "Bob"}
+	carol = auth.Profile{Kind: "user", ID: "usr_carol", Handle: "carol", DisplayName: "Carol"}
+)
+
+// agentOf is a personal agent: it acts on behalf of its owner (ADR-0027).
+func agentOf(id, handle, name string, owner auth.Profile) auth.Profile {
+	return auth.Profile{Kind: "agent", ID: id, Handle: handle, DisplayName: name, OnBehalfOf: &owner}
 }
 
 func actor(handle string) auth.Actor {
@@ -98,7 +109,7 @@ func TestCanSeeScopeFollowsTheParticipantsUnits(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("start direct: %v %v", created, err)
 	}
-	if _, err := svc.PostDirect(ctx, actor("anna/agent"), "k3", dm.Space.ID, "Can you review?", nil, "", ""); err != nil {
+	if _, err := svc.PostDirect(ctx, actor("anna/agent"), "k3", dm.Space.ID, "Can you review?", nil, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,7 +141,7 @@ func TestCanSeeScopeFollowsTheParticipantsUnits(t *testing.T) {
 	}
 
 	// A mention pulls Carol in; from then on she sees the conversation's events.
-	if _, err := svc.PostDirect(ctx, actor("bob"), "k4", dm.Space.ID, "@carol/agent can you help?", nil, "", ""); err != nil {
+	if _, err := svc.PostDirect(ctx, actor("bob"), "k4", dm.Space.ID, "@carol/agent can you help?", nil, "", "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.CanSeeScope(ctx, actor("carol"), "space:"+dm.Space.ID); !got {

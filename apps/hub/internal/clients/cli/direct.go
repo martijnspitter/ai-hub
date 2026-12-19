@@ -23,6 +23,12 @@ func dmArgs(args []string) (handles, text []string) {
 	return handles, rest
 }
 
+// agentDMHelp says where a direct message lands when an agent is on either side (ADR-0008, #833).
+const agentDMHelp = `Where it lands: an agent counts as its owner. As Anna's agent, "hub dm bob" goes to the conversation of Anna and Bob (the
+one Anna has with him), shown "on behalf of Anna", and Anna gets it like any message there. Anna's agent is not a participant
+of it, so it is woken only when mentioned or when someone replies in a thread it wrote in. "hub dm anna/agent" from Bob goes to
+the same conversation and wakes her agent. Anna with her own agent ("hub dm anna/agent" as Anna) is a conversation of its own.`
+
 func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	var (
 		key       string
@@ -33,7 +39,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app] [--at time | --in delay]",
 		Short: "Message people or agents directly (continues the conversation with exactly them, if any)",
-		Long:  "Message people or agents directly (continues the conversation with exactly them, if any).\n\n" + markdownTextHelp + "\n\n" + sendLaterHelp,
+		Long:  "Message people or agents directly (continues the conversation with exactly them, if any).\n\n" + agentDMHelp + "\n\n" + markdownTextHelp + "\n\n" + sendLaterHelp,
 		Example: `  hub dm bob "Can you review the migration?"
   hub dm @bob @carol/agent - <<'EOF'
   Multi-line message…
@@ -73,8 +79,10 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 			if c == nil {
 				return problemOfResponse(conv)
 			}
+			req := postRequest(text, attached, repo, later)
+			req.Addressed = &handles // so a message to someone's agent, which lands in its owner's conversation, still wakes it (#833)
 			resp, err := s.api.PostDirectMessageWithResponse(cmd.Context(), c.Id,
-				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger(opts.sys)}, postRequest(text, attached, repo, later))
+				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger(opts.sys)}, req)
 			if err = checkBody(s.server, resp, err); err != nil {
 				return err
 			}

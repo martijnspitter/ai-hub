@@ -70,24 +70,28 @@ type scheduleOf struct {
 	attached []cards.Card
 	repo     string
 	sendAt   time.Time
+	// addressed are the handles the message is addressed to (post_direct_message, #833).
+	addressed []string
 }
 
 // SchedulePost schedules post_message: a new thread in the channel ref, posted at sendAt.
 func (s *Service) SchedulePost(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, repo string, sendAt time.Time) (ScheduledView, error) {
-	return s.scheduleRoot(ctx, a, "post_message", idemKey, ref, body, attached, repo, sendAt, s.decidePost)
+	return s.scheduleRoot(ctx, a, "post_message", idemKey, ref, body, attached, repo, nil, sendAt, s.decidePost)
 }
 
 // SchedulePostDirect schedules post_direct_message: a new thread in the direct conversation, posted at sendAt.
-func (s *Service) SchedulePostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, repo string, sendAt time.Time) (ScheduledView, error) {
-	return s.scheduleRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, repo, sendAt, s.decidePostDirect)
+// A message addressed to a personal agent that only takes part as its owner (domain.AddressedMentions) keeps that as a
+// mention in its text, since a scheduled message keeps nothing but its text.
+func (s *Service) SchedulePostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, repo string, addressed []string, sendAt time.Time) (ScheduledView, error) {
+	return s.scheduleRoot(ctx, a, "post_direct_message", idemKey, conversationID, body, attached, repo, addressed, sendAt, s.decidePostDirect)
 }
 
 // scheduleRoot schedules the write that starts a thread, deciding it with decide as it would be decided now.
-func (s *Service) scheduleRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, repo string, sendAt time.Time,
+func (s *Service) scheduleRoot(ctx context.Context, a auth.Actor, operation, idemKey, ref, body string, attached []cards.Card, repo string, addressed []string, sendAt time.Time,
 	decide rootDecider,
 ) (ScheduledView, error) {
-	in := scheduleOf{body: body, attached: attached, repo: repo, sendAt: sendAt}
-	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, append(repoExtra(repo), sendAtExtra(sendAt))...))
+	in := scheduleOf{body: body, attached: attached, repo: repo, sendAt: sendAt, addressed: addressed}
+	cmd := a.Command(operation, idemKey, requestHash(ref, body, attached, append(repoExtra(repo), append(addressedExtra(addressed), sendAtExtra(sendAt))...)...))
 	return s.schedule(ctx, a, cmd, in, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
 		return decide(ctx, tx, a.ID, m, ref, body, attached, repo, noGuard)
 	})
@@ -102,7 +106,7 @@ func (s *Service) ScheduleReply(ctx context.Context, a auth.Actor, idemKey, ref,
 	in := scheduleOf{body: body, attached: attached, sendAt: sendAt}
 	cmd := s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, sendAtExtra(sendAt))))
 	return s.schedule(ctx, a, cmd, in, func(ctx context.Context, tx pgx.Tx, m newMessage) (eventstore.Decision[string], error) {
-		placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, nil, noGuard)
+		placed, err := replyAs(ctx, store.New(tx), a.ID, m.unit, ref, m.id, body, attached, nil, nil, noGuard)
 		return eventstore.Decision[string]{Events: placed.Events, Result: m.id}, err
 	})
 }
@@ -118,6 +122,9 @@ func (s *Service) schedule(ctx context.Context, a auth.Actor, cmd eventstore.Com
 	m := newMessage{id: kernel.NewID("msg")}
 	var err error
 	if m.unit, err = s.unit(ctx, a); err != nil {
+		return ScheduledView{}, err
+	}
+	if m.addressed, err = s.addressedParties(ctx, in.addressed); err != nil {
 		return ScheduledView{}, err
 	}
 	id := kernel.NewID("sch")
@@ -140,7 +147,7 @@ func (s *Service) schedule(ctx context.Context, a auth.Actor, cmd eventstore.Com
 		}
 		events, err := domain.Schedule(domain.NewScheduled{
 			ScheduledID: id, MessageID: m.id, ThreadID: placed.ThreadID, SpaceID: placed.SpaceID, AuthorID: a.ID,
-			Body: in.body, Cards: in.attached, Repo: in.repo, SendAt: in.sendAt,
+			Body: addressedInBody(in.body, m.addressed, placed.Mentions), Cards: in.attached, Repo: in.repo, SendAt: in.sendAt,
 		}, s.clock.Now(), int(pending))
 		return decision(scheduledScope(a.ID), events, err, id)
 	})
@@ -148,6 +155,18 @@ func (s *Service) schedule(ctx context.Context, a auth.Actor, cmd eventstore.Com
 		return ScheduledView{}, err
 	}
 	return s.Scheduled(ctx, out.Result)
+}
+
+// addressedInBody is body with the handles of those addressed that the message would mention (mentioned), written into
+// it, so the scheduled message mentions them when it is posted.
+func addressedInBody(body string, addressed []domain.Party, mentioned []string) string {
+	var handles []string
+	for _, p := range addressed {
+		if slices.Contains(mentioned, p.ID) {
+			handles = append(handles, p.Handle)
+		}
+	}
+	return domain.WithAddressed(body, handles)
 }
 
 // postedIn is the message.posted of message messageID among events: where it goes.

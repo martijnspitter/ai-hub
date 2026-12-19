@@ -60,20 +60,6 @@ func TestDirectConversationsAreVisibleToTheParticipantsUnits(t *testing.T) {
 	}
 }
 
-func TestParticipantsAreTheCreatorPlusEveryoneNamed(t *testing.T) {
-	resolved := map[string]string{"bob": bob, "bob/agent": bobAgent, "anna/agent": agent}
-	got, err := Participants(agent, []string{"@Bob", "bob", "bob/agent", "anna/agent"}, resolved)
-	if want := []string{agent, bobAgent, bob}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatalf("participants = %v, %v; want %v (deduplicated, sorted)", got, err, want)
-	}
-	if _, err := Participants(agent, []string{"bob", "nobody"}, resolved); !hasCode(err, "actor_not_found") {
-		t.Fatalf("unknown handle: %v", err)
-	}
-	if _, err := Participants(agent, nil, resolved); !hasCode(err, "no_participants") {
-		t.Fatalf("no handles: %v", err)
-	}
-}
-
 func TestStartDirectReusesTheConversationWithTheSameParticipants(t *testing.T) {
 	start := func(d Direct) ([]kernel.Event, error) { return StartDirect(d, dm, agent, []string{agent, bob}) }
 	kerneltest.Given(t, Direct{}, applyDirect).When(start).Then(dmCreated)
