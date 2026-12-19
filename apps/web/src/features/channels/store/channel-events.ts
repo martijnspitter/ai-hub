@@ -55,6 +55,8 @@ export function messageFromEvent(event: HubEventOf<typeof MESSAGE_POSTED>): Mess
 		answers,
 		answers_question,
 		scheduled_for,
+		anchor,
+		quote,
 	} = event.payload;
 	const via =
 		event.via &&
@@ -73,6 +75,8 @@ export function messageFromEvent(event: HubEventOf<typeof MESSAGE_POSTED>): Mess
 		body,
 		...(mentions?.length ? { mentions } : {}),
 		...(cards?.length ? { cards } : {}),
+		...(anchor ? { anchor } : {}),
+		...(anchor && quote ? { quote } : {}),
 		...(answers
 			? {
 					answers: {
@@ -140,7 +144,7 @@ export function cardUpdated(
 /** The tombstone a `message.deleted` event leaves: what the message said is gone, who deleted it and when stay. */
 export function tombstone(message: Message, event: HubEventOf<typeof MESSAGE_DELETED>): Message {
 	const deleted: MessageDeletion = { at: event.occurred_at, by: event.actor };
-	const { cards: _cards, reactions: _reactions, answers: _answers, ...rest } = message;
+	const { cards: _c, reactions: _r, answers: _a, anchor: _n, quote: _q, ...rest } = message;
 	return { ...rest, body: "", deleted };
 }
 

@@ -1,6 +1,7 @@
 // The diff view's model (#443, ADR-0036): a diff as the view draws it (the artifact's chain and the document of its
 // content, `diff-code`), what a view keeps locally, and the view models.
 
+import type { DiffCommentHandlers, DiffCommentsViewModel } from "@/features/anchored-comments";
 import type { DiffDocument, DiffHunkViewModel, DiffMode } from "@/features/diff-code";
 import type { DiffSearch } from "@/shared/lib/panel";
 /** A diff as the view draws it: its artifact (`get_artifact`) and its document (`get_artifact_content`). */
@@ -143,6 +144,8 @@ export interface DiffViewModel {
 	readonly treeTitle: string;
 	readonly collapsedTitle: string;
 	readonly files: readonly DiffFileViewModel[];
+	/** The comments under the lines, the box being written and the outdated ones (#444). */
+	readonly comments: DiffCommentsViewModel;
 	/** The files collapsed by rule, as notes after the stream. */
 	readonly collapsedFiles: readonly DiffFileViewModel[];
 	/** The file chips of the panel's switcher: the stream's files and the collapsed ones. */
@@ -155,7 +158,7 @@ export interface DiffViewModel {
 }
 
 /** What the view's controls call. */
-export interface DiffViewHandlers {
+export interface DiffViewHandlers extends DiffCommentHandlers {
 	readonly onToggleMode: () => void;
 	readonly onToggleViewed: (path: string) => void;
 }

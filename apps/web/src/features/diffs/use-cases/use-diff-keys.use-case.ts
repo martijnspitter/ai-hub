@@ -27,7 +27,7 @@ export function useDiffKeys(args: {
 	view: DiffViewState;
 	viewModel: DiffViewModel;
 	narrow: boolean;
-}): DiffViewHandlers {
+}): Pick<DiffViewHandlers, "onToggleMode" | "onToggleViewed"> {
 	const { scope, input, links, record, view, viewModel, narrow } = args;
 	const actions = useInjected(ActionServiceToken);
 	usePlace(input.surface === "page" ? "diff" : null, { diffId: input.diffId });

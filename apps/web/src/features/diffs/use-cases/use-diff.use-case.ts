@@ -5,13 +5,14 @@ import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { toVersionLinks, useDiffComments } from "@/features/anchored-comments";
 import { useArtifactsRepository } from "@/features/designs";
 import {
 	useDiffDocumentsRepository,
 	useDiffFailuresRepository,
 	useDiffViewRepository,
 } from "../repositories/use-diff.repository";
-import type { DiffLinkContext } from "../services/diff-links.mapper";
+import { type DiffLinkContext, diffHref } from "../services/diff-links.mapper";
 import { toDiffRecord } from "../services/diff-record.mapper";
 import { toDiffViewModel } from "../services/diff-view.mapper";
 import { DiffsServiceToken } from "../services/diffs.service";
@@ -22,7 +23,8 @@ import { useDiffKeys } from "./use-diff-keys.use-case";
  * A diff on screen, beside its thread or full width (#443): reads it (its artifact, whose chain of versions the event
  * stream keeps current, and its content), then draws its header, tree, stream and notes of
  * collapsed files over one view model (the file in `?file=`, the mode unified or split). What the person did to it
- * (viewed marks) is a slice by diff; the keys are actions published with the links they lead to.
+ * (viewed marks) is a slice by diff; the keys are actions published with the links they lead to. The comments on its
+ * lines and the box for a new one are the anchored-comments feature's (#444), drawn under the lines.
  */
 export function useDiff(input: DiffInput) {
 	const service = useInjected(DiffsServiceToken);
@@ -37,8 +39,10 @@ export function useDiff(input: DiffInput) {
 	const load = useLoadStatusRepository(scope, `diff:${input.diffId}`);
 
 	useEffect(() => {
-		void scopes.track(scope, `diff:${input.diffId}`, () => service.loadDiff(input.diffId));
-	}, [service, scopes, scope, input.diffId]);
+		void scopes.track(scope, `diff:${input.diffId}`, () =>
+			service.loadDiff(input.diffId, input.threadId),
+		);
+	}, [service, scopes, scope, input.diffId, input.threadId]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 
 	const artifact = artifacts[input.diffId];
@@ -51,6 +55,15 @@ export function useDiff(input: DiffInput) {
 		diffId: input.diffId,
 		mode: input.search.mode,
 	};
+	const comments = useDiffComments({
+		scope,
+		diffId: input.diffId,
+		threadId: input.threadId,
+		document,
+		links: toVersionLinks(record?.versions ?? [input.diffId], (id, file, line) =>
+			diffHref(links, { file, ...(line ? { line } : {}) }, id),
+		),
+	});
 	const viewModel = toDiffViewModel({
 		record,
 		failed: load === "failed",
@@ -58,9 +71,11 @@ export function useDiff(input: DiffInput) {
 		view,
 		links,
 		search: input.search,
+		selection: comments.selection,
+		comments: comments.viewModel,
 		preferredMode: prefs.folded.includes(diffSplitPref) ? "split" : "unified",
 		narrow,
 	});
 	const handlers = useDiffKeys({ scope, input, links, record, view, viewModel, narrow });
-	return { viewModel, handlers };
+	return { viewModel, handlers: { ...handlers, ...comments.handlers } };
 }

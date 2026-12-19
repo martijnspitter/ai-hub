@@ -401,8 +401,10 @@ has added its own command without changing the hub.
   **anchor** (a line, a range or a hunk of a stored diff; `reply_to_thread` and `post_message` take `anchor`, `hub reply --anchor
   diff:<id>#path:R9`) and the **quote** the hub derives from the diff itself; one command, `ask_agent_about` (a diff line or a message,
   to your own agent, to a handle, or `to: null` for a plain comment); `hub read` shows the quote with its text form; a woken agent gets the
-  anchored line and ten rows around it. Left in #444: the web (inline threads in the diff view, the quote in the thread, the search
-  result's "Ask my agent about this").
+  anchored line and ten rows around it. **The web is in too** (PR for #444): pick a line, a range or a hunk in the diff view, `c` opens a box under it,
+  "Ask my agent about this" (`⌘↵`) or "Comment" (`to: null`); the message and the agent's answer show inline under the line, live; on a newer version
+  a comment shows as "1 comment on v1" only where the line's text is the same, else as "outdated"; the thread shows the quote with a link back to the line;
+  the search result's "Ask my agent about this".
 - Editing a document together, people and agents.
 - Later, possibly a whiteboard.
 

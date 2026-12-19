@@ -1,4 +1,8 @@
-import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
+import type {
+	CommandItemAction,
+	CommandViewData,
+	CommandViewItem,
+} from "@/core/actions/command-view";
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { type Actor, type Channel, type ThreadSummary, toThreadTitle } from "@/features/channels";
@@ -246,6 +250,23 @@ export function toRecentThreadItems(input: RecentThreadsInput): CommandViewItem[
 		.map((recent) => recentItem(recent, origin));
 }
 
+/**
+ * "Ask my agent about this" (#444): your own agent is asked about the message that matched, in its thread, which then
+ * opens. Only where you can post: a channel or a direct conversation (a swarm's channel is read-only).
+ */
+function askAgentActions(hit: SearchHit, selfId: string | null): readonly CommandItemAction[] {
+	if (hit.space.kind !== "channel" && hit.space.kind !== "direct") {
+		return [];
+	}
+	return [
+		{
+			actionId: "search.askAgent",
+			data: { messageId: hit.messageId, path: hitThreadPath(hit, selfId) },
+			label: "actions.search.askAgent",
+		},
+	];
+}
+
 /** A hit as a row of the command centre's search view, with the actions `↵`, `⌘↵` and `⌘K` run on it. */
 function toSearchViewItem(hit: SearchHit, selfId: string | null, origin: string): CommandViewItem {
 	const path = hitPath(hit, selfId);
@@ -272,6 +293,7 @@ function toSearchViewItem(hit: SearchHit, selfId: string | null, origin: string)
 				stays: true,
 			},
 			more: [
+				...askAgentActions(hit, selfId),
 				{
 					actionId: "search.copyLink",
 					data: { text: `${origin}${path}` },

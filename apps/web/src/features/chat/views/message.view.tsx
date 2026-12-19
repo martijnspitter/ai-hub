@@ -1,5 +1,6 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { QuoteView } from "@/features/anchored-comments";
 import { AnswerLineView } from "@/features/asks";
 import type { ApprovalHandlers } from "@/features/cards";
 import { CardView } from "@/features/cards";
@@ -69,6 +70,7 @@ export function MessageView({
 				<p className="text-ink-muted text-sm italic">{message.deleted}</p>
 			) : (
 				<>
+					{message.quote && <QuoteView quote={message.quote} />}
 					{message.answer && <AnswerLineView answer={message.answer} />}
 					{message.answer?.mode !== "line" && (
 						<Markdown body={message.body} repo={repo ?? null} labels={markdownLabels()} />

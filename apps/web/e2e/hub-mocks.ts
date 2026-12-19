@@ -621,6 +621,9 @@ export function messagePosted(seq: number, posted: Message): HubEvent {
 			...(posted.cards
 				? { cards: posted.cards.map(({ type, version, data }) => ({ type, version, data })) }
 				: {}),
+			// An anchored comment carries where it is about and the rows the hub quoted for it (#444).
+			...(posted.anchor ? { anchor: posted.anchor } : {}),
+			...(posted.anchor && posted.quote ? { quote: posted.quote } : {}),
 		},
 	);
 }
@@ -1981,4 +1984,48 @@ export async function mockRunCommand(
 		},
 	);
 	return asked;
+}
+
+/**
+ * Answers `POST /v1/ask-agent-about` (ask_agent_about, #444) with the reply the hub would post: the text of the request, in
+ * the subject's thread, carrying the anchor of a diff subject. `respond` can refuse instead. Returns the requests, so a
+ * test can read what was sent (an absent `to` is your own agent, `null` a plain comment).
+ */
+export async function mockAskAgentAbout(
+	page: Page,
+	respond: (body: Record<string, unknown>) => { status: number; problem?: Problem } | null = () =>
+		null,
+) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/ask-agent-about",
+		(route) => {
+			const request = route.request();
+			requests.push(request);
+			const body = request.postDataJSON() as Record<string, unknown>;
+			const refused = respond(body);
+			if (refused?.problem) {
+				return route.fulfill({
+					status: refused.status,
+					contentType: "application/problem+json",
+					json: refused.problem,
+				});
+			}
+			const subject = body.subject as { kind: string; message_id?: string };
+			return route.fulfill({
+				status: 201,
+				json: {
+					...message(
+						`msg_asked_${requests.length}`,
+						(body.thread_id as string | undefined) ?? "msg_root",
+						anna,
+						(body.body as string | undefined) ?? "Please explain this.",
+						"2026-12-18T10:50:00Z",
+					),
+					...(subject.kind === "diff" ? { anchor: subject } : {}),
+				},
+			});
+		},
+	);
+	return requests;
 }

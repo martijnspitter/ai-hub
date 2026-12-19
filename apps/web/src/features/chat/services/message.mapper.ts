@@ -1,11 +1,11 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { isTranslationKey, translate } from "@/core/i18n/translate";
+import { toQuoteViewModel } from "@/features/anchored-comments";
 import { toAnswerLine } from "@/features/asks";
 import type { CardContext } from "@/features/cards";
 import { toCardViewModels } from "@/features/cards";
-import type { Message } from "@/features/channels";
+import { type Message, toProvenance } from "@/features/channels";
 import { panelValue, withPanel } from "@/shared/lib/panel";
-import { shortRepo } from "@/shared/lib/repos";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
 import { toAuthorViewModel } from "./author.mapper";
@@ -20,7 +20,7 @@ export function toMessageViewModel(
 	return {
 		id: message.id,
 		author: toAuthorViewModel(message.author, context?.meId ?? null),
-		provenance: provenance(message),
+		provenance: toProvenance(message),
 		time: formatDateTime(message.createdAt),
 		continued: false,
 		edited:
@@ -35,6 +35,7 @@ export function toMessageViewModel(
 			? ""
 			: message.body,
 		mentions: message.mentions ?? [],
+		quote: toQuoteViewModel(message, threadPath),
 		answer: toAnswerLine(message, threadPath),
 		cards: toCardViewModels(
 			message.cards,
@@ -89,24 +90,6 @@ function authorName(author: Message["author"]): string {
 	return owner
 		? translate("message.onBehalfOf", { agent: author.display_name, owner: owner.display_name })
 		: author.display_name;
-}
-
-/**
- * "pi · work mode · session 9x4k2p · acme/web-app · #94 agent tokens": the harness, the mode and the id of the session
- * (the hub's own record of it, #184, #276), the repo the session works in, and its label (#139).
- */
-function provenance({ via }: Message): string {
-	const [first = "", ...rest] = [
-		via?.harness,
-		via?.mode && translate(`work.mode.${via.mode}`),
-		via?.session_id && translate("message.session", { id: via.session_id.slice(-6) }),
-		via?.repo && shortRepo(via.repo),
-		via?.label,
-	].filter((part): part is string => Boolean(part));
-	return rest.reduce(
-		(soFar, part) => translate("message.provenance", { provenance: soFar, part }),
-		first,
-	);
 }
 
 /** meId: who is looking (the web posts as the signed-in person, so normally the author: "You"). */

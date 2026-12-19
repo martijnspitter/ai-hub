@@ -677,9 +677,40 @@ for (const theme of themes) {
 				const phone = specimens(page).locator('[data-specimen-part="phone"]');
 				await expect(phone.getByRole("navigation", { name: "Files" })).toHaveCount(0);
 				await expect(phone.getByRole("navigation", { name: "Jump to a file" })).toBeVisible();
+
+				// Commenting (#444): the box under two picked lines, and a thread under a line with a note of v1's comment.
+				const commenting = specimens(page).locator('[data-specimen-part="comment-box"]');
+				const composing = commenting.getByRole("region", {
+					name: "Lines 9–10 of src/jobs/retry.ts",
+				});
+				await expect(composing.getByRole("textbox", { name: "Your comment" })).toHaveValue(
+					/^Why is the delay capped here\?/,
+				);
+				await expect(
+					composing.getByRole("button", { name: "Ask my agent about this" }),
+				).toBeEnabled();
+				await expect(composing.getByRole("button", { name: "Comment", exact: true })).toBeEnabled();
+				const threaded = specimens(page).locator('[data-specimen-part="inline-thread"]');
+				const inline = threaded.getByRole("region", { name: "Comments on Line 9" });
+				await expect(inline.getByRole("article")).toHaveCount(2);
+				await expect(threaded.getByRole("link", { name: "1 comment on v1" })).toBeVisible();
+				const onPhone = specimens(page).locator('[data-specimen-part="phone-comments"]');
+				await expect(onPhone.getByRole("region", { name: "Comments on Line 9" })).toBeVisible();
+				await expect(
+					onPhone.getByRole("region", { name: "Line 11 of src/jobs/retry.ts" }),
+				).toBeVisible();
 			});
 
-			for (const part of ["card", "tree", "panel", "collapsed", "phone"]) {
+			for (const part of [
+				"card",
+				"tree",
+				"panel",
+				"collapsed",
+				"phone",
+				"comment-box",
+				"inline-thread",
+				"phone-comments",
+			]) {
 				test(`diffs: the ${part} as they look`, async ({ page }, info) => {
 					await open(page, theme, "diffs", part);
 					const target = specimens(page).locator(`[data-specimen-part="${part}"]`);

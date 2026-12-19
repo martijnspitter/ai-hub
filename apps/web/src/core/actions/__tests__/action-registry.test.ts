@@ -124,3 +124,28 @@ describe("ActionRegistry resolve", () => {
 		expect(registry.resolve(["mod+k"], none, true).kind).toBe("match");
 	});
 });
+
+describe("ActionRegistry overrides", () => {
+	const send = action("message.send", { keybinding: "mod+enter", whileTyping: true });
+	const ask = action("diff.askAgent", {
+		where: "diff",
+		keybinding: "mod+enter",
+		whileTyping: true,
+		overrides: "message.send",
+	});
+	const registry = new ActionRegistry().register(send, ask);
+
+	it("lets an action share the keys of the one it overrides", () => {
+		expect(() =>
+			new ActionRegistry().register(send, action("other", { keybinding: "mod+enter" })),
+		).toThrow(/conflicts/);
+		expect(registry.sequenceOf("diff.askAgent")).toEqual(registry.sequenceOf("message.send"));
+	});
+
+	it("runs the overrider where both apply, and the other where only it does", () => {
+		const both = registry.resolve(["mod+enter"], { contexts: ["diff"], data: {} }, true);
+		expect(both.kind === "match" && both.action.id).toBe("diff.askAgent");
+		const only = registry.resolve(["mod+enter"], none, true);
+		expect(only.kind === "match" && only.action.id).toBe("message.send");
+	});
+});

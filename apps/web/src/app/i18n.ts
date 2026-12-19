@@ -5,6 +5,7 @@ import { en as core } from "@/core/i18n/en";
 import { mergeTranslations, registerTranslations } from "@/core/i18n/translate";
 import { en as activity } from "@/features/activity/i18n/en";
 import { en as agent } from "@/features/agent/i18n/en";
+import { en as anchoredComments } from "@/features/anchored-comments/i18n/en";
 import { en as asks } from "@/features/asks/i18n/en";
 import { en as audit } from "@/features/audit/i18n/en";
 import { en as cards } from "@/features/cards/i18n/en";
@@ -18,6 +19,7 @@ import { en as connections } from "@/features/connections/i18n/en";
 import { en as designs } from "@/features/designs/i18n/en";
 import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
 import { en as diffCard } from "@/features/diff-card/i18n/en";
+import { en as diffCode } from "@/features/diff-code/i18n/en";
 import { en as diffs } from "@/features/diffs/i18n/en";
 import { en as diffsSpecimens } from "@/features/diffs-specimens/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
@@ -89,7 +91,9 @@ export const translations = mergeTranslations(
 	scheduledList,
 	designs,
 	diffs,
+	anchoredComments,
 	diffCard,
+	diffCode,
 	diffsSpecimens,
 	designsSpecimens,
 	onboardingProof,

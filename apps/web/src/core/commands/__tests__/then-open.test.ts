@@ -68,4 +68,19 @@ describe("then-open", () => {
 				new ThenOpenRegistry().register(MakeThing, () => "/").register(MakeThing, () => "/"),
 		).toThrow();
 	});
+
+	it("opens nothing when the command knows no place for what it made", async () => {
+		const opened: unknown[] = [];
+		const registry = new ThenOpenRegistry().register(MakeThing, () => null);
+		const bus = new CommandBus(
+			() => undefined,
+			[createThenOpenMiddleware(registry, async (command) => void opened.push(command))],
+		);
+		bus.register(MakeThing, () => "id");
+
+		const result = await bus.execute(withThenOpen(MakeThing({ name: "x" })));
+
+		expect(result.ok).toBe(true);
+		expect(opened).toEqual([]);
+	});
 });

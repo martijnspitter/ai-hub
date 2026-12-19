@@ -10,6 +10,7 @@ import {
 	annasAgent,
 	channel,
 	message,
+	mockAskAgentAbout,
 	mockChannels,
 	mockChannelThreads,
 	mockEventStream,
@@ -218,6 +219,7 @@ test("⌘↵ opens the thread in the side panel and stays in the search; ⌘K li
 	await expect(actions.getByRole("menuitem")).toHaveText([
 		/Open the thread at the message/,
 		/Open the thread with its Overview/,
+		/Ask my agent about this/,
 		/Copy the link to the message/,
 	]);
 	await expect(actions).toHaveCSS("opacity", "1");
@@ -230,6 +232,25 @@ test("⌘↵ opens the thread in the side panel and stays in the search; ⌘K li
 	// Back in the box: typing reaches it again.
 	await expect(box(page)).toBeFocused();
 	await expect(breadcrumb(page)).toBeVisible();
+});
+
+test("'Ask my agent about this' on a result asks your own agent about the message that matched, then opens its thread (#444)", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	const asked = await mockAskAgentAbout(page);
+	await pushSearch(page, "migration");
+	await expect(resultRow(page)).toBeVisible();
+
+	await page.keyboard.press("Control+k");
+	const actions = page.getByRole("menu", { name: "Actions for this result" });
+	await actions.getByRole("menuitem", { name: "Ask my agent about this" }).click();
+
+	await expect.poll(() => asked.length).toBe(1);
+	// One command for a diff line, a message and a result: here the message, your own agent (no `to`), no words (explain).
+	expect(asked[0]?.postDataJSON()).toEqual({ subject: { kind: "message", message_id: "msg_r12" } });
+	await expect(palette(page)).toBeHidden();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);
 });
 
 test("Esc goes back to the root, which gets back the text it had, and Esc again closes", async ({

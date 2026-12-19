@@ -36,6 +36,11 @@ export interface ActionDefinition {
 	readonly keybinding?: string;
 	/** The binding also fires while the person types in a field (`mod+k`). */
 	readonly whileTyping?: boolean;
+	/**
+	 * The id of an action whose key this one takes while it is available: both may bind the same keys, and when both can
+	 * run the one that overrides wins (`⌘↵` sends the open comment box of a diff, not the thread's composer, #444).
+	 */
+	readonly overrides?: string;
 	/** The one command this action creates from the context, or null when the context lacks what it needs. */
 	readonly command: (context: ActionContext) => AnyCommand | null;
 }

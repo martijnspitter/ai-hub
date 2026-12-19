@@ -21,6 +21,12 @@ export interface DiffHunk {
 /** `unified`: one column of lines. `split`: the old side beside the new. */
 export type DiffMode = "unified" | "split";
 
+/** A line of a file by the number it has on one side: what a comment is anchored to (#444). */
+export interface DiffLineRef {
+	readonly side: "old" | "new";
+	readonly line: number;
+}
+
 /** One cell of a row: a line with its number, its sign and the index of its line in the hunk (where its tokens are). */
 export interface DiffCellViewModel {
 	readonly kind: "added" | "removed" | "context";
@@ -29,6 +35,10 @@ export interface DiffCellViewModel {
 	readonly sign: "+" | "−" | "";
 	readonly text: string;
 	readonly lineIndex: number;
+	/** The line a comment on this cell is about: its number on the side the cell shows (a removed line is on the old side). */
+	readonly ref: DiffLineRef;
+	/** The cell is in the selection (a line or range chosen to be commented on). */
+	readonly selected: boolean;
 }
 
 /** A row of a hunk: unified shows one cell with both numbers; split shows the two sides (a missing side is blank). */
@@ -50,8 +60,12 @@ export interface DiffHunkViewModel {
 	readonly key: string;
 	/** `@@ −14,9 +14,17 @@ export async function runExport(job)`. */
 	readonly header: string;
+	/** The hunk as an anchor names it: `-14,9+14,17`, the numbers of its header. */
+	readonly id: string;
 	/** The keyboard is on this hunk (`?hunk=`). */
 	readonly current: boolean;
+	/** The hunk header is the selection (a comment on the whole hunk). */
+	readonly selected: boolean;
 	readonly rows: readonly DiffRowViewModel[];
 	/** The hunk's lines in order, for highlighting them as code. */
 	readonly code: string;
