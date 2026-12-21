@@ -150,26 +150,47 @@ type GitHubDiff struct {
 	Content  DiffContent
 	Withheld []WithheldFile
 	Name     string // the artifact's name: 1 to 80 characters, one line
+	// Source is how the hub looks the diff up (SourceKey, CommitSourceKey) and Revision the commit its head is.
+	Source, Revision string
 }
 
 // BuildPullRequestDiff turns a pull request and its files into a diff (the first MaxGitHubFiles of them), collapsing what a reviewer
 // doesn't need and what GitHub or the limits don't allow, and withholding every file the secret guard finds a secret in (scan).
 func BuildPullRequestDiff(pr GitHubPullRequest, files []GitHubFile, scan SecretScanner) GitHubDiff {
-	b := &ghBuilder{pr: pr, scan: scan}
-	b.filesURL = b.pullURL() + "/files"
+	return buildGitHubDiff(ghSource{
+		diff:  DiffSource{Kind: SourceKindPR, Repo: pr.Repo, PR: pr.Number},
+		title: pr.Title, baseRef: pr.BaseRef, baseSHA: pr.BaseSHA, headRef: pr.HeadRef, headSHA: pr.HeadSHA, changed: pr.ChangedFiles,
+		filesURL: "https://github.com/" + pr.Repo + "/pull/" + strconv.Itoa(pr.Number) + "/files",
+		name:     func(title string) string { return diffName(title, pr) },
+		key:      SourceKey(pr.Repo, pr.Number),
+	}, files, scan)
+}
+
+// ghSource is what the builder needs to know of what it makes a diff of: a pull request, or a commit.
+type ghSource struct {
+	diff                               DiffSource
+	title                              string
+	baseRef, baseSHA, headRef, headSHA string
+	changed                            int    // how many files the source changes, whether GitHub lists them all or not
+	filesURL                           string // where to see the files on GitHub: a file with no link of its own, and the files left out
+	name                               func(title string) string
+	key                                string // the source key of the diff
+}
+
+func buildGitHubDiff(src ghSource, files []GitHubFile, scan SecretScanner) GitHubDiff {
+	b := &ghBuilder{scan: scan, filesURL: src.filesURL}
 	for _, f := range files[:min(len(files), MaxGitHubFiles)] {
 		b.add(f)
 	}
-	title := b.clean(pr.Title, maxDiffTitle)
+	title := b.clean(src.title, maxDiffTitle)
 	if len(scan(title)) > 0 {
 		title = ""
 	}
 	d := DiffContent{
-		Version: 1, Title: title,
-		Source: DiffSource{Kind: SourceKindPR, Repo: pr.Repo, PR: pr.Number},
-		Base:   DiffRevision{Ref: b.ref(pr.BaseRef), SHA: pr.BaseSHA},
-		Head:   DiffRevision{Ref: b.ref(pr.HeadRef), SHA: pr.HeadSHA},
-		Files:  b.files,
+		Version: 1, Title: title, Source: src.diff,
+		Base:  DiffRevision{Ref: b.ref(src.baseRef), SHA: src.baseSHA},
+		Head:  DiffRevision{Ref: b.ref(src.headRef), SHA: src.headSHA},
+		Files: b.files,
 	}
 	for _, f := range b.files {
 		d.Stats.Additions += f.Additions
@@ -179,10 +200,10 @@ func BuildPullRequestDiff(pr GitHubPullRequest, files []GitHubFile, scan SecretS
 		}
 	}
 	d.Stats.Files = len(b.files)
-	if omitted := max(pr.ChangedFiles, len(files)) - len(b.files); omitted > 0 {
-		d.Omitted = &DiffOmitted{Files: omitted, URL: b.filesURL}
+	if omitted := max(src.changed, len(files)) - len(b.files); omitted > 0 {
+		d.Omitted = &DiffOmitted{Files: omitted, URL: src.filesURL}
 	}
-	return GitHubDiff{Content: d, Withheld: b.withheld, Name: diffName(title, pr)}
+	return GitHubDiff{Content: d, Withheld: b.withheld, Name: src.name(title), Source: src.key, Revision: src.headSHA}
 }
 
 // diffName is the artifact's name: the pull request's title and where it is, in 80 characters.
@@ -203,8 +224,7 @@ func diffName(title string, pr GitHubPullRequest) string {
 }
 
 type ghBuilder struct {
-	pr       GitHubPullRequest
-	filesURL string // where to see what the hub could not keep, on GitHub: the pull request's files, or a comparison
+	filesURL string // where to see what the hub could not keep, on GitHub: the source's files, or a comparison
 	scan     SecretScanner
 	files    []DiffFile
 	withheld []WithheldFile
@@ -234,11 +254,7 @@ func (b *ghBuilder) ref(s string) string {
 	return s
 }
 
-func (b *ghBuilder) pullURL() string {
-	return "https://github.com/" + b.pr.Repo + "/pull/" + strconv.Itoa(b.pr.Number)
-}
-
-// fileURL is where to see a file's change on GitHub: GitHub's own link to it, or the pull request's files.
+// fileURL is where to see a file's change on GitHub: GitHub's own link to it, or the source's files.
 func (b *ghBuilder) fileURL(f GitHubFile) string {
 	if strings.HasPrefix(f.BlobURL, "https://github.com/") && !strings.ContainsFunc(f.BlobURL, unicode.IsSpace) && len(f.BlobURL) <= maxDiffPath && len(b.scan(f.BlobURL)) == 0 {
 		return f.BlobURL
@@ -510,4 +526,88 @@ func headerText(s string) string {
 		s = string([]rune(s)[:maxDiffName])
 	}
 	return s
+}
+
+// A commit (#850): the same builder, one commit against its first parent. GitHub's `GET /repos/{repo}/commits/{sha}` lists the files as the
+// pull request's endpoint does; a commit never changes, so its diff is kept once and has no versions.
+
+// EmptyTreeSHA is git's empty tree: what a root commit, which has no parent, is compared with.
+const EmptyTreeSHA = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+
+// SourceKindCommit is the source of a diff of one commit.
+const SourceKindCommit = "commit"
+
+// GitHubCommit is what the hub reads of a commit (GitHub's `GET /repos/{repo}/commits/{sha}`).
+type GitHubCommit struct {
+	Repo         string // acme/web-app, as the link spells it (GitHub's answer doesn't name it)
+	SHA          string // the full sha, lower case
+	ParentSHA    string // the first parent; empty for a root commit
+	Title        string // the first line of the message
+	ChangedFiles int    // how many files the commit changes, whether the hub got them all or not
+}
+
+// ParseGitHubCommit reads GitHub's answer for one commit of repo. changedFiles is how many files GitHub listed in all pages. A malformed
+// answer is ErrGitHubAnswer.
+func ParseGitHubCommit(repo string, body []byte, changedFiles int) (GitHubCommit, error) {
+	var raw struct {
+		SHA    string `json:"sha"`
+		Commit struct {
+			Message string `json:"message"`
+		} `json:"commit"`
+		Parents []struct {
+			SHA string `json:"sha"`
+		} `json:"parents"`
+	}
+	if err := json.Unmarshal(body, &raw); err != nil || !validRepoName(repo) {
+		return GitHubCommit{}, ErrGitHubAnswer
+	}
+	c := GitHubCommit{Repo: repo, SHA: strings.ToLower(raw.SHA), Title: firstLine(raw.Commit.Message), ChangedFiles: changedFiles}
+	if len(c.SHA) < 40 || !isHexSHA(c.SHA) {
+		return GitHubCommit{}, ErrGitHubAnswer
+	}
+	if len(raw.Parents) > 0 {
+		if c.ParentSHA = strings.ToLower(raw.Parents[0].SHA); !isHexSHA(c.ParentSHA) {
+			return GitHubCommit{}, ErrGitHubAnswer
+		}
+	}
+	return c, nil
+}
+
+func firstLine(message string) string {
+	line, _, _ := strings.Cut(strings.TrimSpace(message), "\n")
+	return line
+}
+
+// CommitSourceKey is how the hub names a commit's diff: lower case, the repo and the full sha.
+func CommitSourceKey(repo, sha string) string {
+	return "commit:" + strings.ToLower(repo) + "@" + strings.ToLower(sha)
+}
+
+// BuildCommitDiff turns a commit and its files into a diff, as BuildPullRequestDiff does for a pull request: the base is the first parent
+// (a root commit has the empty tree), the head the commit, and the artifact's name its first line.
+func BuildCommitDiff(c GitHubCommit, files []GitHubFile, scan SecretScanner) GitHubDiff {
+	base := c.ParentSHA
+	if base == "" {
+		base = EmptyTreeSHA
+	}
+	short := c.SHA[:7]
+	return buildGitHubDiff(ghSource{
+		diff:  DiffSource{Kind: SourceKindCommit, Repo: c.Repo},
+		title: c.Title, baseSHA: base, headRef: short, headSHA: c.SHA, changed: c.ChangedFiles,
+		filesURL: "https://github.com/" + c.Repo + "/commit/" + c.SHA,
+		name:     func(title string) string { return commitDiffName(title, c.Repo, short) },
+		key:      CommitSourceKey(c.Repo, c.SHA),
+	}, files, scan)
+}
+
+// commitDiffName is the artifact's name: the commit's first line in 80 characters, or where the commit is when the line is empty or was
+// left out.
+func commitDiffName(title, repo, short string) string {
+	if title == "" {
+		return repo + "@" + short
+	}
+	if utf8.RuneCountInString(title) > MaxNameRunes {
+		title = string([]rune(title)[:MaxNameRunes-1]) + "…"
+	}
+	return title
 }

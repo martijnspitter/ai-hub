@@ -138,3 +138,67 @@ func TestALineSaysTheStateAndTheCI(t *testing.T) {
 		}
 	}
 }
+
+func TestCommitsAreReadFromTheirGitHubURLs(t *testing.T) {
+	t.Parallel()
+	const full = "4e1c9d2a7b8f0123456789abcdef0123456789ab"
+	for _, tc := range []struct {
+		name, text string
+		want       []string
+	}{
+		{"a short sha", "see https://github.com/acme/web-app/commit/4E1C9D2 for it", []string{"acme/web-app@4e1c9d2"}},
+		{"a full sha", "https://github.com/acme/web-app/commit/" + full, []string{"acme/web-app@4e1c9d2"}},
+		{"a commit of a pull request", "https://github.com/acme/web-app/pull/12/commits/4e1c9d2.", []string{"acme/web-app@4e1c9d2"}},
+		{"a page of the commit", "https://github.com/acme/web-app/commit/4e1c9d2#diff-abc and https://github.com/acme/web-app/commit/4e1c9d2/checks", []string{"acme/web-app@4e1c9d2"}},
+		{"the same sha written two ways is two (the thread merges a prefix)", "https://github.com/acme/web-app/commit/4e1c9d2 https://github.com/acme/web-app/commit/" + full, []string{"acme/web-app@4e1c9d2", "acme/web-app@4e1c9d2"}},
+		{"too short", "https://github.com/acme/web-app/commit/4e1c9d", nil},
+		{"longer than a sha", "https://github.com/acme/web-app/commit/" + full + "0", nil},
+		{"not hex", "https://github.com/acme/web-app/commit/4e1c9dz", nil},
+		{"another host", "https://example.com/acme/web-app/commit/4e1c9d2", nil},
+		{"a bare sha is no reference", "fixed in 4e1c9d2, commit 4e1c9d2", nil},
+		{"code is skipped", "`https://github.com/acme/web-app/commit/4e1c9d2`\n```\nhttps://github.com/acme/web-app/commit/aaaaaaa\n```", nil},
+		{"part of a longer word", "xhttps://github.com/acme/web-app/commit/4e1c9d2 and a@https://github.com/acme/web-app/commit/bbbbbbb", nil},
+		{"a pull request is none", "https://github.com/acme/web-app/pull/12", nil},
+	} {
+		var got []string
+		for _, r := range Commits(tc.text) {
+			got = append(got, r.Label)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	r := Commits("https://github.com/Acme/Web-App/commit/" + full)[0]
+	if r.Repo != "Acme/Web-App" || r.SHA != full || r.Key != "acme/web-app@"+full || r.URL != "https://github.com/Acme/Web-App/commit/"+full || r.Label != "Acme/Web-App@4e1c9d2" {
+		t.Errorf("the parts: %+v", r)
+	}
+	// Commits are no pull requests or issues: Extract and Mentions never see them.
+	if refs := Extract("https://github.com/acme/web-app/commit/4e1c9d2 https://github.com/acme/web-app/pull/12/commits/4e1c9d2", "acme/web-app"); len(refs) != 0 {
+		t.Errorf("Extract: %v", labels(refs))
+	}
+}
+
+func TestACommitTypedForAnOperation(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"https://github.com/acme/web-app/commit/4e1c9d2":        "acme/web-app@4e1c9d2",
+		"https://github.com/acme/web-app/commit/4e1c9d2#diff-1": "acme/web-app@4e1c9d2",
+		"acme/web-app@4E1C9D2":                                  "acme/web-app@4e1c9d2",
+		"  4e1c9d2  ":                                           "acme/web-app@4e1c9d2",
+	} {
+		if r, ok := ParseTypedCommit(in, "github.com/acme/web-app"); !ok || r.Label != want {
+			t.Errorf("%q: %+v %v", in, r, ok)
+		}
+	}
+	for _, in := range []string{"", "the login fix", "acme/web-app#12", "https://github.com/acme/web-app/pull/12", "4e1c9d", "https://github.com/acme/web-app/commit/4e1c9d2 and more", "acme/web-app@4e1c9d2 acme/web-app@aaaaaaa"} {
+		if r, ok := ParseTypedCommit(in, "acme/web-app"); ok {
+			t.Errorf("%q is no commit: %+v", in, r)
+		}
+	}
+	if _, ok := ParseTypedCommit("4e1c9d2", ""); ok {
+		t.Error("a bare sha in a thread without a repo names no commit")
+	}
+	if !SameCommit("4e1c9d2", "4e1c9d2a7b8f") || SameCommit("4e1c9d2", "4e1c9d3a7b8f") || SameCommit("4e1c9d", "4e1c9d2") {
+		t.Error("SameCommit")
+	}
+}

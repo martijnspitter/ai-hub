@@ -53,9 +53,9 @@ with. Run it from the repository, or pass --dir.`
 func newDiffCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "diff",
-		Short: "Post a code change (a worktree, a commit, a range, a pull request) in a thread for people to review, or compare two versions of one",
+		Short: "Post a code change (a worktree, a commit, a range, a pull request) in a thread for people to review, open the diff of a commit or pull request it links, or compare two versions of one",
 	}
-	cmd.AddCommand(newDiffPostCmd(opts, stdin, stdout), newDiffCompareCmd(opts, stdout))
+	cmd.AddCommand(newDiffPostCmd(opts, stdin, stdout), newDiffOpenCmd(opts, stdout), newDiffCompareCmd(opts, stdout))
 	return cmd
 }
 

@@ -291,7 +291,7 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
 - **A diff from the GitHub connection** (#445, source B of `docs/design/diff-view.md`; `artifacts/app/githubdiff.go`, `domain/githubdiff.go`, connections' `app/githubdiff.go`).
   **On demand, never a card per link**: `get_pull_request_diff` (`Service.OpenPullRequestDiff`) takes a thread and a pull request the thread **references**
   (`connections.PullRequestOfLink`: a URL, `owner/repo#12`, `#12` with the thread's repo; `thread_references`, the thread's agent branch; anything else is
-  `pull_request_not_in_thread`, so it is no way to read every repo the App sees; a commit link isn't indexed, so isn't supported). The thread's newest
+  `pull_request_not_in_thread`, so it is no way to read every repo the App sees; a commit link is `get_commit_diff`, below). The thread's newest
   non-withdrawn diff of that source (`artifacts.source`, `pr:<lower repo>#<n>`, from `artifact.posted`'s `source`/`revision`, derived from the content by
   `domain.DiffSourceOf`, so a `hub diff post --pr` diff counts too) is returned and nothing is fetched; else the hub reads the pull request and its files
   (`connections.PullRequestFiles`: `GitHubAuth.Item` and `.PullRequestFiles`, pages of 50, at most 500 files), `domain.BuildPullRequestDiff` makes the content, and it
@@ -308,6 +308,22 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
   finds the threads whose newest diff of that source isn't at the pushed head, fetches **once** and, in each thread, `keep` with `ruleVersion` supersedes the newest
   (`LatestOfSource` under the thread's artifact lock, so two pushes can't both add one). A transient GitHub failure fails the event (retried, then dead-lettered, #495);
   no connection or a pull request that is gone adds nothing. Tests: `domain/githubdiff_test.go`, `internal/server/github_diffs_test.go` (fake GitHub with paged files).
+- **A commit's diff** (#850; `get_commit_diff`, `Service.OpenCommitDiff`, the sibling of the above with the same builder, guard, limits and errors). A commit URL
+  (`…/commit/<sha>`, `…/pull/12/commits/<sha>`, 7 to 40 hex digits) in a message becomes a **thread reference of kind `commit`**: `references.Commits` (a separate function: `Extract`
+  and `Mentions` keep returning pull requests and issues, so nothing that fetches an item ever sees a commit), indexed by connections' projector into **its own table**
+  `thread_commit_references` (thread, message, lower case repo, sha as written; `forgetMessageReferences` clears it on an edit or a delete, `Reset` empties it, migration 00090 sets
+  the backfill flag so an upgraded hub replays the log). **Nothing is fetched when a message names a commit** (`Fetcher` knows only `thread_references`). `connections.CommitOfLink`
+  resolves the link (`references.ParseTypedCommit`: a URL, `owner/repo@sha`, or a bare sha with the thread's repo) and asks `ThreadReferencesCommit`: the same commit when one sha is the
+  start of the other, so a short link opens what a message wrote in full and the reverse; anything else is `commit_not_in_thread` (so it is no way to read any commit the App sees) or
+  `invalid_commit_link`. The artifact is looked up by `LatestOfSourcePrefix` (`commit:<repo>@<sha as linked>`), else `GitHubAuth.CommitFiles` reads `GET /repos/{repo}/commits/{sha}` page by page
+  (100 files a page, the first 500 kept, the rest only counted, up to GitHub's 3000; a 422 is "no such commit"), `domain.BuildCommitDiff` (`ghSource`: the builder is shared with a pull request's)
+  makes the content (base the **first parent**, the empty tree for a root commit; head the commit with its short sha as `ref`; the first line as `title`, left out when it holds a secret) and
+  `keepFetched` stores it as the hub with `source = commit:<repo>@<full sha>`. **The source is set by the fetch, never derived from posted content** (`DiffSourceOf` stays pull requests
+  only), so nobody can plant a "stored" diff of a commit with a diff they posted. A commit never changes: `ruleOpen` only, **no versions**, no reactor. The artifact's name is the first
+  line (80 characters), or `repo@short` when it was left out; the Overview (`overview/app` `withCommits`, fed by `Sources.Commits` = `Service.CommitDiffsOfThread`, asked only when a message
+  of the thread names a commit) turns it into the reference's `title`, `sha` (the full one) and `diff_artifact_id`. A commit reference has `number: 0`, `state: unknown`, and is left out of the
+  keys asked of the connection and of a command's `reference` arguments. Tests: `references/references_test.go`, `artifacts/domain/githubdiff_test.go`, `overview/app/service_test.go`,
+  `internal/server/commit_diffs_test.go` (fake GitHub with paged commit files), `clients/cli/diff_open_test.go`.
 - **Comparing two versions of a diff** (#849; `app/compare.go`, `domain/compare.go`, `get_diff_comparison`): "what changed since v1". The hub has no checkout, so it asks the **source**
   for the change between the two versions' **head commits** and keeps the answer: for a pull request's versions, GitHub's compare through the App (`connections`
   `CompareCommits`, behind the `GitHub` port; read-only). **On demand, stored once per `(from, to)` pair** (`ComparisonOf`, checked again inside `keep`'s transaction, a

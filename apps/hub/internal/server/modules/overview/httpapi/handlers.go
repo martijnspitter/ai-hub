@@ -275,6 +275,9 @@ func toReference(r app.LinkedItem) api.ThreadReference {
 			out.Author, out.Reviewers = nil, nil // an issue has neither
 		}
 	}
+	if r.Kind == app.KindCommit { // no number, no state; the sha says which one, and the diff the thread holds (#850)
+		out.Sha, out.DiffArtifactId = optional(r.SHA), optional(r.DiffArtifactID)
+	}
 	out.Provider = optional(r.Provider)
 	out.Status, out.StateType, out.Assignee, out.Priority = optional(r.Status), optional(r.StateType), optional(r.Assignee), optional(r.Priority)
 	if r.CI.State != "" {

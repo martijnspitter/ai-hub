@@ -21,6 +21,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/references"
 )
 
 // RepliesRead is how many of the newest replies are read for the references and participants.
@@ -117,8 +118,19 @@ type Sources struct {
 	// request on its agent branch (the connections module; ADR-0037). Asked only after Thread said the reader may read it: whoever
 	// reads the thread reads its items. Nil: no connections module.
 	Linked func(ctx context.Context, threadID string, keys []string) ([]LiveItem, error)
+	// Commits are the diffs of commits the thread holds (#850), which give a commit reference its title and its diff. Nil: no artifacts module.
+	Commits func(ctx context.Context, threadID string) ([]CommitInfo, error)
 	// LiveEvents says whether the org has a GitHub connection (connected) and whether deliveries reach the hub (live).
 	LiveEvents func(ctx context.Context) (connected, live bool, err error)
+}
+
+// CommitInfo is the stored diff of a commit a thread holds (#850): Name is the artifact's name, the commit's first line, or the repo and the short
+// sha when that line was left out (it held a secret).
+type CommitInfo struct {
+	ArtifactID string
+	RepoKey    string // lower case owner/name
+	SHA        string // the full sha
+	Name       string
 }
 
 // LiveItem is a pull request or an issue as the org's connection knows it (connections' read model).
@@ -184,6 +196,11 @@ type LinkedItem struct {
 
 	MessageID string // the message that first linked it; empty for a pull request linked by the thread's agent branch
 	LinkedBy  string // LinkedByMessage or LinkedByBranch
+
+	// A commit's (#850; Kind is KindCommit): its sha, as written in the thread until the hub opened its diff, then in full, and the artifact of
+	// the diff the thread holds.
+	SHA            string
+	DiffArtifactID string
 
 	// From the org's connection, when it knows the item (ADR-0037); Source says where State comes from (SourceCard for a link@1
 	// card, empty when it is StateUnknown).
@@ -312,6 +329,9 @@ func (s *Service) Of(ctx context.Context, a auth.Actor, ref string, activity int
 			in.LiveEvents = &live
 		}
 	}
+	if in.Commits, err = s.commitsOf(ctx, t); err != nil {
+		return Overview{}, err
+	}
 	if in.Agents, err = s.src.Agents(ctx, a, t.ID); err != nil {
 		return Overview{}, err
 	}
@@ -378,6 +398,18 @@ func (s *Service) References(ctx context.Context, a auth.Actor, ref string) (rep
 	return t.Repo, withLiveState(refs, live), nil
 }
 
+// commitsOf is the diffs of commits the thread holds, asked only when a message of the thread names a commit.
+func (s *Service) commitsOf(ctx context.Context, t Thread) ([]CommitInfo, error) {
+	if s.src.Commits == nil {
+		return nil, nil
+	}
+	refs, _, _ := messageFacts(t)
+	if !slices.ContainsFunc(refs, func(r LinkedItem) bool { return r.Kind == KindCommit }) {
+		return nil, nil
+	}
+	return s.src.Commits(ctx, t.ID)
+}
+
 func deref(s *string) string {
 	if s == nil {
 		return ""
@@ -407,6 +439,8 @@ type Input struct {
 	// SubAgents: of the swarms at work led from the thread; their agents are in Profiles.
 	SubAgents []LedSubAgent
 	Live      []LiveItem // the connection's state of the thread's references
+	// Commits: the diffs of commits the thread holds (#850).
+	Commits []CommitInfo
 	// LiveEvents: see Overview.LiveEvents.
 	LiveEvents *bool
 
@@ -523,7 +557,7 @@ func Derive(in Input, activity int) Overview {
 		entries = append(entries, Entry{Type: EntryOverviewUpdated, At: u.At, Actor: &a, SubjectID: t.ID, Title: title, State: u.Status})
 	}
 	refs, linked, people := messageFacts(t)
-	o.References, o.Participants = withLiveState(refs, in.Live), people
+	o.References, o.Participants = withCommits(withLiveState(refs, in.Live), in.Commits), people
 	o.LiveEvents = in.LiveEvents
 	known := slices.Clone(people)
 	for _, ak := range in.Asks {
@@ -592,9 +626,11 @@ func isEventLine(m Message) bool {
 // referenceKeys are the keys of the references the thread's messages make.
 func referenceKeys(t Thread) []string {
 	refs, _, _ := messageFacts(t)
-	keys := make([]string, len(refs))
-	for i, r := range refs {
-		keys[i] = r.Key
+	keys := make([]string, 0, len(refs))
+	for _, r := range refs {
+		if r.Kind != KindCommit { // the connection knows pull requests and issues; a commit has no state to ask for
+			keys = append(keys, r.Key)
+		}
 	}
 	return keys
 }
@@ -634,6 +670,27 @@ func withLiveState(refs []LinkedItem, live []LiveItem) []LinkedItem {
 		out = append(out, applyLive(LinkedItem{Reference: r, LinkedBy: by}, l))
 	}
 	return out
+}
+
+// withCommits gives each commit reference the diff its thread holds: the artifact, the commit's full sha and, when the first line of its message
+// was kept, its title (#850). A commit of another repo, or another sha, is not this one.
+func withCommits(refs []LinkedItem, commits []CommitInfo) []LinkedItem {
+	for i, r := range refs {
+		if r.Kind != KindCommit {
+			continue
+		}
+		for _, c := range commits {
+			if c.RepoKey != strings.ToLower(r.Repo) || !references.SameCommit(c.SHA, r.SHA) {
+				continue
+			}
+			refs[i].SHA, refs[i].DiffArtifactID = c.SHA, c.ArtifactID
+			if c.Name != "" && !strings.EqualFold(c.Name, c.RepoKey+"@"+c.SHA[:references.MinSHALen]) {
+				refs[i].Title = c.Name
+			}
+			break
+		}
+	}
+	return refs
 }
 
 func applyLive(r LinkedItem, l LiveItem) LinkedItem {
@@ -687,6 +744,18 @@ func messageFacts(t Thread) (refs []LinkedItem, linked []Entry, people []auth.Pr
 		author := m.Author
 		linked = append(linked, Entry{Type: EntryReferenceLinked, At: m.CreatedAt, Actor: &author, SubjectID: m.ID, Title: r.Label})
 	}
+	// A commit written short and in full is one; the first way it was written is the reference's sha (the diff, once opened, gives the full one).
+	addCommit := func(m Message, c references.CommitRef) {
+		if slices.ContainsFunc(refs, func(r LinkedItem) bool {
+			return r.Kind == KindCommit && strings.EqualFold(r.Repo, c.Repo) && references.SameCommit(r.SHA, c.SHA)
+		}) {
+			return
+		}
+		r := Reference{Kind: KindCommit, Repo: c.Repo, URL: c.URL, Label: c.Label, Key: c.Key}
+		refs = append(refs, LinkedItem{Reference: r, State: StateUnknown, MessageID: m.ID, LinkedBy: LinkedByMessage, SHA: c.SHA})
+		author := m.Author
+		linked = append(linked, Entry{Type: EntryReferenceLinked, At: m.CreatedAt, Actor: &author, SubjectID: m.ID, Title: c.Label})
+	}
 	for _, m := range t.Messages {
 		if m.Deleted || isEventLine(m) {
 			continue
@@ -720,6 +789,9 @@ func messageFacts(t Thread) (refs []LinkedItem, linked []Entry, people []auth.Pr
 		}
 		for _, r := range ExtractReferences(m.Body, t.Repo) {
 			add(m, r, "", "")
+		}
+		for _, c := range ExtractCommits(m.Body) {
+			addCommit(m, c)
 		}
 	}
 	return refs, linked, people

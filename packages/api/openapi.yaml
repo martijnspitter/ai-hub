@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.45
+  version: 0.4.46
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -2472,6 +2472,75 @@ paths:
       responses:
         "200":
           description: The pull request's diff, as a thread keeps it. `artifact` is the newest version; `versions` is the chain, oldest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtifactDetail"
+              examples:
+                diff:
+                  $ref: "#/components/examples/ArtifactDetailDiff"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/commit-diff:
+    post:
+      operationId: get_commit_diff
+      x-session-scope: brief
+      tags: [artifacts]
+      summary: Open a commit's diff in a thread, fetched from the GitHub connection
+      description: |
+        The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+        sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+        names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+        characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+        `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+        reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+
+        If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+        is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+        the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+        secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+        **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+        is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+        first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+
+        A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+        parent, as GitHub shows it.
+
+        **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+        not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+        request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+        `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+        longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+        listed and `omitted` says how many are not, with the link to the commit on GitHub.
+
+        Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+        422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+        no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+        A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+        (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+        `Idempotency-Key` return the same artifact.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetCommitDiffRequest"
+            examples:
+              url:
+                value:
+                  link: https://github.com/acme/web-app/commit/4e1c9d2
+              short:
+                value:
+                  link: acme/web-app@4e1c9d2
+      responses:
+        "200":
+          description: The commit's diff, as a thread keeps it. `artifact` is the diff and `versions` holds only it (a commit has no versions).
           content:
             application/json:
               schema:
@@ -11321,7 +11390,17 @@ components:
           type: string
           minLength: 1
           maxLength: 300
-          description: "A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version)."
+          description: "A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one: `get_commit_diff` opens it."
+    GetCommitDiffRequest:
+      type: object
+      additionalProperties: false
+      required: [link]
+      properties:
+        link:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "A commit the thread references: its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2` or `…/pull/812/commits/4e1c9d2`, the sha full or short, 7 to 40 hex digits), `acme/web-app@4e1c9d2`, or the bare sha in a thread whose repo is known."
     DiffContentV1:
       type: object
       additionalProperties: false
@@ -11416,7 +11495,7 @@ components:
       enum: [worktree, commit, pr, range, compare]
       x-enum-varnames: [DiffSourceKindWorktree, DiffSourceKindCommit, DiffSourceKindPr, DiffSourceKindRange, DiffSourceKindCompare]
       description: |
-        `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+        `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
         `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
         later, ADR-0036).
     DiffRevision:
@@ -12590,24 +12669,32 @@ components:
       properties:
         kind:
           type: string
-          enum: [pull_request, issue, either]
-          description: "`either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values."
+          enum: [pull_request, issue, either, commit]
+          description: "`either`: written as `owner/repo#12`, which is a pull request or an issue. `commit`: a commit named by its GitHub URL (#850): it has no `number`, no live state and no CI, its `sha` says which one, and `get_commit_diff` opens its diff. Clients must tolerate other values."
         repo:
           type: string
           description: "`acme/web-app`; for a Linear issue (`provider: linear`) its team key, `ENG`."
         number:
           type: integer
+          description: "The pull request's or issue's number. `0` for a `commit`, which has none."
         url:
           type: string
         label:
           type: string
-          description: The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`.
+          description: The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`; a commit's repo and its first 7 characters, `acme/web-app@4e1c9d2`.
         title:
           type: string
-          description: From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
+          description: From the connection's live state when the hub has it, else from the `link@1` card, when there is one. A commit's is the first line of its message, once the hub has opened its diff (`get_commit_diff`); the hub asks GitHub for nothing when a message names a commit, so until then it is absent (show the short sha).
+        sha:
+          type: string
+          pattern: "^[0-9a-f]{7,40}$"
+          description: "Only for a `commit`: its sha, lower case. As written in the thread (7 to 40 characters) until the hub has opened the diff, then the full 40. Pass it, or `url`, or `label`, as `link` to `get_commit_diff`."
+        diff_artifact_id:
+          type: string
+          description: "Only for a `commit`: the `art_…` of its stored diff, when this thread holds one (someone opened it). Absent until then; `get_commit_diff` opens it and returns the same artifact. A commit's diff has one version, so this is always the newest."
         state:
           type: string
-          description: "`open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values."
+          description: "`open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either (a `commit` has no state: always `unknown`). A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values."
         source:
           type: string
           enum: [webhook, fetch, card]
@@ -14669,7 +14756,7 @@ components:
           type: string
         source:
           type: string
-          description: "A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one."
+          description: "A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445), or `commit:acme/web-app@<full sha>` for the diff of a commit the hub fetched (#850). A push to a pull request adds a version in every thread that holds one; a commit has no versions."
         revision:
           type: string
           description: "The commit the diff's head is (a diff's `head.sha`), when it has one: for a diff whose `source` is set, a push whose head is this one adds nothing; for any diff it is what `get_diff_comparison` compares."
@@ -14691,7 +14778,7 @@ components:
           type: string
         source:
           type: string
-          description: "`pr:acme/web-app#812`"
+          description: "`pr:acme/web-app#812`, or `commit:acme/web-app@<full sha>`"
         files:
           type: [array, "null"]
           items:

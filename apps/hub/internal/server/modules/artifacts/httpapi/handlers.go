@@ -54,6 +54,19 @@ func (h *Artifacts) GetPullRequestDiff(ctx context.Context, req api.GetPullReque
 	return api.GetPullRequestDiff200JSONResponse(toDetail(d)), nil
 }
 
+// GetCommitDiff implements get_commit_diff.
+func (h *Artifacts) GetCommitDiff(ctx context.Context, req api.GetCommitDiffRequestObject) (api.GetCommitDiffResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.svc.OpenCommitDiff(ctx, a, req.ThreadId, req.Body.Link)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetCommitDiff200JSONResponse(toDetail(d)), nil
+}
+
 // GetDiffComparison implements get_diff_comparison.
 func (h *Artifacts) GetDiffComparison(ctx context.Context, req api.GetDiffComparisonRequestObject) (api.GetDiffComparisonResponseObject, error) {
 	a, err := auth.Require(ctx)
