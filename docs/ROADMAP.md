@@ -565,6 +565,9 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
 - **Done:** answering asks moved out of `features/inbox` into `features/asks` (#785, round 15): the answer's undo window and
   toast, `answer_ask`, the confirmation and the note draft; `features/inbox` is back under the size budget and its exception
   is gone. No behaviour or copy changed.
+- **Done:** the composer moved out of `features/chat` into `features/composer` (#846, round 20), before #820's Markdown editor
+  replaces its textarea: views, use case, drafts, `@` and `/` suggestions, `people`, copy and tests; `features/chat` went from
+  5860 to 4977 lines (its size-budget exception is lowered to that, and the next split is #854). No behaviour or copy changed.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

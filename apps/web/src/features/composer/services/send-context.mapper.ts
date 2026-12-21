@@ -1,5 +1,5 @@
-import type { Actor } from "../types/chat.types";
-import type { SendTarget } from "./chat.service";
+import type { Actor } from "@/features/channels";
+import type { SendTarget } from "../types/composer.types";
 
 export interface SendContextInput {
 	readonly kind: "channel" | "direct";

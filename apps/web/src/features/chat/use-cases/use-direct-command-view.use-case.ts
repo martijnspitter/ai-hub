@@ -3,9 +3,9 @@ import type { CommandViewData, CommandViewInput } from "@/core/actions/command-v
 import { useInjected } from "@/core/di/use-injected";
 import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { usePeopleRepository } from "@/features/composer";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
-import { usePeopleRepository } from "../repositories/use-people.repository";
 import { ChatServiceToken } from "../services/chat.service";
 import { toDirectViewData } from "../services/direct-view.mapper";
 

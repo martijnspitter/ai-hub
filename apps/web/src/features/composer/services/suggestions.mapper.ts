@@ -1,5 +1,5 @@
 import { agentSuggestion, type MentionableAgent } from "@/features/profiles";
-import type { Person } from "../types/chat.types";
+import type { Person } from "../types/composer.types";
 
 /** Someone to mention or talk to: a person, or their agent (`@<handle>/agent`). */
 export interface Suggestion {

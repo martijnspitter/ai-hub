@@ -1,5 +1,6 @@
 import { defineAction } from "@/core/actions/action";
 import { AppendToDraftCommand } from "../commands/append-to-draft.command";
+import { ChangeDraftCommand } from "../commands/change-draft.command";
 
 /**
  * While a composer is on screen it publishes its draft `scope` (the `composer` context): "Add someone" in the thread
@@ -23,6 +24,23 @@ export const composerActions = [
 		command: ({ data }) =>
 			data.scope && data.quote
 				? AppendToDraftCommand({ scope: data.scope, text: data.quote, separator: "\n\n" })
+				: null,
+	}),
+	// While the composer shows "Your reply answers …'s question" (#271): it publishes its draft `scope` and whether it
+	// is `withoutAnswer` now. A draft command, like typing.
+	defineAction({
+		id: "message.toggleAnswer",
+		group: "composer",
+		label: "actions.message.toggleAnswer",
+		where: "composer-ask",
+		keybinding: "mod+alt+a",
+		whileTyping: true,
+		command: ({ data }) =>
+			data.scope
+				? ChangeDraftCommand({
+						scope: data.scope,
+						change: { withoutAnswer: data.withoutAnswer !== "true" },
+					})
 				: null,
 	}),
 ];

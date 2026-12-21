@@ -2,7 +2,7 @@ import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
 import { type ThreadsPage, toThread } from "@/features/channels";
 import type { components } from "@/shared/api/schema.gen";
-import type { DirectConversationSnapshot, Person } from "../types/chat.types";
+import type { DirectConversationSnapshot } from "../types/chat.types";
 
 export interface IChatAdapter {
 	/** Your direct conversations, latest activity first (`list_direct_conversations`, all pages). */
@@ -35,8 +35,6 @@ export interface IChatAdapter {
 		answersAskId?: string,
 		sendAt?: string,
 	): Promise<string>;
-	/** Everyone in the org (`list_users`, all pages), for @ autocomplete. */
-	listUsers(): Promise<Person[]>;
 }
 
 export const ChatAdapterToken = createToken<IChatAdapter>("ChatAdapter");
@@ -126,24 +124,6 @@ export function createChatAdapter(client: HubApiClient): IChatAdapter {
 				}),
 			);
 			return message.id;
-		},
-		async listUsers() {
-			const out: Person[] = [];
-			let after: string | undefined;
-			do {
-				const page = await unwrap(
-					client.GET("/users", { params: { query: { limit: PAGE, ...(after ? { after } : {}) } } }),
-				);
-				out.push(
-					...page.data.map((user) => ({
-						id: user.id,
-						handle: user.handle,
-						displayName: user.display_name,
-					})),
-				);
-				after = page.next_cursor ?? undefined;
-			} while (after);
-			return out;
 		},
 	};
 }
