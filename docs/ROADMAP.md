@@ -401,7 +401,7 @@ has added its own command without changing the hub.
   `DiffContentV1` and the `diff@1` card (PRs #824, #826), and the read-only view in the web (#825 and the wiring): the card
   in the thread, the panel beside it (`?panel=diff:<id>`) and the full page `/threads/<thread>/diff/<art_…>`, a file tree beside
   every file in one scroll, unified or split, viewed marks (this browser), versions ("v2 of 2", a new one arrives live).
-  Left in #443: comparing two versions. From the GitHub connector: #445 (M3; server and web are in, see M3; a commit link is the follow-up).
+  Left in #443: comparing two versions (server and CLI in #849: `get_diff_comparison`, `hub diff compare`, on demand from the source and kept once per pair; the web's "Compare with" picker is the rest of #849). From the GitHub connector: #445 (M3; server and web are in, see M3; a commit link is the follow-up).
 - **Diff view, slice 2: anchored comments and "ask my agent about this"** (#444). Server and CLI are in: a message carries an
   **anchor** (a line, a range or a hunk of a stored diff; `reply_to_thread` and `post_message` take `anchor`, `hub reply --anchor
   diff:<id>#path:R9`) and the **quote** the hub derives from the diff itself; one command, `ask_agent_about` (a diff line or a message,

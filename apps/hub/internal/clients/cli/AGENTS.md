@@ -98,6 +98,10 @@
   problem's `/files/<i>/…` pointer to the path and prints `--exclude '<path>'` (`gitdiff.ExcludeExample`), never a value. A new collapse reason or
   source is a spec change first. Tests build real temporary git repositories (`gitdiff/gitrepo_test.go`) and check the document with the
   server's own `domain.CheckDiff`; `diff_test.go` posts to a real hub and reads the stored document back.
+- **`hub diff compare`** (`diff_compare.go`, #849): `compare <earlier art_…> (<later art_…> | v<m>..v<n>)` calls `get_diff_comparison` (the hub asks the source, once per pair) and prints the
+  counts and files of the change between the two versions' heads, with the link and `hub artifact get <art_…>` for the rows; `--json` prints the artifact. No local git: the hub's
+  hints are the way out (`comparison_needs_commits`, `comparison_not_available` with the `hub diff post --range` to run, `comparison_history_rewritten`). Exit 4 for those, 2 for
+  `invalid_comparison`, 10 for `github_unavailable`. The success path is tested against the fake GitHub in `internal/server`; `diff_compare_test.go` has the errors and the output.
 - **`hub extension` and `hub command`** (`extension.go`, `command.go`, `internal/shared/extmanifest`, ADR-0038, #430): `link` reads
   `hub-extension.toml` on this machine (`extmanifest.Load`: unknown keys, link handlers, hooks, schedules, connectors and script commands are
   refused) and sends the hub the declared catalog only. **A prompt's text and its path never leave the machine**: the request type has no field
