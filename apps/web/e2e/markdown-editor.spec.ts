@@ -7,6 +7,8 @@ import { expect, type Locator, type Page, test } from "./fixtures";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { nextFrames } from "./settle";
 
+test.use({ richEditor: true });
+
 async function open(page: Page, part = "states") {
 	await mockSession(page);
 	await mockServerInfo(page);

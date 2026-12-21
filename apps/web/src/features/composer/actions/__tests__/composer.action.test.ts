@@ -47,3 +47,34 @@ describe("message.toggleAnswer", () => {
 		expect(toggle?.command(contextOf({}))).toBeNull();
 	});
 });
+
+describe("the format actions (ADR-0040 decision 6)", () => {
+	const formats: [string, string, string][] = [
+		["composer.bold", "bold", "mod+b"],
+		["composer.italic", "italic", "mod+i"],
+		["composer.code", "code", "mod+e"],
+		["composer.strike", "strike", "mod+shift+x"],
+		["composer.link", "link", "mod+shift+k"],
+		["composer.bulletList", "bulletList", "mod+alt+l"],
+		["composer.orderedList", "orderedList", "mod+alt+o"],
+		["composer.blockquote", "quote", "mod+alt+q"],
+		["composer.codeBlock", "codeBlock", "mod+alt+c"],
+	];
+
+	it.each(formats)("%s formats the published composer's draft as %s, on %s", (id, kind, key) => {
+		const action = composerActions.find((a) => a.id === id);
+		expect(action?.where).toBe("composer");
+		expect(action?.group).toBe("composer");
+		expect(action?.keybinding).toBe(key);
+		expect(action?.whileTyping).toBe("composer");
+		expect(action?.command(contextOf({ scope: "c1" }))).toMatchObject({
+			type: "format_draft",
+			payload: { scope: "c1", kind },
+		});
+		expect(action?.command(contextOf({}))).toBeNull();
+	});
+
+	it("keeps `composer.quote` for quoting a command's result, not the block quote", () => {
+		expect(composerActions.filter((a) => a.id === "composer.quote")).toHaveLength(1);
+	});
+});

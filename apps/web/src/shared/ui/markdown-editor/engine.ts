@@ -4,13 +4,18 @@
 import { type Editor, remarkStringifyOptionsCtx } from "@milkdown/kit/core";
 import type { MilkdownPlugin } from "@milkdown/kit/ctx";
 import {
+	blockquoteKeymap,
+	bulletListKeymap,
 	commonmark,
 	createCodeBlockInputRule,
+	headingKeymap,
 	htmlAttr,
 	htmlSchema,
 	imageAttr,
 	imageSchema,
 	insertImageCommand,
+	orderedListKeymap,
+	paragraphKeymap,
 	remarkHtmlTransformer,
 	remarkPreserveEmptyLinePlugin,
 	remarkUnsupportedPlugin,
@@ -40,6 +45,13 @@ const left = new Set<MilkdownPlugin>(
 		// Replaced by the rule of `schema.ts` (any info string) and by the pipeline's own remark plugin.
 		createCodeBlockInputRule,
 		remarkGFMPlugin,
+		// The presets' digit chords (`⌘⌥0` to `⌘⌥8`, `⌘⇧B`) are other keys on other layouts (decision 6): the lists and the
+		// quote have `⌘⌥L`, `⌘⌥O` and `⌘⌥Q` (`rich.ts`), and the headings are typed (`# `).
+		bulletListKeymap,
+		orderedListKeymap,
+		blockquoteKeymap,
+		headingKeymap,
+		paragraphKeymap,
 	].flatMap((plugin) => (Array.isArray(plugin) ? plugin : [plugin]) as MilkdownPlugin[]),
 );
 

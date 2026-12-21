@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeMention, mentionQueryAt, slashQueryAt, splitMentions } from "../mentions";
+import { completionOf, mentionQueryAt, slashQueryAt, splitMentions } from "../mentions";
 
 describe("splitMentions", () => {
 	it("finds people and agents, leaving punctuation and email addresses alone", () => {
@@ -15,16 +15,14 @@ describe("splitMentions", () => {
 	});
 });
 
-describe("mentionQueryAt / completeMention", () => {
+describe("mentionQueryAt / completionOf", () => {
 	it("finds the mention being typed at the caret and completes it", () => {
 		const text = "ask @an about it";
 		const query = mentionQueryAt(text, 7);
 		expect(query).toEqual({ start: 4, prefix: "an", trigger: "@" });
-		expect(
-			completeMention(text, query ?? { start: 0, prefix: "", trigger: "@" }, 7, "anna/agent"),
-		).toEqual({
-			text: "ask @anna/agent  about it",
-			caret: 16,
+		expect(completionOf(query ?? { start: 0, prefix: "", trigger: "@" }, "anna/agent")).toEqual({
+			length: 3,
+			text: "@anna/agent ",
 		});
 	});
 
@@ -51,11 +49,9 @@ describe("slashQueryAt (#668)", () => {
 
 	it("completes with the slash and a space", () => {
 		const query = slashQueryAt("/ga", 3);
-		expect(
-			completeMention("/ga", query ?? { start: 0, prefix: "", trigger: "/" }, 3, "gate"),
-		).toEqual({
+		expect(completionOf(query ?? { start: 0, prefix: "", trigger: "/" }, "gate")).toEqual({
+			length: 3,
 			text: "/gate ",
-			caret: 6,
 		});
 	});
 });

@@ -214,6 +214,10 @@ server, proxies `/v1` to `HUB_SERVER`, default `http://127.0.0.1:8080`, so the c
   (`lint/guardrails.test.ts` fails on it). Markdown is read through `shared/lib/markdown-pipeline.ts` only (the renderer's plugins too:
   never list `remarkGfm` again). A change to what the editor writes (`serializer.ts`) goes with a case in
   `shared/ui/markdown-editor/corpus/corpus.fixtures.ts`: the corpus (G1 to G4) and the generated-text properties in `__tests__/` are the judge.
+  **In e2e the rich chunk is refused** (`e2e/fixtures.ts`): swapped in only while the field is empty or out of focus, it would meet a spec typing
+  straight after load by chance. A spec of the rich field says `test.use({ richEditor: true })` and waits for `data-implementation="rich"`
+  (`markdown-editor.spec.ts`, `composer-editor.spec.ts`, the workshop's). **Keys:** a ProseMirror view stops every `↵` and `Esc` it sees, so the
+  app's key listener (which skips what is `defaultPrevented`) never gets them: a binding on `↵` (`⌘⇧↵`) is run by the caller's `onKeyDownCapture`.
 - **Diagrams and charts** are drawn by `use-visualization-drawing.ts` (Mermaid strict mode, no HTML labels, inline-only
   Vega-Lite) for both the block in a message and the full-screen viewer (#551, `features/visualization`): the viewer never
   takes an SVG from anywhere else, and its zoom and pan only change the `viewBox` (`shared/lib/pan-zoom.ts`, pure). A

@@ -77,10 +77,21 @@ function lateCallsDone(page: Page, windowMs: number) {
 	);
 }
 
-export const test = base.extend<{ unmockedApiGuard: undefined }>({
+/**
+ * The Markdown editor's rich field is its own chunk, swapped in for the textarea once it has loaded, and only while the
+ * field is empty or out of focus (ADR-0040): a spec that types straight after the page loads would meet either one, by
+ * chance. So a spec runs on the textarea (the chunk is refused, as if it failed to load) unless it says
+ * `test.use({ richEditor: true })` and waits for `data-implementation="rich"` (`e2e/markdown-editor.spec.ts`,
+ * `e2e/composer-editor.spec.ts`).
+ */
+export const test = base.extend<{ unmockedApiGuard: undefined; richEditor: boolean }>({
+	richEditor: [false, { option: true }],
 	unmockedApiGuard: [
-		async ({ page }, use) => {
+		async ({ page, richEditor }, use) => {
 			const unmocked: string[] = [];
+			if (!richEditor) {
+				await page.route("**/assets/markdown-editor-rich-*.js", (route) => route.abort());
+			}
 			// Registered first, so every route a spec adds later takes precedence (Playwright runs the latest route first).
 			await page.route("**/v1/**", (route) => {
 				const request = route.request();

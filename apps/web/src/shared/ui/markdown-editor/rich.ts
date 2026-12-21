@@ -171,6 +171,8 @@ function keysAndPaste(callbacks: () => RichCallbacks) {
 						}
 					}
 					if (event.key !== "Enter" || event.altKey) return false;
+					// `⌘⇧↵` is the action of Send later: the key listener of the app takes it.
+					if (mod && event.shiftKey) return false;
 					if (mod) {
 						event.preventDefault();
 						callbacks().onSubmit();
@@ -269,9 +271,27 @@ function reporting(callbacks: () => RichCallbacks, state: { reported: string; si
 	});
 }
 
-/** The two keys no preset has: strikethrough and the link (`⌘⇧K`, `⌘K` is the command centre). */
+/**
+ * The keys no preset has: strikethrough, the link (`⌘⇧K`, `⌘K` is the command centre) and the lists and the quote, which
+ * the presets bind to digit chords (`⌘⌥8`, `⌘⇧B`) that are other keys on other layouts: `⌘⌥L`, `⌘⌥O` and `⌘⌥Q` instead.
+ */
 function shortcuts(onLink: () => void) {
 	return $shortcut((ctx) => ({
+		"Mod-Alt-l": {
+			key: "Mod-Alt-l",
+			priority: 100,
+			onRun: () => () => ctx.get(commandsCtx).call(toggleBulletListCommand.key),
+		},
+		"Mod-Alt-o": {
+			key: "Mod-Alt-o",
+			priority: 100,
+			onRun: () => () => ctx.get(commandsCtx).call(toggleOrderedListCommand.key),
+		},
+		"Mod-Alt-q": {
+			key: "Mod-Alt-q",
+			priority: 100,
+			onRun: () => () => ctx.get(commandsCtx).call(toggleBlockquoteCommand.key),
+		},
 		"Mod-Shift-x": {
 			key: "Mod-Shift-x",
 			priority: 100,

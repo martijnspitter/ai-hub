@@ -576,6 +576,9 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
   chunk) swapped in while the field is empty or out of focus, one shared Markdown pipeline with the renderer, the serializer rules and their
   corpus, the paste rule for logs, the toolbar and link bar, the workshop specimens and the design-language section. No caller yet: the composer
   (PR 2, after the real-device pass on a phone) and the other Markdown fields (PR 3) follow.
+- **Done (built, merges after the owner's real-device pass in #820):** the composer on `MarkdownEditor` (#820, ADR-0040, build PR 2 of 3, round 20): `↵`,
+  `⇧↵`, `@`, `/`, drafts, Send and Send later keep working on the new field; the `composer.*` format actions (bold, italic, code,
+  strike, link, lists, block quote, code block) are one `FormatDraftCommand` behind a composer editor adapter, in `⌘K` and `?`.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

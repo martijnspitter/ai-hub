@@ -24,7 +24,14 @@ function formatOf(event: KeyboardEvent, mac: boolean): FormatKind | null {
 	const mod = mac ? event.metaKey : event.ctrlKey;
 	if (!mod || (mac ? event.ctrlKey : event.metaKey)) return null;
 	const key = event.key.toLowerCase();
-	if (event.altKey) return !event.shiftKey && event.code === "KeyC" ? "codeBlock" : null;
+	if (event.altKey) {
+		if (event.shiftKey) return null;
+		return (
+			({ KeyC: "codeBlock", KeyL: "bulletList", KeyO: "orderedList", KeyQ: "quote" } as const)[
+				event.code as "KeyC"
+			] ?? null
+		);
+	}
 	if (event.shiftKey) return key === "x" ? "strike" : key === "k" ? "link" : null;
 	return key === "b" ? "bold" : key === "i" ? "italic" : key === "e" ? "code" : null;
 }
@@ -112,6 +119,8 @@ export function TextareaMarkdownEditor({
 		}
 		if (event.key !== "Enter" || event.altKey) return;
 		const mod = mac ? event.metaKey : event.ctrlKey;
+		// `⌘⇧↵` is the action of Send later: the key listener of the app takes it.
+		if (mod && event.shiftKey) return;
 		if (mod) {
 			event.preventDefault();
 			onSubmit();
