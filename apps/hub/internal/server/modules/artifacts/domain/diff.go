@@ -38,7 +38,7 @@ const (
 // Statuses of a file, the kinds of source and the reasons for a collapsed file, as in the schema.
 var (
 	diffStatuses  = []string{"A", "M", "D", "R"}
-	diffSources   = []string{"worktree", "commit", "pr", "range"}
+	diffSources   = []string{"worktree", "commit", "pr", "range", "compare"}
 	diffCollapsed = []string{"generated", "lock", "binary", "large", "excluded", "withheld"}
 )
 

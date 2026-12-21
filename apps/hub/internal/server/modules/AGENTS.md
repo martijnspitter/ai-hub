@@ -308,6 +308,22 @@ metadata is an event (`artifact.posted`, `artifact.withdrawn`, scope and subject
   finds the threads whose newest diff of that source isn't at the pushed head, fetches **once** and, in each thread, `keep` with `ruleVersion` supersedes the newest
   (`LatestOfSource` under the thread's artifact lock, so two pushes can't both add one). A transient GitHub failure fails the event (retried, then dead-lettered, #495);
   no connection or a pull request that is gone adds nothing. Tests: `domain/githubdiff_test.go`, `internal/server/github_diffs_test.go` (fake GitHub with paged files).
+- **Comparing two versions of a diff** (#849; `app/compare.go`, `domain/compare.go`, `get_diff_comparison`): "what changed since v1". The hub has no checkout, so it asks the **source**
+  for the change between the two versions' **head commits** and keeps the answer: for a pull request's versions, GitHub's compare through the App (`connections`
+  `CompareCommits`, behind the `GitHub` port; read-only). **On demand, stored once per `(from, to)` pair** (`ComparisonOf`, checked again inside `keep`'s transaction, a
+  unique index on non-withdrawn pairs): the second ask by anyone who may read the thread fetches nothing. It is a `diff` artifact like any other (same `CheckDiff`, the
+  per-file secret guard, collapsed and 500-file rules: `BuildComparisonDiff` reuses the pull request's builder) with `source.kind: compare`, `base.sha` the earlier head,
+  `head.sha` the later one, authored by the hub, and is **in no chain**: `artifact.posted` carries `compare_from`/`compare_to` (columns `compare_from`/`compare_to`) and **no
+  `supersedes` and no `source`**, so a push never supersedes it and `get_artifact` doesn't list it as a version (`Artifact.compare` says what it compares). **Never skip
+  these checks** (`versionsOf`): both artifacts readable by the caller (else the same 404 as an unknown one), the same thread, kind diff, neither a comparison, `from` before
+  `to` in the chain (`invalid_comparison`); then `PlanCompare`: both heads need a commit (`comparison_needs_commits`: a worktree), and both must be the diff of the **same pull
+  request** (`comparison_not_available`: a local range or commit, hub can't ask GitHub; the hint is the `hub diff post --range` that posts the same change); then the **thread
+  must reference the pull request** (`ResolvePullRequest`, as `get_pull_request_diff`: a diff's content names any repo, so it is no reason for the App to read it); then GitHub's
+  `status` must be `ahead` or `identical` and the commit must exist, else `comparison_history_rewritten` (a force-push or rebase: what the push changed can't be told). A
+  GitHub that fails is 502 `github_unavailable` and nothing is kept. **An anchor on a comparison is refused** (`ResolveAnchor`): comments stay on their version. `Artifact.revision` is
+  a diff's head commit (the content's `head.sha`) for any diff that has one, so a client sees which versions can be compared. Tests: `domain/compare_test.go`,
+  `internal/server/diff_compare_test.go` (the fake GitHub: after a push the comparison holds only the push's change, asked twice fetched once, a worktree, a local range, rewritten history, a
+  thread you can't see, a withheld file), `connections/app/githubdiff_test.go` (paging).
 - Tests: `domain/artifact_test.go` and `domain/diff_test.go` (given/when/then, every limit, every shape rule, every place the guard looks, with a fake scanner),
   `app/diff_test.go` (the real secret rules over a diff, no database), `internal/server/artifacts_test.go` and `artifacts_diff_test.go` (the API against real Postgres and a
   temporary data directory: a refused diff leaves no event and no file).

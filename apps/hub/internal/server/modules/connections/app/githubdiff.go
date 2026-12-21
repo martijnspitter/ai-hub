@@ -64,21 +64,9 @@ func pullRequestOf(link, threadRepo string) (references.Reference, bool) {
 // (the first MaxDiffFiles files). No connection is domain.ErrNotConnected; a pull request GitHub doesn't show to the App is
 // domain.ErrGitHubItemNotFound; a GitHub that can't be reached is domain.ErrGitHubUnavailable.
 func (s *Service) PullRequestFiles(ctx context.Context, repo string, number int) (pullRequest, files []byte, err error) {
-	conn, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil, domain.ErrNotConnected
-	}
+	token, err := s.readToken(ctx)
 	if err != nil {
 		return nil, nil, err
-	}
-	key, err := s.secret(ctx, conn.ID, secretPrivateKey)
-	if err != nil {
-		return nil, nil, err
-	}
-	token, err := s.github.InstallationToken(ctx, GitHubCredentials{AppID: conn.AppID, InstallationID: conn.InstallationID, PrivateKey: key})
-	if err != nil {
-		s.logger.WarnContext(ctx, "fetching a pull request's diff: no installation token", "reason", err.Error())
-		return nil, nil, domain.ErrGitHubUnavailable
 	}
 	_, pullRequest, found, err := s.github.Item(ctx, token, repo, int64(number), references.KindPullRequest)
 	if err != nil {
@@ -97,4 +85,55 @@ func (s *Service) PullRequestFiles(ctx context.Context, repo string, number int)
 		return nil, nil, domain.ErrGitHubItemNotFound
 	}
 	return pullRequest, files, nil
+}
+
+// readToken is an installation token of the org's GitHub App for a read: domain.ErrNotConnected when the org has no connection,
+// domain.ErrGitHubUnavailable when GitHub gives none.
+func (s *Service) readToken(ctx context.Context) (InstallationToken, error) {
+	conn, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return InstallationToken{}, domain.ErrNotConnected
+	}
+	if err != nil {
+		return InstallationToken{}, err
+	}
+	key, err := s.secret(ctx, conn.ID, secretPrivateKey)
+	if err != nil {
+		return InstallationToken{}, err
+	}
+	token, err := s.github.InstallationToken(ctx, GitHubCredentials{AppID: conn.AppID, InstallationID: conn.InstallationID, PrivateKey: key})
+	if err != nil {
+		s.logger.WarnContext(ctx, "reading from GitHub: no installation token", "reason", err.Error())
+		return InstallationToken{}, domain.ErrGitHubUnavailable
+	}
+	return token, nil
+}
+
+// CompareCommits reads a pull request and GitHub's compare of two commits of its repo through the org's GitHub App (#849: what changed between two
+// versions of the pull request's diff): GitHub's own answers, a JSON object each, the compare's `files` being the first MaxDiffFiles+1 (one more than
+// the diff lists, so the diff can say that some aren't). The pull request is read first, so one the App can't see is domain.ErrGitHubItemNotFound; a
+// commit GitHub no longer has (a force-push dropped it) is a nil comparison and no error. No connection is domain.ErrNotConnected, a GitHub that can't
+// be reached domain.ErrGitHubUnavailable.
+func (s *Service) CompareCommits(ctx context.Context, repo string, number int, base, head string) (pullRequest, comparison []byte, err error) {
+	token, err := s.readToken(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	_, pullRequest, found, err := s.github.Item(ctx, token, repo, int64(number), references.KindPullRequest)
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetching a pull request failed", "repo", repo, "number", number, "reason", err.Error())
+		return nil, nil, domain.ErrGitHubUnavailable
+	}
+	if !found {
+		return nil, nil, domain.ErrGitHubItemNotFound
+	}
+	comparison, found, err = s.github.Compare(ctx, token, repo, base, head, MaxDiffFiles+1)
+	if err != nil {
+		s.logger.WarnContext(ctx, "comparing two commits failed", "repo", repo, "number", number, "reason", err.Error())
+		return nil, nil, domain.ErrGitHubUnavailable
+	}
+	if !found {
+		return pullRequest, nil, nil
+	}
+	return pullRequest, comparison, nil
 }
