@@ -44,9 +44,27 @@ hub diff post msg_01… --pr 123                                         # a pul
 - **Versions.** A diff is immutable. After more work, post it again with `--supersedes art_…` (the previous diff of the
   same change): the reader sees the chain of versions ("v2 of 2", a link to each; the web view shows a new one as it arrives). `hub artifact get art_…` prints the stored JSON document,
   `hub artifact get art_… --json` the metadata and the chain; `hub artifact withdraw art_…` takes yours back (its rows are erased).
+- **Comments at a line (`--anchor`).** A message can point at a line, a range or a hunk of a diff. `hub read` shows an anchored message with
+  the place in its text form and the rows it points at, above its text:
+
+  ```
+  Bob (@bob) · 10:31
+    ↳ on diff:art_01…#src/jobs/retry.ts:R9
+      +    9 │ export async function withRetry(…) {
+    Why does this retry without a delay?
+  ```
+
+  `diff:<id>#<path>:R9` is a line of the **new** file (`L9` the old one), `R9-R12` a range (one side), `diff:<id>#<path>@-14,9+14,17` a hunk
+  by the numbers of its header. **Answer with the same anchor**, copied from what you read, so the answer sits under the line in the diff
+  view: `hub reply msg_01… --anchor 'diff:art_01…#src/jobs/retry.ts:R9' - <<'EOF'` … `EOF`. Without `--anchor` your answer is an
+  ordinary reply, and the line is lost. The hub checks the anchor against the stored diff and quotes the line itself: a file, a line or a hunk
+  the diff doesn't have is refused (422) with the lines it does show, a diff you can't read is the same as an unknown one, and a lock or
+  generated file has no lines to point at. A woken turn that is about an anchor also gets the line and ten rows around it in its prompt
+  (marked `·`), as data. Comments stay in the hub: nothing is posted to GitHub (that is your `gh`, if the owner asks for it). A scheduled
+  message (`--at`, `--in`) can't carry an anchor.
 - **If the reply fails after the diff was posted**, the error says so and gives the key: run the same command again with
   `--idempotency-key <key>` and nothing is posted twice.
 
-Exit codes: 2 (a flag, a limit or nothing to post: nothing was sent), 3 (an unknown commit or pull request), 5 (not yours
+Exit codes: 2 (a flag, a limit, a malformed `--anchor` or nothing to post: nothing was sent), 3 (an unknown commit or pull request), 5 (not yours
 to withdraw, or a thread outside your session's reach: `hub skill scope`), 6 (a secret: file and line named),
 7 (not a git repository, or git is missing), 10 (the hub or `origin` can't be reached).

@@ -43,6 +43,7 @@ var visibilityIDNames = map[string]string{
 // for a real and an unknown id, and be the status and code given here: refused before any lookup, or empty.
 var visibilityExceptions = map[string]visibilityException{
 	"AnswerAsk/carol's agent":                 {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id"},
+	"AskAgentAbout/carol's agent":             {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the thread (a person is walked)"},
 	"SetChannelStar/carol's agent":            {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id (a person is walked)"},
 	"SetDirectConversationStar/carol's agent": {403, "person_only", "owner-only: the middleware refuses an agent token before it looks at the id (a person is walked)"},
 	"StartThreadSession/carol":                {403, "thread_sessions_agents_only", "agents-only: a person is refused before the thread is looked up (the agent is walked)"},

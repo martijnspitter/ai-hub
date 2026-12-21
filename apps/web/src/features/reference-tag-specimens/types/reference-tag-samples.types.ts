@@ -6,7 +6,7 @@ export interface ReferenceTagSample {
 	readonly key: string;
 	readonly reference: Reference;
 	readonly tag: ReferenceTagViewModel;
-	/** The Overview row's second line: "Pull request · Retry flaky uploads". */
+	/** The Overview row's second line: "Pull request". */
 	readonly subtitle: string;
 }
 
@@ -17,12 +17,31 @@ export interface ReferenceTagSampleGroup {
 	readonly samples: readonly ReferenceTagSample[];
 }
 
+/** A sentence with a tag of each kind in it, as a message has them. */
+export interface ReferenceTagProse {
+	readonly parts: readonly [string, string, string, string];
+	readonly tags: readonly [ReferenceTagSample, ReferenceTagSample, ReferenceTagSample];
+}
+
 export interface ReferenceTagSpecimens {
 	readonly description: string;
+	/** Every state, with no title (the state's look alone). */
 	readonly groups: readonly ReferenceTagSampleGroup[];
-	/** A sentence with a tag of each kind in it, as a message has them. */
-	readonly prose: {
-		readonly parts: readonly [string, string, string, string];
-		readonly tags: readonly [ReferenceTagSample, ReferenceTagSample, ReferenceTagSample];
+	readonly prose: ReferenceTagProse;
+	/**
+	 * "View diff" at the end of a pull request's tag (#445): in a message, in the Overview and on a phone's width, one
+	 * tag with its request on its way (`pendingKey`).
+	 */
+	readonly diffAction: {
+		readonly description: string;
+		readonly pendingKey: string;
+		readonly groups: readonly ReferenceTagSampleGroup[];
+		readonly prose: ReferenceTagProse;
+	};
+	/** The title (#835): long, short, none, withheld, with a long repo; in a sentence; the same on a phone's width. */
+	readonly titles: {
+		readonly description: string;
+		readonly groups: readonly ReferenceTagSampleGroup[];
+		readonly prose: ReferenceTagProse;
 	};
 }

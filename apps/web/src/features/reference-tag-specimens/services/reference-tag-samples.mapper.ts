@@ -2,6 +2,7 @@ import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { type OverviewReference, referenceTag } from "@/features/references";
 import { linearReference, type Reference, referenceFromUrl } from "@/shared/lib/references";
 import type {
+	ReferenceTagProse,
 	ReferenceTagSample,
 	ReferenceTagSampleGroup,
 	ReferenceTagSpecimens,
@@ -30,11 +31,24 @@ const base: OverviewReference = {
 	ci: null,
 };
 
-const titles: Record<SampleKind, TranslationKey> = {
-	pull: "referenceTag.specimens.title.pull",
-	issue: "referenceTag.specimens.title.issue",
-	linear: "referenceTag.specimens.title.linear",
-	either: "referenceTag.specimens.title.pull",
+/** The titles the title specimens give each kind: one that fits the max width, one that doesn't. */
+const titles: Record<SampleKind, { fits: TranslationKey; long: TranslationKey }> = {
+	pull: {
+		fits: "referenceTag.specimens.title.pull",
+		long: "referenceTag.specimens.title.pull.long",
+	},
+	issue: {
+		fits: "referenceTag.specimens.title.issue",
+		long: "referenceTag.specimens.title.issue.long",
+	},
+	linear: {
+		fits: "referenceTag.specimens.title.linear",
+		long: "referenceTag.specimens.title.linear.long",
+	},
+	either: {
+		fits: "referenceTag.specimens.title.pull",
+		long: "referenceTag.specimens.title.pull.long",
+	},
 };
 
 /** CI: passed, failed (2 of 5), running (3 of 5 done) and no check at all. */
@@ -100,17 +114,92 @@ function sample(
 		key: `${kind}-${id}`,
 		reference,
 		tag,
-		subtitle: `${tag.kindLabel}${translate("overview.references.separator")}${translate(titles[kind])}`,
+		subtitle: tag.kindLabel,
 	};
 }
+
+/** A sample whose item has a title: the one that fits, or the one that doesn't. */
+const titled = (
+	kind: SampleKind,
+	id: number,
+	size: "fits" | "long",
+	fields: Partial<OverviewReference> = {},
+) => sample(kind, id, { title: translate(titles[kind][size]), ...fields });
 
 const groupLabel = (kind: TranslationKey, label: string) =>
 	`${translate(kind)}${translate("overview.references.separator")}${label}`;
 
+const proseParts = (): ReferenceTagProse["parts"] => [
+	translate("referenceTag.specimens.prose.before"),
+	translate("referenceTag.specimens.prose.middle"),
+	translate("referenceTag.specimens.prose.and"),
+	translate("referenceTag.specimens.prose.after"),
+];
+
+/**
+ * The title (#835) in each case: one that is cut at the max width, one that fits, none (the hub doesn't know it), one
+ * withheld because it held a secret (the title the item has is never drawn), and a long repo with a long title (the
+ * title is cut before the repo).
+ */
+function titleGroups(): ReferenceTagSampleGroup[] {
+	const open = { state: "open" } as const;
+	const failing = { ...open, ci: ciResults[1] ?? null };
+	const groups: readonly (readonly [string, TranslationKey, readonly ReferenceTagSample[]])[] = [
+		[
+			"long",
+			"referenceTag.specimens.titles.long",
+			[
+				titled("pull", 2001, "long", failing),
+				titled("issue", 2002, "long", statusFields("started")),
+				titled("linear", 1301, "long", statusFields("started")),
+			],
+		],
+		[
+			"short",
+			"referenceTag.specimens.titles.short",
+			[
+				sample("pull", 2011, {
+					...failing,
+					title: translate("referenceTag.specimens.title.short"),
+				}),
+				titled("issue", 2012, "fits", statusFields("completed")),
+				titled("linear", 1302, "fits", statusFields("completed")),
+			],
+		],
+		[
+			"none",
+			"referenceTag.specimens.titles.none",
+			[
+				sample("pull", 2021, failing),
+				sample("issue", 2022, statusFields("started")),
+				sample("linear", 1303, statusFields("started")),
+			],
+		],
+		[
+			"withheld",
+			"referenceTag.specimens.titles.withheld",
+			[
+				titled("pull", 2031, "fits", { ...failing, withheld: ["title"] }),
+				titled("issue", 2032, "fits", { ...statusFields("started"), withheld: ["title"] }),
+			],
+		],
+		[
+			"long-repo",
+			"referenceTag.specimens.titles.longRepo",
+			[titled("pull", 2041, "long", { ...failing, repo: "acme/web-app-with-a-long-name" })],
+		],
+	];
+	return groups.map(([key, label, samples]) => ({
+		key: `title-${key}`,
+		label: translate(label),
+		samples,
+	}));
+}
+
 /**
  * The reference tag's specimens (#729): every pull request state with every CI result (split), a GitHub issue's states
  * and statuses and a Linear issue's statuses (rail, #761), tags whose state is unknown, a pull request of a repo whose
- * name doesn't fit (#754), and a sentence with one of each kind in it.
+ * name doesn't fit (#754), and a sentence with one of each kind in it. Then the title (#835), in every case.
  */
 export function referenceTagSpecimens(): ReferenceTagSpecimens {
 	let id = 810;
@@ -156,21 +245,43 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 			],
 		},
 	];
+	const diffGroups = titleGroups();
 	return {
 		description: translate("referenceTag.specimens.description"),
 		groups,
 		prose: {
-			parts: [
-				translate("referenceTag.specimens.prose.before"),
-				translate("referenceTag.specimens.prose.middle"),
-				translate("referenceTag.specimens.prose.and"),
-				translate("referenceTag.specimens.prose.after"),
-			],
+			parts: proseParts(),
 			tags: [
 				sample("pull", 900, { state: "merged", ci: ciResults[0] ?? null }),
 				sample("linear", 1240, statusFields("started")),
 				sample("issue", 640, { state: "open" }),
 			],
+		},
+		diffAction: {
+			description: translate("referenceTag.specimens.diff.description"),
+			// The first pull request of the first group is the one whose read is on its way.
+			pendingKey: diffGroups[0]?.samples[0]?.reference.key ?? "",
+			groups: diffGroups,
+			prose: {
+				parts: proseParts(),
+				tags: [
+					titled("pull", 2901, "fits", { state: "merged", ci: ciResults[0] ?? null }),
+					titled("linear", 1340, "fits", statusFields("started")),
+					titled("pull", 2902, "fits", { state: "open", ci: ciResults[2] ?? null }),
+				],
+			},
+		},
+		titles: {
+			description: translate("referenceTag.specimens.titles.description"),
+			groups: titleGroups(),
+			prose: {
+				parts: proseParts(),
+				tags: [
+					titled("pull", 2901, "long", { state: "merged", ci: ciResults[0] ?? null }),
+					titled("linear", 1340, "fits", statusFields("started")),
+					titled("issue", 2640, "long", { state: "open" }),
+				],
+			},
 		},
 	};
 }

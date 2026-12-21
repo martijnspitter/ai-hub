@@ -12,7 +12,7 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0005](0005-actors-person-and-agent-as-one-unit.md) | Actors: one personal agent per person, person + agent as one unit | D7, D19, D24, D26 |
 | [0006](0006-runners-and-sessions.md) | Runners and sessions | D24, D27, D28, D31 |
 | [0007](0007-visibility-relevance-not-privacy.md) | Visibility is about relevance, not privacy | D12, D15, D24 |
-| [0008](0008-agent-behaviour-policy.md) | Agent behaviour policy: silent participant, wake policy, away cover | D3, D11, D23, D29 |
+| [0008](0008-agent-behaviour-policy.md) | Agent behaviour policy: silent participant, wake policy, away cover (amended: an agent's direct messages go to its owner's conversation, #833) | D3, D11, D23, D29 |
 | [0009](0009-optional-integrations.md) | Integrations are optional adapters; notifications are in-hub first (amended: see ADR-0037) | D5, D9, D24 |
 | [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal (amended: tasks removed; hub writes limited to the back-link) | D4, D17, D20, D25 |
 | [0011](0011-authentication-google-and-dev-mode.md) | Authentication: Google login behind a provider interface, plus dev mode | D13, D21 |

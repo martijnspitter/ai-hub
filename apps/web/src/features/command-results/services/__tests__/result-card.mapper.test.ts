@@ -186,6 +186,14 @@ describe("toResultCard", () => {
 		expect(frame.actions.map((a) => a.key)).toEqual(["copy", "runAgain"]);
 	});
 
+	it("puts the subject's title in its tag (#835), whole in the name", () => {
+		const { frame } = card().result;
+		expect(frame.subjects[0]?.tag).toMatchObject({
+			title: "Retry failed uploads",
+			name: "acme/web-app#812 Retry failed uploads, pull request on GitHub",
+		});
+	});
+
 	it("draws /review in tabs, the sections in the declared order, an element a newer hub adds left out", () => {
 		const { layout, result } = card();
 		if (layout.kind !== "tabs") {

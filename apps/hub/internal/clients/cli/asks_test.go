@@ -46,7 +46,7 @@ func TestOwnerApprovesAWakeRequestFromTheCLI(t *testing.T) {
 		t.Fatalf("create_direct_conversation: %s", dm.Body)
 	}
 	if r, _ := bob.PostDirectMessageWithResponse(ctx, dm.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: newKey("")},
-		client.PostMessageRequest{Body: "Can you fix the flaky test?"}); r.JSON201 == nil {
+		client.PostMessageRequest{Body: "Can you fix the flaky test?", Addressed: &[]string{"anna/agent"}}); r.JSON201 == nil {
 		t.Fatalf("post_direct_message: %s", r.Body)
 	}
 	setenv(t, "HUB_TOKEN", agentToken)
@@ -239,7 +239,7 @@ func TestOwnerManagesThreadGrantsFromTheCLI(t *testing.T) {
 		t.Fatalf("create_direct_conversation: %s", dm.Body)
 	}
 	posted, _ := bob.PostDirectMessageWithResponse(ctx, dm.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: newKey("")},
-		client.PostMessageRequest{Body: "Can you look at the flaky test?"})
+		client.PostMessageRequest{Body: "Can you look at the flaky test?", Addressed: &[]string{"anna/agent"}})
 	if posted.JSON201 == nil {
 		t.Fatalf("post_direct_message: %s", posted.Body)
 	}

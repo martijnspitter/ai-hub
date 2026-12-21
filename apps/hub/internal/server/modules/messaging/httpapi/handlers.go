@@ -187,13 +187,16 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 		return nil, err
 	}
 	if req.Body.SendAt != nil {
+		if req.Body.Anchor != nil {
+			return nil, domain.ErrScheduleCannotAnchor
+		}
 		v, err := h.svc.SchedulePost(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, str(req.Body.Repo), *req.Body.SendAt)
 		if err != nil {
 			return nil, err
 		}
 		return api.PostMessage202JSONResponse(toScheduledMessage(v)), nil
 	}
-	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
+	m, err := h.svc.PostAnchored(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo), anchorOf(req.Body.Anchor))
 	if err != nil {
 		return nil, err
 	}
@@ -278,13 +281,16 @@ func (h *Messaging) ReplyToThread(ctx context.Context, req api.ReplyToThreadRequ
 		return nil, err
 	}
 	if req.Body.SendAt != nil {
+		if req.Body.Anchor != nil {
+			return nil, domain.ErrScheduleCannotAnchor
+		}
 		v, err := h.svc.ScheduleReply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Body.AnswersAskId), *req.Body.SendAt)
 		if err != nil {
 			return nil, err
 		}
 		return api.ReplyToThread202JSONResponse(toScheduledMessage(v)), nil
 	}
-	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Params.HubTrigger), deref(req.Body.AnswersAskId))
+	m, err := h.svc.ReplyAnchored(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Params.HubTrigger), deref(req.Body.AnswersAskId), anchorOf(req.Body.Anchor))
 	if err != nil {
 		return nil, err
 	}
@@ -371,13 +377,13 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 		return nil, err
 	}
 	if req.Body.SendAt != nil {
-		v, err := h.svc.SchedulePostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, str(req.Body.Repo), *req.Body.SendAt)
+		v, err := h.svc.SchedulePostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, str(req.Body.Repo), list(req.Body.Addressed), *req.Body.SendAt)
 		if err != nil {
 			return nil, err
 		}
 		return api.PostDirectMessage202JSONResponse(toScheduledMessage(v)), nil
 	}
-	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo), list(req.Body.Addressed))
 	if err != nil {
 		return nil, err
 	}
@@ -512,6 +518,7 @@ func toMessage(v app.MessageView) api.Message {
 		attached := toCards(v.Cards)
 		m.Cards = &attached
 	}
+	withAnchor(&m, v)
 	if a := v.Answers; a != nil {
 		m.Answers = &api.MessageAnswers{
 			AskId: a.AskID, QuestionMessageId: a.QuestionMessageID, Question: a.Question, Kind: api.MessageAnswersKind(a.Kind),
@@ -741,6 +748,14 @@ func toThread(v app.ThreadView) api.Thread {
 func deref(s *string) string {
 	if s == nil {
 		return ""
+	}
+	return *s
+}
+
+// list is what an optional list holds: nothing when it is absent.
+func list(s *[]string) []string {
+	if s == nil {
+		return nil
 	}
 	return *s
 }

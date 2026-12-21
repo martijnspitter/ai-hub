@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
+import { OutdatedCommentsView } from "@/features/anchored-comments";
 import { ScrollArea } from "@/shared/ui/scroll-area";
-import type { DiffViewHandlers, DiffViewModel } from "../types/diff.types";
+import type { DiffFileViewModel, DiffViewHandlers, DiffViewModel } from "../types/diff.types";
 import { DiffFileView } from "./diff-file.view";
 
 /**
@@ -12,8 +13,11 @@ export function DiffStreamView({
 	handlers,
 }: {
 	viewModel: DiffViewModel;
-	handlers: Pick<DiffViewHandlers, "onToggleViewed">;
+	handlers: Omit<DiffViewHandlers, "onToggleMode">;
 }) {
+	const drawn = (file: DiffFileViewModel) => (
+		<DiffFileView key={file.key} file={file} comments={viewModel.comments} handlers={handlers} />
+	);
 	return (
 		<ScrollArea
 			surface="panel"
@@ -23,17 +27,14 @@ export function DiffStreamView({
 			viewportClassName="flex flex-col"
 		>
 			<div className="flex flex-col gap-3 p-3 max-md:p-2">
-				{viewModel.files.map((file) => (
-					<DiffFileView key={file.key} file={file} handlers={handlers} />
-				))}
+				{viewModel.files.map(drawn)}
+				<OutdatedCommentsView comments={viewModel.comments} />
 				{viewModel.collapsedFiles.length > 0 && (
 					<section aria-label={viewModel.collapsedTitle} className="flex flex-col gap-3">
 						<h2 className="px-1 font-medium text-ink-muted text-xs uppercase tracking-wide">
 							{viewModel.collapsedTitle}
 						</h2>
-						{viewModel.collapsedFiles.map((file) => (
-							<DiffFileView key={file.key} file={file} handlers={handlers} />
-						))}
+						{viewModel.collapsedFiles.map(drawn)}
 					</section>
 				)}
 			</div>

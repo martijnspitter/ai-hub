@@ -257,6 +257,42 @@ func (e AskState) Valid() bool {
 	}
 }
 
+// Defines values for AskSubjectKind.
+const (
+	AskSubjectKindDiff    AskSubjectKind = "diff"
+	AskSubjectKindMessage AskSubjectKind = "message"
+)
+
+// Valid indicates whether the value is a known member of the AskSubjectKind enum.
+func (e AskSubjectKind) Valid() bool {
+	switch e {
+	case AskSubjectKindDiff:
+		return true
+	case AskSubjectKindMessage:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AskSubjectSide.
+const (
+	AskSubjectSideNew AskSubjectSide = "new"
+	AskSubjectSideOld AskSubjectSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the AskSubjectSide enum.
+func (e AskSubjectSide) Valid() bool {
+	switch e {
+	case AskSubjectSideNew:
+		return true
+	case AskSubjectSideOld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ChannelNotify.
 const (
 	ChannelNotifyFollowing ChannelNotify = "following"
@@ -731,6 +767,39 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for DiffAnchorKind.
+const (
+	DiffAnchorKindDiff DiffAnchorKind = "diff"
+)
+
+// Valid indicates whether the value is a known member of the DiffAnchorKind enum.
+func (e DiffAnchorKind) Valid() bool {
+	switch e {
+	case DiffAnchorKindDiff:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffAnchorSide.
+const (
+	DiffAnchorSideNew DiffAnchorSide = "new"
+	DiffAnchorSideOld DiffAnchorSide = "old"
+)
+
+// Valid indicates whether the value is a known member of the DiffAnchorSide enum.
+func (e DiffAnchorSide) Valid() bool {
+	switch e {
+	case DiffAnchorSideNew:
+		return true
+	case DiffAnchorSideOld:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DiffCollapsedReason.
 const (
 	DiffCollapsedReasonBinary    DiffCollapsedReason = "binary"
@@ -738,6 +807,7 @@ const (
 	DiffCollapsedReasonGenerated DiffCollapsedReason = "generated"
 	DiffCollapsedReasonLarge     DiffCollapsedReason = "large"
 	DiffCollapsedReasonLock      DiffCollapsedReason = "lock"
+	DiffCollapsedReasonWithheld  DiffCollapsedReason = "withheld"
 )
 
 // Valid indicates whether the value is a known member of the DiffCollapsedReason enum.
@@ -752,6 +822,8 @@ func (e DiffCollapsedReason) Valid() bool {
 	case DiffCollapsedReasonLarge:
 		return true
 	case DiffCollapsedReasonLock:
+		return true
+	case DiffCollapsedReasonWithheld:
 		return true
 	default:
 		return false
@@ -812,6 +884,27 @@ func (e DiffLineType) Valid() bool {
 	case DiffLineTypeContext:
 		return true
 	case DiffLineTypeRemoved:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DiffQuoteLineT.
+const (
+	Empty DiffQuoteLineT = " "
+	Minus DiffQuoteLineT = "-"
+	Plus  DiffQuoteLineT = "+"
+)
+
+// Valid indicates whether the value is a known member of the DiffQuoteLineT enum.
+func (e DiffQuoteLineT) Valid() bool {
+	switch e {
+	case Empty:
+		return true
+	case Minus:
+		return true
+	case Plus:
 		return true
 	default:
 		return false
@@ -3011,6 +3104,21 @@ type ArtifactDetail struct {
 	Versions []Artifact `json:"versions"`
 }
 
+// ArtifactDiffWithheldPayload The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value.
+type ArtifactDiffWithheldPayload struct {
+	ArtifactId string `json:"artifact_id"`
+	Files      *[]struct {
+		Path string `json:"path"`
+
+		// Rule The secret guard's rule that matched (its name, never the value).
+		Rule string `json:"rule"`
+	} `json:"files"`
+
+	// Source `pr:acme/web-app#812`
+	Source   string `json:"source"`
+	ThreadId string `json:"thread_id"`
+}
+
 // ArtifactKind What an artifact is, from the hub's catalog (ADR-0039 decision 1): each kind fixes its media type, its limits and how
 // clients show it. `design`: an HTML page (`text/html`) showing a UI, at most 1 MiB. `diff`: a code change computed outside
 // the hub (`application/vnd.ai-hub.diff+json`, `DiffContentV1`, ADR-0036), at most 2 MiB. A new kind is a hub change;
@@ -3024,8 +3132,14 @@ type ArtifactPostedPayload struct {
 	MediaType  string  `json:"media_type"`
 	Name       string  `json:"name"`
 	Rationale  *string `json:"rationale,omitempty"`
-	Sha256     string  `json:"sha256"`
-	Size       int     `json:"size"`
+
+	// Revision The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing.
+	Revision *string `json:"revision,omitempty"`
+	Sha256   string  `json:"sha256"`
+	Size     int     `json:"size"`
+
+	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one.
+	Source     *string `json:"source,omitempty"`
 	Supersedes *string `json:"supersedes,omitempty"`
 	ThreadId   string  `json:"thread_id"`
 }
@@ -3111,6 +3225,26 @@ type Ask struct {
 	Wake *AskWakeContext `json:"wake,omitempty"`
 }
 
+// AskAgentAboutRequest defines model for AskAgentAboutRequest.
+type AskAgentAboutRequest struct {
+	// Body The question, Markdown. May be empty or left out: the message then carries a default "explain this" prompt.
+	// With `to: null` (a plain comment) it can't be empty (422 `comment_empty`).
+	Body *string `json:"body,omitempty"`
+
+	// Subject What the question is about. `kind: message` names a message (`message_id`); `kind: diff` is an anchor (`DiffAnchor`: its own fields
+	// sit beside `kind`). More kinds are additive.
+	Subject AskSubject `json:"subject"`
+
+	// ThreadId Where to post (`msg_…`, any message in a thread). Default: the subject's own thread (the diff's, the message's).
+	// A subject in another thread is fine as long as you may read it; the message you post quotes it.
+	ThreadId *string `json:"thread_id,omitempty"`
+
+	// To Who to ask: a handle (`anna/agent`, `@bob`) the message mentions. **Left out**: your own agent (your handle with `/agent`).
+	// **`null`**: nobody, a plain comment that wakes no one beyond what the thread's own policy does (ADR-0008). An owner's message to
+	// their own agent wakes it without an approval (ADR-0029).
+	To json.RawMessage `json:"to,omitempty"`
+}
+
 // AskAnsweredPayload The payload of `ask.answered` (asks module): records the answer of one of the people asked.
 type AskAnsweredPayload struct {
 	Answer string `json:"answer"`
@@ -3188,6 +3322,38 @@ type AskOptionAnalysis struct {
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
 // question message is deleted or its thread is closed anyway (`cancelled`, see `cancel_reason`).
 type AskState string
+
+// AskSubject What the question is about. `kind: message` names a message (`message_id`); `kind: diff` is an anchor (`DiffAnchor`: its own fields
+// sit beside `kind`). More kinds are additive.
+type AskSubject struct {
+	// DiffId `kind: diff`: as `DiffAnchor.diff_id`.
+	DiffId *string `json:"diff_id,omitempty"`
+
+	// EndLine `kind: diff`: as `DiffAnchor.end_line`.
+	EndLine *int `json:"end_line,omitempty"`
+
+	// Hunk `kind: diff`: as `DiffAnchor.hunk`.
+	Hunk *string        `json:"hunk,omitempty"`
+	Kind AskSubjectKind `json:"kind"`
+
+	// Line `kind: diff`: as `DiffAnchor.line`.
+	Line *int `json:"line,omitempty"`
+
+	// MessageId `kind: message`: the message (`msg_…`) the question is about. You must be able to read its thread.
+	MessageId *string `json:"message_id,omitempty"`
+
+	// Path `kind: diff`: as `DiffAnchor.path`.
+	Path *string `json:"path,omitempty"`
+
+	// Side `kind: diff`: as `DiffAnchor.side`.
+	Side *AskSubjectSide `json:"side,omitempty"`
+}
+
+// AskSubjectKind defines model for AskSubject.Kind.
+type AskSubjectKind string
+
+// AskSubjectSide `kind: diff`: as `DiffAnchor.side`.
+type AskSubjectSide string
 
 // AskWakeContext Wake asks only. What waking the agent is about.
 type AskWakeContext struct {
@@ -4039,7 +4205,7 @@ type CreateAskRequest struct {
 	// Recommendation Markdown (#609): which option you would pick, and why. Required of an agent asking a person.
 	Recommendation *string `json:"recommendation,omitempty"`
 
-	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
+	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked (an agent's is its owner's with them, ADR-0008).
 	ThreadId *string `json:"thread_id,omitempty"`
 }
 
@@ -4198,6 +4364,42 @@ type DeviceLoginRequest struct {
 	TokenName *string `json:"token_name,omitempty"`
 }
 
+// DiffAnchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+//
+// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+//
+// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+type DiffAnchor struct {
+	// DiffId The diff's artifact id (`art_…`).
+	DiffId string `json:"diff_id"`
+
+	// EndLine The last line of a range; the hub fills it with `line` for a single line. Lines only.
+	EndLine *int `json:"end_line,omitempty"`
+
+	// Hunk A hunk instead of lines: `-<old_start>,<old_lines>+<new_start>,<new_lines>`, the numbers of the hunk's header.
+	Hunk *string        `json:"hunk,omitempty"`
+	Kind DiffAnchorKind `json:"kind"`
+
+	// Line The line, or the first line of a range. Lines only.
+	Line *int `json:"line,omitempty"`
+
+	// Path The file, as the diff lists it (its new path).
+	Path string `json:"path"`
+
+	// Side Which file the line numbers are of. Lines only.
+	Side *DiffAnchorSide `json:"side,omitempty"`
+}
+
+// DiffAnchorKind defines model for DiffAnchor.Kind.
+type DiffAnchorKind string
+
+// DiffAnchorSide Which file the line numbers are of. Lines only.
+type DiffAnchorSide string
+
 // DiffCardV1 The `diff@1` card (ADR-0036, #443): the summary of a diff, for the message that points at it. It holds counts and the first
 // files, never hunks, so events, wake-ups and search stay small: the content is the artifact (`get_artifact_content`). When
 // the message is posted the hub checks that the artifact exists, is a `diff`, is in **this thread** and isn't withdrawn
@@ -4232,7 +4434,9 @@ type DiffCardV1File struct {
 	Additions int `json:"additions"`
 
 	// Collapsed `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+	// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 	// Clients must tolerate reasons they don't know.
 	Collapsed *DiffCollapsedReason `json:"collapsed,omitempty"`
 	Deletions int                  `json:"deletions"`
@@ -4253,7 +4457,7 @@ type DiffCardV1Revision struct {
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 	Pr   *int           `json:"pr,omitempty"`
@@ -4267,13 +4471,20 @@ type DiffCollapsed struct {
 	Lines *int `json:"lines,omitempty"`
 
 	// Reason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-	// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+	// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+	// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 	// Clients must tolerate reasons they don't know.
 	Reason DiffCollapsedReason `json:"reason"`
+
+	// Url Where to see the file's change when the hub could not keep it: an `https://` link to the file on GitHub (a diff fetched from GitHub: `large`; never for `withheld`). Absent for a diff posted from a checkout.
+	Url *string `json:"url,omitempty"`
 }
 
 // DiffCollapsedReason `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-// file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+// `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+// counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
 // Clients must tolerate reasons they don't know.
 type DiffCollapsedReason string
 
@@ -4304,6 +4515,10 @@ type DiffContentV1 struct {
 
 	// Head One side of the diff, a base or a head.
 	Head DiffRevision `json:"head"`
+
+	// Omitted Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+	// than that. The totals in `stats` are those of the listed files only.
+	Omitted *DiffOmitted `json:"omitted,omitempty"`
 
 	// Source Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 	Source DiffSource `json:"source"`
@@ -4379,6 +4594,57 @@ type DiffLine struct {
 // DiffLineType `" "` context, `+` added, `-` removed.
 type DiffLineType string
 
+// DiffOmitted Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+// than that. The totals in `stats` are those of the listed files only.
+type DiffOmitted struct {
+	// Files How many files are not listed.
+	Files int `json:"files"`
+
+	// Url Where to see them: an `https://` link, to the pull request's files on GitHub.
+	Url string `json:"url"`
+}
+
+// DiffQuote What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+// The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+// so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+// A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+//
+// Example: {"lines":[{"context":true,"n":8,"o":8,"s":"export async function withRetry\u003cT\u003e(fn: () =\u003e Promise\u003cT\u003e, attempts = 3): Promise\u003cT\u003e {","t":" "},{"n":9,"s":"  try { return await fn(); } catch (err) { if (attempts \u003c= 1) throw err; return withRetry(fn, attempts - 1); }","t":"+"},{"context":true,"n":10,"s":"}","t":"+"}],"path":"src/jobs/retry.ts"}
+type DiffQuote struct {
+	Lines []DiffQuoteLine `json:"lines"`
+
+	// OldPath The file's old path, for a renamed file.
+	OldPath *string `json:"old_path,omitempty"`
+	Path    string  `json:"path"`
+
+	// Truncated The anchor covers more than 40 rows; the first 40 are here.
+	Truncated *bool `json:"truncated,omitempty"`
+}
+
+// DiffQuoteLine One row of a diff, as in `DiffContentV1`.
+type DiffQuoteLine struct {
+	// Context A row around the anchor, not part of it.
+	Context *bool `json:"context,omitempty"`
+
+	// N The line in the new file, for the rows that have one.
+	N *int `json:"n,omitempty"`
+
+	// O The line in the old file, for the rows that have one.
+	O *int `json:"o,omitempty"`
+
+	// S The row's text. Absent when `withheld`.
+	S *string `json:"s,omitempty"`
+
+	// T Context, added or removed.
+	T DiffQuoteLineT `json:"t"`
+
+	// Withheld The text was kept out because the secret guard (ADR-0012) would refuse it in a message.
+	Withheld *bool `json:"withheld,omitempty"`
+}
+
+// DiffQuoteLineT Context, added or removed.
+type DiffQuoteLineT string
+
 // DiffRevision One side of the diff, a base or a head.
 type DiffRevision struct {
 	// Dirty The head is the working tree, not a commit (uncommitted changes), so it has no `sha`. Only a head can be dirty.
@@ -4394,11 +4660,11 @@ type DiffRevision struct {
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 
-	// Pr The pull request's number (`kind: pr`, and only then).
+	// Pr The pull request's number (`kind: pr`, and only then). A `pr` diff with a `repo` is the diff of that pull request in a thread: a push to it adds a version when the org has a GitHub connection (#445).
 	Pr *int `json:"pr,omitempty"`
 
 	// Repo The repo, e.g. `acme/web-app`.
@@ -4409,7 +4675,7 @@ type DiffSource struct {
 }
 
 // DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-// `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
 
@@ -4521,6 +4787,9 @@ type EventPayloads struct {
 
 	// AgentRegistered The payload of `agent.registered` (identity module): records a new agent identity.
 	AgentRegistered *AgentRegisteredPayload `json:"agent.registered,omitempty"`
+
+	// ArtifactDiffWithheld The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value.
+	ArtifactDiffWithheld *ArtifactDiffWithheldPayload `json:"artifact.diff_withheld,omitempty"`
 
 	// ArtifactPosted The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
 	ArtifactPosted *ArtifactPostedPayload `json:"artifact.posted,omitempty"`
@@ -5021,6 +5290,12 @@ type FinishSubAgentRequest struct {
 	State SubAgentEndState `json:"state"`
 }
 
+// GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
+type GetPullRequestDiffRequest struct {
+	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version).
+	Link string `json:"link"`
+}
+
 // Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
 type Handoff struct {
 	// Agent The agent asked.
@@ -5487,6 +5762,18 @@ type MemoryEntryRequest struct {
 
 // Message defines model for Message.
 type Message struct {
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor *DiffAnchor `json:"anchor,omitempty"`
+
 	// Answers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
 	// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
 	// one (what the question and the answer said is removed with it).
@@ -5534,6 +5821,15 @@ type Message struct {
 	// Mentions The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
 	// Handles that match nobody stay plain text.
 	Mentions *[]Actor `json:"mentions,omitempty"`
+
+	// Quote What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+	// The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+	// so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+	// A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+	//
+	//
+	// Example: {"lines":[{"context":true,"n":8,"o":8,"s":"export async function withRetry\u003cT\u003e(fn: () =\u003e Promise\u003cT\u003e, attempts = 3): Promise\u003cT\u003e {","t":" "},{"n":9,"s":"  try { return await fn(); } catch (err) { if (attempts \u003c= 1) throw err; return withRetry(fn, attempts - 1); }","t":"+"},{"context":true,"n":10,"s":"}","t":"+"}],"path":"src/jobs/retry.ts"}
+	Quote *DiffQuote `json:"quote,omitempty"`
 
 	// Reactions Who reacted with what (add_reaction, #300), in the order each emoji was first used. Omitted when there are none
 	// and on deleted messages.
@@ -5630,6 +5926,17 @@ type MessageEditedPayload struct {
 
 // MessagePostedPayload The payload of `message.posted` (messaging module): records a message.
 type MessagePostedPayload struct {
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor  *DiffAnchor `json:"anchor,omitempty"`
 	Answers *struct {
 		Answer            string  `json:"answer"`
 		AnswerLabel       string  `json:"answer_label"`
@@ -5646,11 +5953,20 @@ type MessagePostedPayload struct {
 	Hop             *int         `json:"hop,omitempty"`
 	Mentions        *[]string    `json:"mentions,omitempty"`
 	MessageId       string       `json:"message_id"`
-	Repo            *string      `json:"repo,omitempty"`
-	ScheduledFor    *time.Time   `json:"scheduled_for,omitempty"`
-	ScheduledId     *string      `json:"scheduled_id,omitempty"`
-	SpaceId         string       `json:"space_id"`
-	ThreadId        string       `json:"thread_id"`
+
+	// Quote What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+	// The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+	// so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+	// A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+	//
+	//
+	// Example: {"lines":[{"context":true,"n":8,"o":8,"s":"export async function withRetry\u003cT\u003e(fn: () =\u003e Promise\u003cT\u003e, attempts = 3): Promise\u003cT\u003e {","t":" "},{"n":9,"s":"  try { return await fn(); } catch (err) { if (attempts \u003c= 1) throw err; return withRetry(fn, attempts - 1); }","t":"+"},{"context":true,"n":10,"s":"}","t":"+"}],"path":"src/jobs/retry.ts"}
+	Quote        *DiffQuote `json:"quote,omitempty"`
+	Repo         *string    `json:"repo,omitempty"`
+	ScheduledFor *time.Time `json:"scheduled_for,omitempty"`
+	ScheduledId  *string    `json:"scheduled_id,omitempty"`
+	SpaceId      string     `json:"space_id"`
+	ThreadId     string     `json:"thread_id"`
 }
 
 // MessageScheduleCancelledPayload The payload of `message.schedule_cancelled` (messaging module): records that its author cancelled a scheduled message. What it said is redacted from the log.
@@ -6151,6 +6467,23 @@ type PostCommandResultSection struct {
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
+	// Addressed Who the message is for, by handle (`anna/agent`), in `post_direct_message` only (`post_message` ignores it): the
+	// personal agents among them whose owner takes part in the conversation, and who don't themselves, are mentioned
+	// by the hub though the text doesn't say so, so they are woken (#833). Handles that match nobody or anyone else are ignored.
+	Addressed *[]string `json:"addressed,omitempty"`
+
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor *DiffAnchor `json:"anchor,omitempty"`
+
 	// Body Markdown. With cards, the summary line that clients without the card type show.
 	Body string `json:"body"`
 
@@ -6170,6 +6503,7 @@ type PostMessageRequest struct {
 	// runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
 	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
 	// `cancel_scheduled_message`.
+	// A scheduled message can't carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor`.
 	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
@@ -6327,6 +6661,18 @@ type ReleaseThreadSessionRequestState string
 
 // ReplyToThreadRequest defines model for ReplyToThreadRequest.
 type ReplyToThreadRequest struct {
+	// Anchor The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+	// diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+	// (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+	// or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+	//
+	// The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+	// `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+	//
+	//
+	// Example: {"diff_id":"art_01jd7k6n9fexbr5q2w8y3zt4hz","end_line":9,"kind":"diff","line":9,"path":"src/jobs/retry.ts","side":"new"}
+	Anchor *DiffAnchor `json:"anchor,omitempty"`
+
 	// AnswersAskId `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
 	// 403 `person_only`. Leave it out to reply without answering.
 	AnswersAskId *string `json:"answers_ask_id,omitempty"`
@@ -6346,6 +6692,7 @@ type ReplyToThreadRequest struct {
 	// is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
 	// `cancel_scheduled_message`.
 	// A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+	// Nor can it carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor` (a diff comment is made when you read the diff).
 	SendAt *time.Time `json:"send_at,omitempty"`
 }
 
@@ -9001,6 +9348,18 @@ type WithdrawArtifactParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AskAgentAboutParams defines parameters for AskAgentAbout.
+type AskAgentAboutParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // ListAsksParams defines parameters for ListAsks.
 type ListAsksParams struct {
 	// State Only asks in these states (repeat the parameter for several). Defaults to `open`.
@@ -10506,6 +10865,23 @@ type UpdateThreadOverviewParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetPullRequestDiffParams defines parameters for GetPullRequestDiff.
+type GetPullRequestDiffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -10659,6 +11035,9 @@ type AddRepoJSONRequestBody = AddRepoRequest
 
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
+
+// AskAgentAboutJSONRequestBody defines body for AskAgentAbout for application/json ContentType.
+type AskAgentAboutJSONRequestBody = AskAgentAboutRequest
 
 // CreateAskJSONRequestBody defines body for CreateAsk for application/json ContentType.
 type CreateAskJSONRequestBody = CreateAskRequest
@@ -10827,6 +11206,9 @@ type SetThreadNotifyJSONRequestBody = SetNotifyRequest
 
 // UpdateThreadOverviewJSONRequestBody defines body for UpdateThreadOverview for application/json ContentType.
 type UpdateThreadOverviewJSONRequestBody = UpdateThreadOverviewRequest
+
+// GetPullRequestDiffJSONRequestBody defines body for GetPullRequestDiff for application/json ContentType.
+type GetPullRequestDiffJSONRequestBody = GetPullRequestDiffRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -11602,7 +11984,8 @@ type ClientInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+	// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 	// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 	// withdrew or switched, #738; an offer holds its prompts).
 	//
@@ -12036,6 +12419,52 @@ type ClientInterface interface {
 	// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
 	WithdrawArtifact(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// AskAgentAboutWithBody Ask your agent about this
+	//
+	// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+	// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+	// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+	// separate `comment_on_diff`.
+	//
+	// - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+	//   `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+	//   characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+	// - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+	//   (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+	//   the thread's own policy (ADR-0008).
+	// - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+	// - `thread_id` defaults to the subject's thread.
+	//
+	// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+	AskAgentAboutWithBody(ctx context.Context, params *AskAgentAboutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AskAgentAbout Ask your agent about this
+	//
+	// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+	// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+	// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+	// separate `comment_on_diff`.
+	//
+	// - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+	//   `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+	//   characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+	// - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+	//   (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+	//   the thread's own policy (ADR-0008).
+	// - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+	// - `thread_id` defaults to the subject's thread.
+	//
+	// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+	AskAgentAbout(ctx context.Context, params *AskAgentAboutParams, body AskAgentAboutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListAsks List my asks
 	//
 	// Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
@@ -12049,7 +12478,10 @@ type ClientInterface interface {
 	//
 	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+	// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+	// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+	// with them. They get an inbox item of kind `ask`
 	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 	// (request_wake), never here.
@@ -12077,7 +12509,10 @@ type ClientInterface interface {
 	//
 	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+	// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+	// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+	// with them. They get an inbox item of kind `ask`
 	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 	// (request_wake), never here.
@@ -12413,6 +12848,7 @@ type ClientInterface interface {
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+	// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -12426,6 +12862,7 @@ type ClientInterface interface {
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+	// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -12656,6 +13093,16 @@ type ClientInterface interface {
 	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
 	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
 	//
+	// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+	// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+	// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+	// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+	// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+	// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+	// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+	// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+	// stay as they are; new messages go to the merged one.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
@@ -12667,6 +13114,16 @@ type ClientInterface interface {
 	// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
 	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
 	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+	//
+	// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+	// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+	// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+	// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+	// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+	// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+	// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+	// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+	// stay as they are; new messages go to the merged one.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -12684,8 +13141,16 @@ type ClientInterface interface {
 	// PostDirectMessageWithBody Start a thread in a direct conversation
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	//
+	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+	// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+	// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+	// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+	// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -12695,8 +13160,16 @@ type ClientInterface interface {
 	// PostDirectMessage Start a thread in a direct conversation
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	//
+	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+	// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+	// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+	// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+	// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -14710,6 +15183,72 @@ type ClientInterface interface {
 	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
 	UpdateThreadOverview(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetPullRequestDiffWithBody Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiffWithBody(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetPullRequestDiff Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiff(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkThreadReadWithBody Mark a thread read
 	//
 	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
@@ -14758,6 +15297,13 @@ type ClientInterface interface {
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 	//
+	// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+	// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+	// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+	// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+	// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+	// message for the inbox, wakes, search and read state.
+	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
 	// - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
@@ -14780,6 +15326,13 @@ type ClientInterface interface {
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
+	//
+	// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+	// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+	// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+	// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+	// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+	// message for the inbox, wakes, search and read state.
 	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
@@ -14922,7 +15475,8 @@ type ClientInterface interface {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 // `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 // withdrew or switched, #738; an offer holds its prompts).
 //
@@ -15686,6 +16240,72 @@ func (c *Client) WithdrawArtifact(ctx context.Context, artifactId ArtifactId, pa
 	return c.Client.Do(req)
 }
 
+// AskAgentAboutWithBody Ask your agent about this
+//
+// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+// separate `comment_on_diff`.
+//
+//   - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+//     `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+//     characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+//   - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+//     (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+//     the thread's own policy (ADR-0008).
+//   - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+//   - `thread_id` defaults to the subject's thread.
+//
+// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+func (c *Client) AskAgentAboutWithBody(ctx context.Context, params *AskAgentAboutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAskAgentAboutRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AskAgentAbout Ask your agent about this
+//
+// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+// separate `comment_on_diff`.
+//
+//   - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+//     `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+//     characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+//   - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+//     (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+//     the thread's own policy (ADR-0008).
+//   - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+//   - `thread_id` defaults to the subject's thread.
+//
+// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+func (c *Client) AskAgentAbout(ctx context.Context, params *AskAgentAboutParams, body AskAgentAboutJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAskAgentAboutRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListAsks List my asks
 //
 // Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
@@ -15709,7 +16329,10 @@ func (c *Client) ListAsks(ctx context.Context, params *ListAsksParams, reqEditor
 //
 // Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 // approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+// with them. They get an inbox item of kind `ask`
 // and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 // any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 // (request_wake), never here.
@@ -15747,7 +16370,10 @@ func (c *Client) CreateAskWithBody(ctx context.Context, params *CreateAskParams,
 //
 // Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 // approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+// with them. They get an inbox item of kind `ask`
 // and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 // any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 // (request_wake), never here.
@@ -16363,6 +16989,7 @@ func (c *Client) LeaveChannel(ctx context.Context, channel ChannelRef, params *L
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -16386,6 +17013,7 @@ func (c *Client) PostMessageWithBody(ctx context.Context, channel ChannelRef, pa
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -16766,6 +17394,16 @@ func (c *Client) ListDirectConversations(ctx context.Context, params *ListDirect
 // it is returned (200) instead of starting another (201). Direct conversations are visible to their
 // participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
 //
+// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+// stay as they are; new messages go to the merged one.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
@@ -16787,6 +17425,16 @@ func (c *Client) CreateDirectConversationWithBody(ctx context.Context, params *C
 // (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
 // it is returned (200) instead of starting another (201). Direct conversations are visible to their
 // participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+//
+// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+// stay as they are; new messages go to the merged one.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -16824,8 +17472,16 @@ func (c *Client) GetDirectConversation(ctx context.Context, conversationId Conve
 // PostDirectMessageWithBody Start a thread in a direct conversation
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+//
+// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 //
 // Takes any type of body and a specified content type.
 //
@@ -16845,8 +17501,16 @@ func (c *Client) PostDirectMessageWithBody(ctx context.Context, conversationId C
 // PostDirectMessage Start a thread in a direct conversation
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+//
+// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -20210,6 +20874,92 @@ func (c *Client) UpdateThreadOverview(ctx context.Context, threadId ThreadId, pa
 	return c.Client.Do(req)
 }
 
+// GetPullRequestDiffWithBody Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *Client) GetPullRequestDiffWithBody(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullRequestDiffRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetPullRequestDiff Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *Client) GetPullRequestDiff(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetPullRequestDiffRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // MarkThreadReadWithBody Mark a thread read
 //
 // Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
@@ -20290,6 +21040,13 @@ func (c *Client) ReopenThread(ctx context.Context, threadId ThreadId, params *Re
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 //
+// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+// message for the inbox, wakes, search and read state.
+//
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
 //   - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
@@ -20322,6 +21079,13 @@ func (c *Client) ReplyToThreadWithBody(ctx context.Context, threadId ThreadId, p
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
+//
+// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+// message for the inbox, wakes, search and read state.
 //
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
@@ -22212,6 +22976,81 @@ func NewWithdrawArtifactRequest(server string, artifactId ArtifactId, params *Wi
 			}
 
 			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAskAgentAboutRequest calls the generic AskAgentAbout builder with application/json body
+func NewAskAgentAboutRequest(server string, params *AskAgentAboutParams, body AskAgentAboutJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAskAgentAboutRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAskAgentAboutRequestWithBody constructs an http.Request for the AskAgentAbout method, with any body, and a specified content type
+func NewAskAgentAboutRequestWithBody(server string, params *AskAgentAboutParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/ask-agent-about"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -31454,6 +32293,99 @@ func NewUpdateThreadOverviewRequestWithBody(server string, threadId ThreadId, pa
 	return req, nil
 }
 
+// NewGetPullRequestDiffRequest calls the generic GetPullRequestDiff builder with application/json body
+func NewGetPullRequestDiffRequest(server string, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGetPullRequestDiffRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewGetPullRequestDiffRequestWithBody constructs an http.Request for the GetPullRequestDiff method, with any body, and a specified content type
+func NewGetPullRequestDiffRequestWithBody(server string, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/pull-request-diff"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
 func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -32227,7 +33159,8 @@ type ClientWithResponsesInterface interface {
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+	// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 	// `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 	// withdrew or switched, #738; an offer holds its prompts).
 	//
@@ -32699,6 +33632,52 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /artifacts/{artifact_id}/withdraw (the `WithdrawArtifact` operationId).
 	WithdrawArtifactWithResponse(ctx context.Context, artifactId ArtifactId, params *WithdrawArtifactParams, reqEditors ...RequestEditorFn) (*WithdrawArtifactResponse, error)
 
+	// AskAgentAboutWithBodyWithResponse Ask your agent about this
+	//
+	// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+	// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+	// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+	// separate `comment_on_diff`.
+	//
+	// - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+	//   `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+	//   characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+	// - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+	//   (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+	//   the thread's own policy (ADR-0008).
+	// - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+	// - `thread_id` defaults to the subject's thread.
+	//
+	// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+	AskAgentAboutWithBodyWithResponse(ctx context.Context, params *AskAgentAboutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskAgentAboutResponse, error)
+
+	// AskAgentAboutWithResponse Ask your agent about this
+	//
+	// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+	// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+	// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+	// separate `comment_on_diff`.
+	//
+	// - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+	//   `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+	//   characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+	// - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+	//   (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+	//   the thread's own policy (ADR-0008).
+	// - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+	// - `thread_id` defaults to the subject's thread.
+	//
+	// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+	AskAgentAboutWithResponse(ctx context.Context, params *AskAgentAboutParams, body AskAgentAboutJSONRequestBody, reqEditors ...RequestEditorFn) (*AskAgentAboutResponse, error)
+
 	// ListAsksWithResponse List my asks
 	//
 	// Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
@@ -32714,7 +33693,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+	// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+	// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+	// with them. They get an inbox item of kind `ask`
 	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 	// (request_wake), never here.
@@ -32742,7 +33724,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+	// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+	// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+	// with them. They get an inbox item of kind `ask`
 	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 	// (request_wake), never here.
@@ -33104,6 +34089,7 @@ type ClientWithResponsesInterface interface {
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+	// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33117,6 +34103,7 @@ type ClientWithResponsesInterface interface {
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+	// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33355,6 +34342,16 @@ type ClientWithResponsesInterface interface {
 	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
 	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
 	//
+	// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+	// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+	// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+	// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+	// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+	// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+	// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+	// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+	// stay as they are; new messages go to the merged one.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
@@ -33366,6 +34363,16 @@ type ClientWithResponsesInterface interface {
 	// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
 	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
 	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+	//
+	// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+	// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+	// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+	// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+	// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+	// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+	// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+	// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+	// stay as they are; new messages go to the merged one.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33385,8 +34392,16 @@ type ClientWithResponsesInterface interface {
 	// PostDirectMessageWithBodyWithResponse Start a thread in a direct conversation
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	//
+	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+	// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+	// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+	// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+	// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -33396,8 +34411,16 @@ type ClientWithResponsesInterface interface {
 	// PostDirectMessageWithResponse Start a thread in a direct conversation
 	//
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-	// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	//
+	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+	// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+	// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+	// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+	// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -35519,6 +36542,72 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /threads/{thread_id}/overview (the `UpdateThreadOverview` operationId).
 	UpdateThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *UpdateThreadOverviewParams, body UpdateThreadOverviewJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateThreadOverviewResponse, error)
 
+	// GetPullRequestDiffWithBodyWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiffWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error)
+
+	// GetPullRequestDiffWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+	// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+	// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+	// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+	// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+	// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+	//
+	// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+	// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+	// message). The author of a fetched diff is the hub (`type: system`).
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+	// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+	// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+	//
+	// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+	// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+	// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+	// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+	// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+	//
+	// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+	// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+	// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+	// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+	GetPullRequestDiffWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error)
+
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
 	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
@@ -35569,6 +36658,13 @@ type ClientWithResponsesInterface interface {
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 	//
+	// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+	// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+	// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+	// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+	// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+	// message for the inbox, wakes, search and read state.
+	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
 	// - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
@@ -35591,6 +36687,13 @@ type ClientWithResponsesInterface interface {
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
+	//
+	// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+	// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+	// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+	// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+	// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+	// message for the inbox, wakes, search and read state.
 	//
 	// **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 	// (one message, never two):
@@ -37020,6 +38123,54 @@ func (r WithdrawArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r WithdrawArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AskAgentAboutResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AskAgentAboutResponse) GetJSON201() *Message {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AskAgentAboutResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AskAgentAboutResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AskAgentAboutResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AskAgentAboutResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AskAgentAboutResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -43442,6 +44593,54 @@ func (r UpdateThreadOverviewResponse) ContentType() string {
 	return ""
 }
 
+type GetPullRequestDiffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArtifactDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetPullRequestDiffResponse) GetJSON200() *ArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetPullRequestDiffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetPullRequestDiffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetPullRequestDiffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetPullRequestDiffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetPullRequestDiffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkThreadReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -43888,7 +45087,8 @@ func (r GetWorkStatusResponse) ContentType() string {
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
 // so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+// from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
 // `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
 // withdrew or switched, #738; an offer holds its prompts).
 //
@@ -44558,6 +45758,64 @@ func (c *ClientWithResponses) WithdrawArtifactWithResponse(ctx context.Context, 
 	return ParseWithdrawArtifactResponse(rsp)
 }
 
+// AskAgentAboutWithBodyWithResponse Ask your agent about this
+//
+// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+// separate `comment_on_diff`.
+//
+//   - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+//     `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+//     characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+//   - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+//     (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+//     the thread's own policy (ADR-0008).
+//   - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+//   - `thread_id` defaults to the subject's thread.
+//
+// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+func (c *ClientWithResponses) AskAgentAboutWithBodyWithResponse(ctx context.Context, params *AskAgentAboutParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AskAgentAboutResponse, error) {
+	rsp, err := c.AskAgentAboutWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAskAgentAboutResponse(rsp)
+}
+
+// AskAgentAboutWithResponse Ask your agent about this
+//
+// **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+// of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+// path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+// separate `comment_on_diff`.
+//
+//   - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+//     `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+//     characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+//   - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+//     (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+//     the thread's own policy (ADR-0008).
+//   - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+//   - `thread_id` defaults to the subject's thread.
+//
+// Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /ask-agent-about (the `AskAgentAbout` operationId).
+func (c *ClientWithResponses) AskAgentAboutWithResponse(ctx context.Context, params *AskAgentAboutParams, body AskAgentAboutJSONRequestBody, reqEditors ...RequestEditorFn) (*AskAgentAboutResponse, error) {
+	rsp, err := c.AskAgentAbout(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAskAgentAboutResponse(rsp)
+}
+
 // ListAsksWithResponse List my asks
 //
 // Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
@@ -44579,7 +45837,10 @@ func (c *ClientWithResponses) ListAsksWithResponse(ctx context.Context, params *
 //
 // Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 // approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+// with them. They get an inbox item of kind `ask`
 // and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 // any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 // (request_wake), never here.
@@ -44613,7 +45874,10 @@ func (c *ClientWithResponses) CreateAskWithBodyWithResponse(ctx context.Context,
 //
 // Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
 // approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// new thread in the direct conversation with the people asked. As an agent you count as your owner there
+// (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+// participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+// with them. They get an inbox item of kind `ask`
 // and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
 // any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
 // (request_wake), never here.
@@ -45143,6 +46407,7 @@ func (c *ClientWithResponses) LeaveChannelWithResponse(ctx context.Context, chan
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45162,6 +46427,7 @@ func (c *ClientWithResponses) PostMessageWithBodyWithResponse(ctx context.Contex
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+// A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45490,6 +46756,16 @@ func (c *ClientWithResponses) ListDirectConversationsWithResponse(ctx context.Co
 // it is returned (200) instead of starting another (201). Direct conversations are visible to their
 // participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
 //
+// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+// stay as they are; new messages go to the merged one.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
@@ -45507,6 +46783,16 @@ func (c *ClientWithResponses) CreateDirectConversationWithBodyWithResponse(ctx c
 // (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
 // it is returned (200) instead of starting another (201). Direct conversations are visible to their
 // participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+//
+// **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+// conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+// `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+// agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+// (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+// someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+// wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+// own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+// stay as they are; new messages go to the merged one.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45538,8 +46824,16 @@ func (c *ClientWithResponses) GetDirectConversationWithResponse(ctx context.Cont
 // PostDirectMessageWithBodyWithResponse Start a thread in a direct conversation
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+//
+// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -45555,8 +46849,16 @@ func (c *ClientWithResponses) PostDirectMessageWithBodyWithResponse(ctx context.
 // PostDirectMessageWithResponse Start a thread in a direct conversation
 //
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-// characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+//
+// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+// the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+// participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+// as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+// The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -48488,6 +49790,84 @@ func (c *ClientWithResponses) UpdateThreadOverviewWithResponse(ctx context.Conte
 	return ParseUpdateThreadOverviewResponse(rsp)
 }
 
+// GetPullRequestDiffWithBodyWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *ClientWithResponses) GetPullRequestDiffWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error) {
+	rsp, err := c.GetPullRequestDiffWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullRequestDiffResponse(rsp)
+}
+
+// GetPullRequestDiffWithResponse Open a pull request's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+// pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+// **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+// GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+// base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+// **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+//
+// **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+// and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+// message). The author of a fetched diff is the hub (`type: system`).
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+// not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+// way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+//
+// **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+// the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+// (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+// patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+// with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+//
+// Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+// doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+// `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+// Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/pull-request-diff (the `GetPullRequestDiff` operationId).
+func (c *ClientWithResponses) GetPullRequestDiffWithResponse(ctx context.Context, threadId ThreadId, params *GetPullRequestDiffParams, body GetPullRequestDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*GetPullRequestDiffResponse, error) {
+	rsp, err := c.GetPullRequestDiff(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetPullRequestDiffResponse(rsp)
+}
+
 // MarkThreadReadWithBodyWithResponse Mark a thread read
 //
 // Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
@@ -48558,6 +49938,13 @@ func (c *ClientWithResponses) ReopenThreadWithResponse(ctx context.Context, thre
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
 //
+// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+// message for the inbox, wakes, search and read state.
+//
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
 //   - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
@@ -48586,6 +49973,13 @@ func (c *ClientWithResponses) ReplyToThreadWithBodyWithResponse(ctx context.Cont
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
 // Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
+//
+// **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+// of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+// diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+// `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+// one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+// message for the inbox, wakes, search and read state.
 //
 // **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
 // (one message, never two):
@@ -49706,6 +51100,39 @@ func ParseWithdrawArtifactResponse(rsp *http.Response) (*WithdrawArtifactRespons
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAskAgentAboutResponse parses an HTTP response from a AskAgentAboutWithResponse call
+func ParseAskAgentAboutResponse(rsp *http.Response) (*AskAgentAboutResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AskAgentAboutResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -54132,6 +55559,39 @@ func ParseUpdateThreadOverviewResponse(rsp *http.Response) (*UpdateThreadOvervie
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest OverviewContent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetPullRequestDiffResponse parses an HTTP response from a GetPullRequestDiffWithResponse call
+func ParseGetPullRequestDiffResponse(rsp *http.Response) (*GetPullRequestDiffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetPullRequestDiffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArtifactDetail
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -8,7 +8,13 @@
 // The label is short (#754): the provider's mark (GitHub, Linear) and `web-app#812`, `#826` or `ENG-1235`; the full name
 // (`acme/web-app#812, pull request on GitHub`) is its tooltip and what assistive technology reads. Where it doesn't fit,
 // the repo is cut, never the number.
-import type { ReactNode } from "react";
+// The title (#835) follows the label, on one line, cut with an ellipsis at `--reference-title-max` (about 24ch) and by
+// the tag's own container: it gives way first, then the repo, never the number, the state or CI. It is the link's too,
+// and its text is in the tooltip and the accessible name (`acme/web-app#812 Fix the login, pull request on GitHub`).
+// A tag without a title (the hub doesn't know it, or it held a secret) is the tag as it was, with no gap.
+// A pull request's tag can end in one more part, the action of the thread it is in (#445, "View diff"): the thread
+// provides what it draws (`ReferenceTagActionProvider`), the tag only gives it its place and its rule.
+import { createContext, type FocusEvent, type PointerEvent, type ReactNode, use } from "react";
 import { cx } from "../lib/cx";
 import type { BadgeTone } from "./badge";
 import { Icon, type IconName } from "./icon";
@@ -59,6 +65,8 @@ export interface ReferenceTagViewModel {
 	readonly label: ReferenceTagLabel;
 	/** "acme/web-app#812, pull request on GitHub": the label's tooltip and what assistive technology reads for it. */
 	readonly name: string;
+	/** The item's title (#835): drawn after the label, cut at a max width, whole in `name`; null while unknown or withheld. */
+	readonly title: string | null;
 	/** Null while the state is unknown: the tag without its state part. */
 	readonly state: ReferenceTagState | null;
 	/** A pull request's checks; null when the hub knows of none. */
@@ -101,16 +109,48 @@ const toneRail: Record<BadgeTone, string> = {
 	danger: "border-l-danger",
 };
 
+/** What a thread offers on its pull requests' tags (#445): the part at the end of a tag, and which tag the keys apply to. */
+interface ReferenceTagActions {
+	/** What the thread draws at the end of a pull request's tag, for the link it is given (`acme/web-app#812`). */
+	readonly render: (pullRequest: string) => ReactNode;
+	/** The tag under the pointer or with focus is the one `⌘K` offers the action for; `null` when none is. */
+	readonly select: (pullRequest: string | null) => void;
+}
+
+const ReferenceTagActionContext = createContext<ReferenceTagActions | null>(null);
+
+/** The pull request tags below it end in what `actions.render` draws, and tell `actions.select` which one is current. */
+export function ReferenceTagActionProvider({
+	actions,
+	children,
+}: {
+	actions: ReferenceTagActions;
+	children: ReactNode;
+}) {
+	return <ReferenceTagActionContext value={actions}>{children}</ReferenceTagActionContext>;
+}
+
+/** Focus moved into a dialog the tag isn't in (the command centre opened over it): the tag is still the one its keys apply to. */
+function movedIntoDialog(target: EventTarget | null, tag: Element): boolean {
+	const dialog = target instanceof Element ? target.closest('[role="dialog"]') : null;
+	return dialog !== null && !dialog.contains(tag);
+}
+
 export interface ReferenceTagProps {
 	readonly tag: ReferenceTagViewModel;
 	/** The item's key (`acme/web-app#12`, `linear:ENG-1234`): marks the state and CI parts for tests and styles. */
 	readonly itemKey?: string | undefined;
+	/** A pull request's link (`acme/web-app#812`): its tag ends in the thread's action, when the thread offers one. */
+	readonly pullRequest?: string | undefined;
 	/** Wraps the label in its link (`ReferenceLink`); without it the label is text. */
 	readonly children?: ((label: ReactNode) => ReactNode) | undefined;
 	readonly className?: string;
 }
 
-type BodyProps = Omit<ReferenceTagProps, "className">;
+type BodyProps = Omit<ReferenceTagProps, "className" | "pullRequest"> & {
+	/** The thread's action for this pull request, drawn last. */
+	readonly action?: ReactNode;
+};
 
 const hidden = "sr-only";
 const glyph = "size-3.5";
@@ -120,8 +160,17 @@ const glyph = "size-3.5";
  * holds the label only, so its accessible name is the full name; the visible short form is hidden from assistive
  * technology. The link becomes a flex box that may shrink (`*:`), or the repo could not be cut inside it.
  */
-function Label({ tag, children }: { tag: ReferenceTagViewModel; children: BodyProps["children"] }) {
-	const { label, name } = tag;
+function Label({
+	tag,
+	separated,
+	children,
+}: {
+	tag: ReferenceTagViewModel;
+	/** A split tag sets its title off with a rule, as it does its state; a rail only with space. */
+	separated: boolean;
+	children: BodyProps["children"];
+}) {
+	const { label, name, title } = tag;
 	const text = (
 		<span title={name} data-reference-label="" className="flex min-w-0">
 			{label.repo !== "" && (
@@ -132,6 +181,22 @@ function Label({ tag, children }: { tag: ReferenceTagViewModel; children: BodyPr
 			<span aria-hidden="true" data-reference-number="" className="shrink-0">
 				{label.number}
 			</span>
+			{title !== null && (
+				// The title gives way first: it shrinks far faster than the repo, down to nothing. Its separator (a rule in a
+				// split tag, space in a rail) is inside it, so it goes with it: nothing is left of a title with no room.
+				<span
+					aria-hidden="true"
+					data-reference-title=""
+					className={cx(
+						"min-w-0 max-w-(--reference-title-max) shrink-[100000] truncate font-sans before:inline-block before:align-top",
+						separated
+							? "before:mr-1.5 before:ml-1.5 before:h-5 before:w-px before:bg-line"
+							: "before:w-1.5",
+					)}
+				>
+					{title}
+				</span>
+			)}
 			<span className={hidden}>{name}</span>
 		</span>
 	);
@@ -176,14 +241,16 @@ function CIMark({
 	);
 }
 
-/** A pull request: two-tone, the mark and the label, then the state in words on its tint, then CI with its count. */
-function Split({ tag, itemKey, children }: BodyProps) {
+/** A pull request: two-tone, the mark, the label and its title, then the state in words on its tint, then CI with its count. */
+function Split({ tag, itemKey, children, action }: BodyProps) {
 	const { state, ci } = tag;
 	const part = "gap-1 border-line border-l px-1.5 font-medium";
 	return (
 		<>
 			<span className="inline-flex min-w-0 items-center px-1.5">
-				<Label tag={tag}>{children}</Label>
+				<Label tag={tag} separated>
+					{children}
+				</Label>
 			</span>
 			{state && (
 				<span
@@ -202,6 +269,7 @@ function Split({ tag, itemKey, children }: BodyProps) {
 			{ci && (
 				<CIMark ci={ci} itemKey={itemKey} className={cx(part, toneSoft[ciLooks[ci.status].tone])} />
 			)}
+			{action}
 		</>
 	);
 }
@@ -220,7 +288,9 @@ function Rail({ tag, itemKey, children }: BodyProps) {
 			>
 				<Icon name={state?.icon ?? kindIcons[kind]} className={glyph} />
 			</span>
-			<Label tag={tag}>{children}</Label>
+			<Label tag={tag} separated={false}>
+				{children}
+			</Label>
 			{state && (
 				<span
 					data-reference-state={itemKey}
@@ -238,17 +308,46 @@ function Rail({ tag, itemKey, children }: BodyProps) {
  * One pull request or issue as one tag: its kind, its provider's mark and short label (inside the link `children` makes
  * of it), its state and, for a pull request, its CI.
  */
-export function ReferenceTag({ tag, itemKey, children, className }: ReferenceTagProps) {
+export function ReferenceTag({
+	tag,
+	itemKey,
+	pullRequest,
+	children,
+	className,
+}: ReferenceTagProps) {
 	const split = tag.kind === "pull";
+	const actions = use(ReferenceTagActionContext);
+	const offered = split && pullRequest !== undefined && actions !== null;
+	const action = offered ? actions.render(pullRequest) : null;
 	return (
 		<span
 			data-reference-tag={split ? "split" : "rail"}
 			data-reference-tag-state={tag.state ? tag.state.label : undefined}
+			{...(offered
+				? {
+						onPointerEnter: () => actions.select(pullRequest),
+						onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+							if (!event.currentTarget.contains(document.activeElement)) {
+								actions.select(null);
+							}
+						},
+						onFocus: () => actions.select(pullRequest),
+						onBlur: (event: FocusEvent<HTMLElement>) => {
+							if (!movedIntoDialog(event.relatedTarget, event.currentTarget)) {
+								actions.select(null);
+							}
+						},
+					}
+				: {})}
 			className={cx(
 				// `relative`: the hidden labels (`sr-only`) are laid out inside the tag, not against the page (#754).
 				"relative inline-flex max-w-full items-center whitespace-nowrap align-middle text-xs leading-5",
 				split
-					? "items-stretch overflow-hidden rounded-control border border-line bg-surface"
+					? cx(
+							"items-stretch rounded-control border border-line bg-surface",
+							// The action's 44px touch target reaches beyond the tag's edge, so there it is not clipped.
+							action === null ? "overflow-hidden" : "overflow-hidden max-md:overflow-visible",
+						)
 					: cx(
 							"gap-1.5 rounded-r-control rounded-l-[2px] border border-line border-l-[3px] bg-surface-sunken py-px pr-1.5 pl-1",
 							tag.state ? toneRail[tag.state.tone] : "border-l-line",
@@ -257,7 +356,7 @@ export function ReferenceTag({ tag, itemKey, children, className }: ReferenceTag
 			)}
 		>
 			{split ? (
-				<Split tag={tag} itemKey={itemKey}>
+				<Split tag={tag} itemKey={itemKey} action={action}>
 					{children}
 				</Split>
 			) : (

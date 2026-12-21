@@ -474,7 +474,9 @@ test("⌘K → Review a pull request offers the thread's pull requests with stat
 	const pr = picks.getByRole("button", { name: /acme\/web-app#812/ });
 	await expect(pr).toContainText("Open");
 	await expect(pr).toContainText("CI failed · 2 of 5");
-	await expect(pr).toContainText("Fix the login redirect");
+	// The title is in the tag (#835), once, not on a line under it.
+	await expect(pr.locator("[data-reference-title]")).toHaveText("Fix the login redirect");
+	await expect(pr.getByText("Fix the login redirect", { exact: true })).toHaveCount(1);
 	await expect(picks.getByRole("button")).toHaveCount(1); // the issue is left out: it takes a pull request
 	await page.screenshot({ path: screenshotPath("732-reference-picker.png") });
 

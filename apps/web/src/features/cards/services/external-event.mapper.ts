@@ -106,6 +106,7 @@ function tagOf(
 	label: string,
 	url: string | null,
 	ci: ReferenceTagCI | null,
+	title: string | null,
 ): ExternalEventTag {
 	const linear = data.source === "linear";
 	const status = linear ? (text(data.status) ?? text(data.change)) : null;
@@ -118,6 +119,7 @@ function tagOf(
 		status,
 		stateType: null,
 		ci: null,
+		title,
 	});
 	const reference = url
 		? linear
@@ -157,6 +159,8 @@ export function toExternalEventV1(data: unknown, key: string, body = ""): CardVi
 		!linear && isKeyOf(ciChanges, data.change) && data.kind === "pull_request"
 			? ciEvent(ciChanges[data.change], body)
 			: null;
+	const title =
+		!withheld && typeof data.title === "string" && data.title !== "" ? data.title : null;
 	const drawn = linear
 		? linearEvent(fields, label)
 		: {
@@ -178,8 +182,9 @@ export function toExternalEventV1(data: unknown, key: string, body = ""): CardVi
 		icon: linear || data.kind === "issue" ? "issue" : "pullRequest",
 		...drawn,
 		// A comment has no state of its own: its line names the issue, and its title links to it.
-		tag: drawn.comment ? null : tagOf(fields, label, url, ci?.ci ?? null),
-		title: !withheld && typeof data.title === "string" && data.title !== "" ? data.title : null,
+		tag: drawn.comment ? null : tagOf(fields, label, url, ci?.ci ?? null, title),
+		// The tag carries the title (#835); a comment has no tag, so its title stays a line under it, linked to its issue.
+		title: drawn.comment ? title : null,
 		withheld: withheld ? translate("card.external.withheld") : null,
 		url,
 	};

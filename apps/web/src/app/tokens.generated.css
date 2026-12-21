@@ -36,6 +36,7 @@
 	--color-sidebar: var(--color-canvas);
 	--size-side-panel: 18rem;
 	--size-diff-panel: 35rem;
+	--reference-title-max: 24ch;
 
 	--color-canvas: oklch(0.968 0.006 262);
 	--color-surface: oklch(1 0 262);

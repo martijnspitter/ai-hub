@@ -1,10 +1,12 @@
-import { DiffHunkView } from "@/features/diff-code";
+import { CommentedHunkView } from "@/features/anchored-comments";
 import { cx } from "@/shared/lib/cx";
 import { Icon } from "@/shared/ui/icon";
 import { LazyRegion } from "@/shared/ui/lazy-region";
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { ScrollIntoViewWhen } from "@/shared/ui/scroll-into-view";
-import type { DiffFileViewModel, DiffViewHandlers } from "../types/diff.types";
+import type { DiffFileViewModel, DiffViewHandlers, DiffViewModel } from "../types/diff.types";
+
+type FileHandlers = Omit<DiffViewHandlers, "onToggleMode">;
 
 /**
  * One file of the stream: a header that sticks while its rows scroll (path, status, counts, the viewed mark), then its
@@ -13,10 +15,12 @@ import type { DiffFileViewModel, DiffViewHandlers } from "../types/diff.types";
  */
 export function DiffFileView({
 	file,
+	comments,
 	handlers,
 }: {
 	file: DiffFileViewModel;
-	handlers: Pick<DiffViewHandlers, "onToggleViewed">;
+	comments: DiffViewModel["comments"];
+	handlers: FileHandlers;
 }) {
 	return (
 		<ScrollIntoViewWhen
@@ -61,16 +65,39 @@ export function DiffFileView({
 					</span>
 				</header>
 				{file.note ? (
-					<p className="flex items-center gap-3 px-3 py-2 text-ink-muted text-xs">
-						<span data-diff-note>{file.note.text}</span>
+					<p
+						className={cx(
+							"flex flex-wrap items-center gap-x-3 px-3 py-2 text-xs",
+							file.note.tone === "warning" ? "text-warning" : "text-ink-muted",
+						)}
+					>
+						<span data-diff-note={file.note.tone}>{file.note.text}</span>
+						{file.note.link && (
+							<a
+								href={file.note.link.href}
+								target="_blank"
+								rel="noopener noreferrer"
+								className="inline-flex items-center gap-1 rounded-control font-medium text-accent-strong hover:underline focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
+							>
+								{file.note.link.label}
+								<Icon name="link" className="size-3" />
+							</a>
+						)}
 					</p>
 				) : (
 					file.hunks.length > 0 && (
 						<LazyRegion height={file.height} eager={file.eager}>
-							<ScrollArea axis="x" surface="surface">
+							<ScrollArea axis="x" surface="surface" viewportClassName="@container">
 								<div className="w-max min-w-full">
 									{file.hunks.map((hunk) => (
-										<DiffHunkView key={hunk.key} hunk={hunk} language={file.language} />
+										<CommentedHunkView
+											key={hunk.key}
+											hunk={hunk}
+											language={file.language}
+											path={file.path}
+											comments={comments}
+											handlers={handlers}
+										/>
 									))}
 								</div>
 							</ScrollArea>

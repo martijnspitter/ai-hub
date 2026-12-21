@@ -48,6 +48,8 @@ type fakeGitHub struct {
 	tokens atomic.Int32
 	reads  atomic.Int32 // reads of an item, with the installation token
 
+	fileReads atomic.Int32 // reads of a page of a pull request's files (#445)
+
 	mu    sync.Mutex
 	items map[string]string // API path (/repos/acme/web-app/pulls/812) → the JSON GitHub answers with
 }
@@ -87,6 +89,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
 			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/files") { // a pull request's files come in pages, as GitHub's API gives them
+			f.fileReads.Add(1)
+			body = filesPage(body, r.URL.Query().Get("page"), r.URL.Query().Get("per_page"))
 		}
 		_, _ = io.WriteString(w, body)
 		return
@@ -606,4 +612,20 @@ func TestADeliveryIsNotOnAnyonesEventStream(t *testing.T) {
 	if len(w.received(t)) != 1 || w.count(t, `SELECT count(*) FROM connection_deliveries WHERE delivery_id = 'delivery-1'`) != 1 {
 		t.Fatal("the delivery is in the log and the projection")
 	}
+}
+
+// filesPage is one page of a JSON array of files, as GitHub pages them.
+func filesPage(all, page, perPage string) string {
+	var files []json.RawMessage
+	if json.Unmarshal([]byte(all), &files) != nil {
+		return all
+	}
+	p, _ := strconv.Atoi(page)
+	n, _ := strconv.Atoi(perPage)
+	if p < 1 || n < 1 {
+		return all
+	}
+	from := min((p-1)*n, len(files))
+	out, _ := json.Marshal(files[from:min(from+n, len(files))])
+	return string(out)
 }

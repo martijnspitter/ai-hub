@@ -1,10 +1,11 @@
 import { translate } from "@/core/i18n/translate";
+import { AddressedChipsView } from "@/features/addressed";
 import { ScheduledLineView, ScheduleLaterView } from "@/features/scheduled-messages";
 import { Button } from "@/shared/ui/button";
 import { SplitButton } from "@/shared/ui/split-button";
+import { SuggestionsList } from "@/shared/ui/suggestions-list";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
-import { SuggestionsView } from "./suggestions.view";
 
 /**
  * The always-visible composer, full width: enter sends, shift+enter adds a line, @ suggests people and agents. It grows
@@ -14,12 +15,13 @@ export function ComposerView(props: ComposerProps) {
 	const { viewModel, handlers } = useComposer(props);
 	return (
 		<form onSubmit={handlers.onSubmit} className="relative flex flex-wrap items-end gap-2">
-			<SuggestionsView
+			<SuggestionsList
 				id={viewModel.listboxId}
 				label={translate("chat.suggestions")}
 				suggestions={viewModel.suggestions}
 				onPick={handlers.onPick}
 			/>
+			<AddressedChipsView viewModel={viewModel.addressed} onRemove={handlers.onRemoveAddressed} />
 			<Textarea
 				caret={viewModel.caretAfterRender}
 				aria-label={viewModel.label}

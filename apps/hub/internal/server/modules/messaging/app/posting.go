@@ -38,7 +38,7 @@ func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []
 		trailing, _, err := threadLoad(ctx, q, threadID)
 		return domain.Hop(actorID, trailing, -1), err
 	}
-	placed, err := replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, hop)
+	placed, err := replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, nil, hop)
 	if err != nil {
 		return placed, err
 	}
@@ -135,7 +135,7 @@ func withHubCards(placed Placed, hubCards []cards.Card) (Placed, error) {
 }
 
 // replyAs posts a reply; hop gives the reply's hop for its thread, or refuses it (the loop guard).
-func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []string, ref, messageID, body string, attached []cards.Card, mentions []string,
+func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []string, ref, messageID, body string, attached []cards.Card, mentions []string, owners map[string]string,
 	hop func(threadID string) (int, error),
 ) (Placed, error) {
 	m, err := q.MessageByID(ctx, ref)
@@ -167,6 +167,7 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 		if !d.VisibleTo(unit) {
 			return Placed{}, domain.ErrThreadNotFound
 		}
+		d.Owners = owners
 		n, err := hop(m.ThreadID)
 		if err != nil {
 			return Placed{}, err
@@ -192,21 +193,28 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 	return Placed{MessageID: messageID, ThreadID: m.ThreadID, SpaceID: sp.ID, Scope: scope, Events: toEvents(scope, events)}, nil
 }
 
-// PostDirectAs starts a thread by actorID in the direct conversation between actorID and others, through another
-// module's command transaction. Without such a conversation it starts one, with the id newSpaceID. hubCards are the
-// hub's own cards on the message, such as an ask's approval card (#90).
-func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (Placed, error) {
+// PostDirectAs starts a thread by actorID in the direct conversation with others, through another module's command
+// transaction. Without such a conversation it starts one, with the id newSpaceID. An agent counts as its owner when
+// the participants are resolved (ADR-0008, #833, domain.DirectParticipants): Anna's agent asking Bob is the conversation
+// of Anna and Bob, where it is the author but not a participant, and woken by what Bob answers only because it wrote the
+// thread (a reply in a thread it posted in). An ask to its own owner stays the conversation of the two (rule 2).
+// owners says whom the personal agents among actorID, others and mentions act for (the callers know their profiles).
+// hubCards are the hub's own cards on the message, such as an ask's approval card (#90).
+func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, owners map[string]string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (Placed, error) {
 	q := store.New(tx)
-	participants := []string{actorID}
+	party := func(id string) domain.Party { return domain.Party{ID: id, OwnerID: owners[id]} }
+	parties := []domain.Party{party(actorID)}
 	for _, id := range others {
-		if !slices.Contains(participants, id) {
-			participants = append(participants, id)
-		}
+		parties = append(parties, party(id))
 	}
-	slices.Sort(participants)
-	d := domain.Direct{Exists: true, ID: newSpaceID, Participants: participants}
+	participants := domain.DirectParticipants(parties)
+	unit := []string{actorID}
+	if owner := owners[actorID]; owner != "" {
+		unit = append(unit, owner)
+	}
+	d := domain.Direct{Exists: true, ID: newSpaceID, Participants: participants, Owners: owners}
 	var events []kernel.Event
-	found, err := q.DirectWithParticipants(ctx, store.DirectWithParticipantsParams{MemberID: actorID, Participants: participants})
+	found, err := q.DirectWithParticipants(ctx, store.DirectWithParticipantsParams{MemberID: participants[0], Participants: participants})
 	switch {
 	case err == nil:
 		d.ID = found
@@ -217,7 +225,7 @@ func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, ot
 	default:
 		return Placed{}, err
 	}
-	posted, err := domain.PostDirect(d, []string{actorID}, actorID, messageID, body, nil, mentions, domain.Hop(actorID, domain.Trail{}, -1))
+	posted, err := domain.PostDirect(d, unit, actorID, messageID, body, nil, mentions, domain.Hop(actorID, domain.Trail{}, -1))
 	if err != nil {
 		return Placed{}, err
 	}

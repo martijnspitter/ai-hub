@@ -82,3 +82,38 @@ agent), and the guard stopped it on its own reports.
 - **The hub's notice names the agents** that were in the loop, and tells their owners.
 
 Nothing is loosened between different agents: only one agent's own messages stop counting.
+
+## Amendment: an agent's direct messages go to its owner's conversation (#833)
+A direct conversation is keyed by its exact participant set, so Anna's agent writing to Bob opened `{Anna's agent, Bob}`
+next to `{Anna, Bob}`: two places for one relationship, and Anna didn't see what her agent told Bob. The owner decided
+(Dec 19) that an agent's messages go where its owner's do. The server decides this, in `create_direct_conversation` and
+`post_direct_message`, so the web, the CLI and every other client get it.
+
+1. **An agent counts as its owner when the participants are resolved.** Anna's agent → Bob is `{Anna, Bob}`; → Bob and
+   Carol is `{Anna, Bob, Carol}`. The agent posts there as part of Anna's unit (ADR-0007: it sees the conversation and
+   may write in it without being a participant), and its messages show "on behalf of Anna" (ADR-0027). **It is not
+   added as a participant**: there is no `participant_added` for it.
+2. **Talking to your own agent is its own conversation.** `{Anna, Anna's agent}` is unchanged: the exception is a
+   conversation with only its owner (the resolution gives one person once agents count as owners).
+3. **Bob → Anna's agent** lands in `{Anna, Bob}` too, and the hub adds the mention of the agent (the message says who it
+   is for in `addressed`, `hub dm` sends it), so the agent is woken exactly as a direct message wakes it today.
+4. **Agent → agent** (Anna's agent → Bob's agent) is `{Anna, Bob}`, with the mention, by the same two rules.
+5. **The agent stays silent** (this ADR's silent participant): not being a participant, it is woken only when it is
+   mentioned, or when someone replies in a thread it wrote in. A message to its owner never wakes it. A mention of an
+   agent whose owner is a participant wakes it without adding it, whoever mentions it and wherever (a thread reply too).
+   The agent of someone who is not in the conversation is added as before.
+6. **Existing `{X's agent, Y}` conversations stay as they are** and stay readable. New messages go to the merged one.
+   There is no data migration.
+7. **The owner is told**: Anna gets the normal direct-message inbox item when her agent writes in her conversation
+   with Bob (the agent is its author, and an item goes to every participant but the author). A setting to quiet it is
+   for later, if it turns out noisy.
+
+Implemented as `domain.ResolveDirect` (the participants) and `domain.AddressedMentions` (the mention), pure and tested
+given/when/then.
+
+**The hub's own direct messages follow the same rule.** The message the hub posts for an ask
+(`messaging.TxThreads.PostDirectAs`, used by the asks module) resolves its participants with the same function
+(`domain.DirectParticipants`, which `ResolveDirect` uses too): Anna's agent asking Bob lands in `{Anna, Bob}`, with the
+agent as author ("on behalf of Anna", ADR-0027) and not a participant. Bob's answer still reaches the agent, because it
+wrote the thread (rule 5). An ask to its own owner stays `{Anna, Anna's agent}` (rule 2), which is also where a handoff
+request, a wake ask and a scope ask go: the agent asks its owner.

@@ -297,6 +297,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	}
 	queued := d.takeQueuedDuringTurn(items)
 	answered := answeredAsks(items)
+	anchored := anchoredMessages(items)
 	log.InfoContext(ctx, "turn starting")
 
 	// The owner may ask for the turn to stop (#191): the harness is cancelled, as when the daemon shuts down.
@@ -334,7 +335,7 @@ func (d *Daemon) runTurnHeld(ctx context.Context, threadID string, items []clien
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, repo: c.repo, missing: c.home.missing, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
-		tokenFile: tokenFile, queued: queued, answered: answered, byPerson: byPerson,
+		tokenFile: tokenFile, queued: queued, answered: answered, anchored: anchored, byPerson: byPerson,
 		usage: &usage,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
@@ -481,6 +482,8 @@ type execTurn struct {
 	queued bool // messages arrived during the previous turn: the prompt says to read them first (#367)
 	// answered are the asks the turn's items answer (#341), by id: the prompt names them, never what they said.
 	answered []string
+	// anchored are the messages of the turn that point at a place in a diff (#444): the prompt carries the anchor and the rows around it.
+	anchored []anchoredMessage
 	kind     PromptKind // what the thread's history needs the prompt to say (#285)
 	// byPerson: a person's message started the turn (#608): its prompt says to reply with the plan before acting, and
 	// the daemon checks the order of the turn afterwards. False for a sub-agent, a lead wake, an agent's or an
@@ -517,6 +520,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	note := func(p string) string {
 		p = r.WithNoCheckoutNote(p, t.missing)
 		p = r.WithAnswersNote(p, t.answered)
+		p = r.withAnchorsNote(p, t.anchored, t.threadID)
 		if t.queued {
 			return r.WithQueuedNote(p, t.threadID)
 		}

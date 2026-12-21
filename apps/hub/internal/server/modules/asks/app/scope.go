@@ -159,7 +159,7 @@ func (s *Service) RequestScope(ctx context.Context, a auth.Actor, idemKey string
 	hash := eventstore.HashRequest(in.Kind, in.Target, in.Reason, in.Duration, sess.SessionID, holdSeq)
 	_, err = eventstore.Execute(ctx, s.events, a.Command("request_scope", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			placed, err := s.Threads.PostDirectAs(ctx, tx, a.ID, ask.AskedFor, kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
+			placed, err := s.Threads.PostDirectAs(ctx, tx, a.ID, ask.AskedFor, ownersOf(profiles), kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}

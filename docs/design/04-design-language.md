@@ -229,6 +229,12 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   button does (a `Select`), for more than about five variants (a `Menu` on its own), or when the variant is rare *and* needs
   to be found by someone who has never seen it: put its key in the label's tooltip or help. Workshop: "Split button" (each
   state, the menu open, the sheet).
+- **Removable chip** (#833, `shared/ui/removable-chip.tsx`): *something that applies until the person takes it away.* A pill in the
+  accent-soft tone with its words ("For Anna's agent") and a cross button at its end, whose name says what removing does
+  ("Remove: this message is no longer for Anna's agent", passed translated); the button is 44px on a phone and chips wrap.
+  The composer shows one above its input for each agent a conversation's messages are for. *Use it* for a setting of the
+  thing being written that the person may drop. *Don't* for a label that is just information (a `Badge`) or a filter with
+  states (a toggle). Workshop: "Addressed chip".
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
   **A form with several fields** (#650, Connect GitHub) is a dialog too: `size="wide"`, the form scrolls inside it
@@ -336,8 +342,7 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
 - **Cards.** Asks and approvals are full-page cards: the question, the context needed to answer (who, what would happen,
   for how long), then full-width buttons with the primary first. A reversible answer applies at once and shows Undo.
 - **Event lines (#636).** What an outside system did to a pull request or issue a thread references is **not a message**: one
-  quiet line in the thread ("GitHub · merged", then the item as one reference tag with its state now, the title below in
-  `ink-muted`), no author, avatar, hairline or reactions, so it never reads as a person's or an agent's words. The source is
+  quiet line in the thread ("GitHub · merged", then the item as one reference tag with its title and state now), no author, avatar, hairline or reactions, so it never reads as a person's or an agent's words. The source is
   always in the line; a title that held a secret says "withheld: secret detected". Four or more in a row fold into one line
   ("5 events from GitHub") that opens them.
 - **Reference tag (#729).** A link to a pull request or issue in a message, and a row of the Overview's "Pull requests and
@@ -352,6 +357,20 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   own neutral outline glyphs, monochrome, never a vendor's logo file) and `web-app#812` (a pull request: the repo without its
   owner), `#826` (a GitHub issue) or `ENG-1235`; the full name ("acme/web-app#812, pull request on GitHub") is its tooltip and
   what a screen reader reads. Where it doesn't fit, the repo is cut, never the number.
+  **The title is in the tag** (#835): after the label, on one line, in the body face (`font-sans`, `ink`) against the label's mono. A
+  split tag sets it off with a hairline, as it does its state (`label | title | state | CI`); a rail only with space
+  (`label title state`). It is cut with an ellipsis at a **max width, `--reference-title-max` (24ch, the token
+  `component.reference-tag.title-max`)**, however much space there is, so a row of tags stays scannable, and by the width the line has where that
+  is less (the Overview's column, a phone). It gives way first, then the repo, never the number, the state or CI; a title with no
+  width left is gone with its hairline, no stub. The full title is the tag's tooltip and in its accessible name
+  ("acme/web-app#812 Fix the login, pull request on GitHub"); the title is the link's too. A title the hub doesn't know (no
+  connection, an unknown state) or one withheld because it held a secret leaves the tag as it was, with no gap. **One look
+  everywhere**: a message (in a sentence too), the Overview's Links, an event line, the command result card and the `⌘K`
+  picker draw the title in the tag and nowhere beside it; a Linear comment, which has no tag, keeps its issue's title as a line.
+  **A pull request's tag can end in an action** (#445, "View diff"): one more part after state and CI, set off with the same hairline,
+  an icon only (the tag has no room for words; its name is the tooltip and what a screen reader reads), which the thread the tag is
+  in provides (a tag outside a thread, and an issue's rail, have none). While its request is on its way it shows the running glyph
+  and says it is busy; on a phone it is a 44px target that adds nothing to the tag's height (negative margins, the tag lets it show beyond its edge; `shared/ui/reference-tag-action.tsx`).
 - **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.
 - **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
 

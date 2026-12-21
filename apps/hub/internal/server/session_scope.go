@@ -68,12 +68,14 @@ var sessionTargets = map[string]sessionTarget{
 	"UnlinkThreadIssue": {accessWrite, func(r any) string { return r.(api.UnlinkThreadIssueRequestObject).ThreadId }},
 	"ReplyToThread":     {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
 	// An artifact (ADR-0039) is kept by a thread: posting one is a write to the token's own threads, like a reply.
-	"PostArtifact":   {accessWrite, func(r any) string { return r.(api.PostArtifactRequestObject).ThreadId }},
-	"MarkThreadRead": {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
-	"EditMessage":    {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
-	"DeleteMessage":  {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
-	"AddReaction":    {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
-	"RemoveReaction": {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
+	"PostArtifact": {accessWrite, func(r any) string { return r.(api.PostArtifactRequestObject).ThreadId }},
+	// Opening a pull request's diff keeps it in the thread (the hub fetches it from GitHub): a write to the token's own thread.
+	"GetPullRequestDiff": {accessWrite, func(r any) string { return r.(api.GetPullRequestDiffRequestObject).ThreadId }},
+	"MarkThreadRead":     {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
+	"EditMessage":        {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
+	"DeleteMessage":      {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
+	"AddReaction":        {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
+	"RemoveReaction":     {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
 	// An ask is a message: in the thread it names, never in a new direct thread elsewhere.
 	"CreateAsk": {accessWrite, func(r any) string {
 		if body := r.(api.CreateAskRequestObject).Body; body != nil && body.ThreadId != nil {

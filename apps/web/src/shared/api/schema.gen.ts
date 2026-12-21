@@ -663,8 +663,43 @@ export interface paths {
          *     With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
          *     A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
          *     A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+         *     A message may carry an **anchor** (`anchor`, #444): the place in a diff it is about. See `DiffAnchor`.
          */
         post: operations["post_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ask-agent-about": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask your agent about this
+         * @description **One command for "ask my agent about this" and "comment on this"** (#444, `docs/design/diff-view.md` §6): talk about a thing, a line
+         *     of a diff or a message, in a thread. It posts an **ordinary reply** in the thread, with the subject as its anchor and quote, so the write
+         *     path is `reply_to_thread`'s: the secret guard, the loop guard, `Idempotency-Key`, the events, the inbox items and wakes. There is no
+         *     separate `comment_on_diff`.
+         *
+         *     - `subject` `kind: diff` is an anchor (`DiffAnchor`, checked against the stored diff, the quote derived by the hub); the reply carries it as
+         *       `anchor` and `quote`. `kind: message` quotes the message: the reply starts its text with a blockquote of what it said (the first 300
+         *       characters; the secret guard sees it) and names the message; when that message is itself anchored, the reply carries the same anchor and quote.
+         *     - `to` left out asks **your own agent**: the reply mentions it, and an owner's message to their own agent wakes it without an approval
+         *       (ADR-0029). `to` a handle asks that person or agent. `to: null` is a plain comment (`body` required), which wakes nobody beyond
+         *       the thread's own policy (ADR-0008).
+         *     - `body` may be empty (not with `to: null`): the reply then says "Please explain this." after the mention.
+         *     - `thread_id` defaults to the subject's thread.
+         *
+         *     Owner-only (ADR-0027): an agent answers at a line with `reply_to_thread` and `anchor`.
+         */
+        post: operations["ask_agent_about"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1027,6 +1062,13 @@ export interface paths {
          * @description Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
          *     Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026), and `send_at` schedules it (202, send later, #309).
          *
+         *     **Answering at a line of a diff (#444).** A reply may carry an `anchor`: the place in a diff it is about (a line, a range or a hunk
+         *     of one file, see `DiffAnchor`). `hub reply --anchor diff:<id>#src/jobs/retry.ts:R9` sends it. The hub checks it against the stored
+         *     diff (422 `anchor_diff_not_found`, `anchor_path_not_in_diff`, `anchor_line_not_in_diff`, `anchor_hunk_not_in_diff`,
+         *     `anchor_file_collapsed` or `invalid_anchor`, each with a hint) and returns the message with the `quote` it derived from the diff, never
+         *     one the client sent. The diff may be in another thread, as long as you may read that thread. An anchored message is an ordinary
+         *     message for the inbox, wakes, search and read state.
+         *
          *     **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
          *     (one message, never two):
          *     - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
@@ -1116,6 +1158,50 @@ export interface paths {
          *     Events: `artifact.posted`. Then post a message with a `design@1` card that names it.
          */
         post: operations["post_artifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/pull-request-diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open a pull request's diff in a thread, fetched from the GitHub connection
+         * @description The GitHub connection as a **source** of the `diff` artifact (ADR-0036, docs/design/diff-view.md §3, source B; #445). `link` names a
+         *     pull request the thread **references** (a GitHub URL, `acme/web-app#812`, or a bare `#812` in a thread with a repo). If this thread has
+         *     **no stored diff** of it, the hub reads the pull request's files through the org's GitHub App (read-only: nothing is written back to
+         *     GitHub), stores them as a `diff` artifact (`source.kind: pr` with `repo` and `pr`, the same shape as `hub diff post --pr`; the head and
+         *     base are the commits GitHub names) and returns it; otherwise it returns the stored one, the newest version, and fetches nothing.
+         *     **No message is posted**: the way in is this operation, so a `/standup` that names ten pull requests posts no ten diffs.
+         *
+         *     **A push adds a version.** When GitHub tells the hub that a pull request got a push (`pull_request` `synchronize`), the hub fetches it again
+         *     and stores a new diff that `supersedes` the newest one, in **every** thread that already holds one of that pull request (a reactor; it posts no
+         *     message). The author of a fetched diff is the hub (`type: system`).
+         *
+         *     **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open its diffs, whatever their access on GitHub; the hub does
+         *     not re-check it. For that reason only a pull request the thread already references can be opened (422 `pull_request_not_in_thread`): this is not a
+         *     way to read any repo the App can see. A link that is not a pull request is 422 `invalid_pull_request_link`.
+         *
+         *     **The secret guard works per file** (ADR-0012): the content is not the caller's to fix, so a file whose rows hold a secret is **withheld**, never
+         *     the whole diff: the file keeps its path and counts, has no hunks and `collapsed.reason: withheld`, and `artifact.diff_withheld` tells the admin
+         *     (the rule and the path, never the value). **GitHub's limits** arrive collapsed with a link (`collapsed.url`, `large`): a file GitHub gave no
+         *     patch for (a very large diff), one over 2,000 rows, one with a line over 2,000 characters, and what no longer fits in the 2 MiB. Of a pull request
+         *     with more than 500 files the first 500 are listed and `omitted` says how many are not, with the link to see them on GitHub.
+         *
+         *     Without a GitHub connection: 409 `github_not_connected` (hint: an admin connects GitHub); everything else on the hub works. A pull request GitHub
+         *     doesn't show to the App is 404 `github_item_not_found`; a GitHub that can't be reached is 502 `github_unavailable`. A thread you can't see is 404
+         *     `thread_not_found` (ADR-0007). A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread.
+         *     Events: `artifact.posted` (when it fetched) and `artifact.diff_withheld`. Replays with the same `Idempotency-Key` return the same artifact.
+         */
+        post: operations["get_pull_request_diff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1343,6 +1429,16 @@ export interface paths {
          *     (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
          *     it is returned (200) instead of starting another (201). Direct conversations are visible to their
          *     participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+         *
+         *     **A personal agent counts as the person it acts for** (ADR-0008, #833), so a person and their agent have one
+         *     conversation with someone, not two. Anna's agent writing to `bob` gets the conversation of Anna and Bob (and
+         *     `bob` and `carol` that of Anna, Bob and Carol); Bob writing to `anna/agent` gets it too, and so does Anna's
+         *     agent writing to `bob/agent`. The agent is **not** a participant of it: it takes part as part of Anna's unit
+         *     (ADR-0007), its messages show "on behalf of Anna" (ADR-0027), and it is woken only when mentioned or when
+         *     someone replies in a thread it wrote in, never by a message to Anna. To have a message to someone's agent
+         *     wake it, give the handles in `addressed` of `post_direct_message`. A conversation of a person with only their
+         *     own agent stays its own (`anna` and `anna/agent`). Conversations that already had an agent as a participant
+         *     stay as they are; new messages go to the merged one.
          */
         post: operations["create_direct_conversation"];
         delete?: never;
@@ -1429,8 +1525,16 @@ export interface paths {
         /**
          * Start a thread in a direct conversation
          * @description Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
-         *     a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
-         *     characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+         *     a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
+         *     participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
+         *     are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+         *
+         *     **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
+         *     `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
+         *     the message is for (`hub dm` sends the handles it was given). Of those, the personal agents whose owner is a
+         *     participant and who aren't themselves are mentioned by the hub, as if the text said `@anna/agent`: they are woken
+         *     as a direct message wakes them. Anyone else in `addressed` is ignored (a participant is told anyway).
+         *     The author's own agent is never mentioned. A scheduled message (`send_at`) gets the mention written at its end.
          */
         post: operations["post_direct_message"];
         delete?: never;
@@ -1709,7 +1813,10 @@ export interface paths {
          * Ask people a question
          * @description Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
          *     approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
-         *     new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+         *     new thread in the direct conversation with the people asked. As an agent you count as your owner there
+         *     (ADR-0008, #833): asking Bob as Anna's agent is the conversation of Anna and Bob, where you are the author and not a
+         *     participant, and Bob's answer reaches you because you wrote the thread. Asking your own owner is your conversation
+         *     with them. They get an inbox item of kind `ask`
          *     and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
          *     any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
          *     (request_wake), never here.
@@ -2866,7 +2973,8 @@ export interface paths {
          *     `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
          *     owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
          *     so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
-         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), and
+         *     and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`, `connection.created` and `connection.revoked` (who set up or revoked a connection, never its secrets), `artifact.diff_withheld` (a file of a diff fetched
+         *     from GitHub that the secret guard withheld: the rule and the path, never the value, #445), and
          *     `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` (the hub's commands an admin offered,
          *     withdrew or switched, #738; an offer holds its prompts).
          *
@@ -3948,6 +4056,8 @@ export interface components {
             mentions?: components["schemas"]["Actor"][];
             /** @description The message's typed cards (ADR-0026), in order. Omitted when there are none. */
             cards?: components["schemas"]["Card"][];
+            anchor?: components["schemas"]["DiffAnchor"];
+            quote?: components["schemas"]["DiffQuote"];
             answers?: components["schemas"]["MessageAnswers"];
             via?: components["schemas"]["Via"];
             /**
@@ -4117,12 +4227,19 @@ export interface components {
             body: string;
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
+            anchor?: components["schemas"]["DiffAnchor"];
             /**
              * @description The repo the thread works in (#291), optional: a normalised remote on the org's list. It starts the thread's
              *     cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
              *     thread's session, and never changes.
              */
             repo?: string;
+            /**
+             * @description Who the message is for, by handle (`anna/agent`), in `post_direct_message` only (`post_message` ignores it): the
+             *     personal agents among them whose owner takes part in the conversation, and who don't themselves, are mentioned
+             *     by the hub though the text doesn't say so, so they are woken (#833). Handles that match nobody or anyone else are ignored.
+             */
+            addressed?: string[];
             /**
              * Format: date-time
              * @description Send later (#309): post this message at that time instead of now, as you (never as someone else, ADR-0027). With it the
@@ -4133,6 +4250,7 @@ export interface components {
              *     runs now, so a refused message is refused at once and never stored; who may post where is checked now and again when it
              *     is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
              *     `cancel_scheduled_message`.
+             *     A scheduled message can't carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor`.
              */
             send_at?: string;
         };
@@ -4141,6 +4259,7 @@ export interface components {
             body: string;
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
+            anchor?: components["schemas"]["DiffAnchor"];
             /**
              * @description `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
              *     403 `person_only`. Leave it out to reply without answering.
@@ -4157,8 +4276,144 @@ export interface components {
              *     is sent. Manage it with `list_scheduled_messages`, `edit_scheduled_message`, `send_scheduled_message_now` and
              *     `cancel_scheduled_message`.
              *     A scheduled reply can't answer an ask: with `answers_ask_id` it fails with 422 `schedule_cannot_answer_ask`.
+             *     Nor can it carry an anchor: with `anchor` it fails with 422 `schedule_cannot_anchor` (a diff comment is made when you read the diff).
              */
             send_at?: string;
+        };
+        /**
+         * @description The place in a diff a message is about (#444, `docs/design/diff-view.md` §6): a line, a range of lines or a hunk of one file of a
+         *     diff (`kind` `diff`; more kinds are additive, so clients ignore a kind they don't know). `diff_id` is the diff's artifact id
+         *     (`art_…`). A diff is immutable, so an anchor always means the same line. Give either `side` and `line` (and `end_line` for a range)
+         *     or `hunk`, never both. On a message the hub returns it with `end_line` filled in.
+         *
+         *     The **text form** for terminals and agents is `diff:<id>#<path>:R9` (`R` is the new side, `L` the old), `…:R9-R12` for a range,
+         *     `…@-14,9+14,17` for a hunk; `hub reply --anchor` takes it.
+         * @example {
+         *       "kind": "diff",
+         *       "diff_id": "art_01jd7k6n9fexbr5q2w8y3zt4hz",
+         *       "path": "src/jobs/retry.ts",
+         *       "side": "new",
+         *       "line": 9,
+         *       "end_line": 9
+         *     }
+         */
+        DiffAnchor: {
+            /** @enum {string} */
+            kind: "diff";
+            /** @description The diff's artifact id (`art_…`). */
+            diff_id: string;
+            /** @description The file, as the diff lists it (its new path). */
+            path: string;
+            /**
+             * @description Which file the line numbers are of. Lines only.
+             * @enum {string}
+             */
+            side?: "old" | "new";
+            /** @description The line, or the first line of a range. Lines only. */
+            line?: number;
+            /** @description The last line of a range; the hub fills it with `line` for a single line. Lines only. */
+            end_line?: number;
+            /** @description A hunk instead of lines: `-<old_start>,<old_lines>+<new_start>,<new_lines>`, the numbers of the hunk's header. */
+            hunk?: string;
+        };
+        /**
+         * @description What an anchor points at, copied by the hub from the stored diff when the message is posted (never from the client, so it can't be forged).
+         *     The anchored rows are the quote; for a line or a range up to ten rows of the same hunk before and after are added with `context: true`,
+         *     so a reader (or an agent) needn't fetch the diff. A view shows the rows without `context` as the quote, and may show the rest around them.
+         *     A row that holds what the secret guard refuses in a message is `withheld` (no `s`). Empty on a deleted message.
+         * @example {
+         *       "path": "src/jobs/retry.ts",
+         *       "lines": [
+         *         {
+         *           "t": " ",
+         *           "o": 8,
+         *           "n": 8,
+         *           "s": "export async function withRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {",
+         *           "context": true
+         *         },
+         *         {
+         *           "t": "+",
+         *           "n": 9,
+         *           "s": "  try { return await fn(); } catch (err) { if (attempts <= 1) throw err; return withRetry(fn, attempts - 1); }"
+         *         },
+         *         {
+         *           "t": "+",
+         *           "n": 10,
+         *           "s": "}",
+         *           "context": true
+         *         }
+         *       ]
+         *     }
+         */
+        DiffQuote: {
+            path: string;
+            /** @description The file's old path, for a renamed file. */
+            old_path?: string;
+            lines: components["schemas"]["DiffQuoteLine"][];
+            /** @description The anchor covers more than 40 rows; the first 40 are here. */
+            truncated?: boolean;
+        };
+        /** @description One row of a diff, as in `DiffContentV1`. */
+        DiffQuoteLine: {
+            /**
+             * @description Context, added or removed.
+             * @enum {string}
+             */
+            t: " " | "+" | "-";
+            /** @description The line in the old file, for the rows that have one. */
+            o?: number;
+            /** @description The line in the new file, for the rows that have one. */
+            n?: number;
+            /** @description The row's text. Absent when `withheld`. */
+            s?: string;
+            /** @description The text was kept out because the secret guard (ADR-0012) would refuse it in a message. */
+            withheld?: boolean;
+            /** @description A row around the anchor, not part of it. */
+            context?: boolean;
+        };
+        AskAgentAboutRequest: {
+            subject: components["schemas"]["AskSubject"];
+            /**
+             * @description The question, Markdown. May be empty or left out: the message then carries a default "explain this" prompt.
+             *     With `to: null` (a plain comment) it can't be empty (422 `comment_empty`).
+             */
+            body?: string;
+            /**
+             * @description Where to post (`msg_…`, any message in a thread). Default: the subject's own thread (the diff's, the message's).
+             *     A subject in another thread is fine as long as you may read it; the message you post quotes it.
+             */
+            thread_id?: string;
+            /**
+             * @description Who to ask: a handle (`anna/agent`, `@bob`) the message mentions. **Left out**: your own agent (your handle with `/agent`).
+             *     **`null`**: nobody, a plain comment that wakes no one beyond what the thread's own policy does (ADR-0008). An owner's message to
+             *     their own agent wakes it without an approval (ADR-0029).
+             */
+            to?: string | null;
+        };
+        /**
+         * @description What the question is about. `kind: message` names a message (`message_id`); `kind: diff` is an anchor (`DiffAnchor`: its own fields
+         *     sit beside `kind`). More kinds are additive.
+         */
+        AskSubject: {
+            /** @enum {string} */
+            kind: "message" | "diff";
+            /** @description `kind: message`: the message (`msg_…`) the question is about. You must be able to read its thread. */
+            message_id?: string;
+            /** @description `kind: diff`: as `DiffAnchor.diff_id`. */
+            diff_id?: string;
+            /** @description `kind: diff`: as `DiffAnchor.path`. */
+            path?: string;
+            /**
+             * @description `kind: diff`: as `DiffAnchor.side`.
+             * @enum {string}
+             */
+            side?: "old" | "new";
+            /** @description `kind: diff`: as `DiffAnchor.line`. */
+            line?: number;
+            /** @description `kind: diff`: as `DiffAnchor.end_line`. */
+            end_line?: number;
+            /** @description `kind: diff`: as `DiffAnchor.hunk`. */
+            hunk?: string;
         };
         /**
          * @description A message written now and posted by the hub later, as its author (send later, #309). Only its author sees it.
@@ -5764,6 +6019,10 @@ export interface components {
             /** @description `art_…`: the earlier artifact this one is a new version of. Same kind, same thread, not withdrawn. */
             supersedes?: string;
         };
+        GetPullRequestDiffRequest: {
+            /** @description A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version). */
+            link: string;
+        };
         /**
          * @description The content of an artifact of kind `diff` (ADR-0036, #443; media type `application/vnd.ai-hub.diff+json`): a frozen record
          *     of what changed between a base and a head of one repo, computed **outside the hub** (the CLI's `hub diff post`, with local
@@ -5797,6 +6056,17 @@ export interface components {
             stats: components["schemas"]["DiffStats"];
             /** @description The changed files in the order the author chose (the CLI sorts by path). Collapsed files are in it, with their counts. */
             files: components["schemas"]["DiffFile"][];
+            omitted?: components["schemas"]["DiffOmitted"];
+        };
+        /**
+         * @description Files the source has that `files` does not list, because the hub lists at most 500: a pull request fetched from GitHub with more
+         *     than that. The totals in `stats` are those of the listed files only.
+         */
+        DiffOmitted: {
+            /** @description How many files are not listed. */
+            files: number;
+            /** @description Where to see them: an `https://` link, to the pull request's files on GitHub. */
+            url: string;
         };
         /** @description Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006). */
         DiffSource: {
@@ -5805,12 +6075,12 @@ export interface components {
             repo?: string;
             /** @description The branch or folder name of the worktree (`kind: worktree`). */
             worktree?: string;
-            /** @description The pull request's number (`kind: pr`, and only then). */
+            /** @description The pull request's number (`kind: pr`, and only then). A `pr` diff with a `repo` is the diff of that pull request in a thread: a push to it adds a version when the org has a GitHub connection (#445). */
             pr?: number;
         };
         /**
          * @description `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-         *     `pr`: a pull request from a local checkout. `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+         *     `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
          *     later, ADR-0036).
          * @enum {string}
          */
@@ -5858,14 +6128,18 @@ export interface components {
             reason: components["schemas"]["DiffCollapsedReason"];
             /** @description How many rows of the change were left out, when the author knows. */
             lines?: number;
+            /** @description Where to see the file's change when the hub could not keep it: an `https://` link to the file on GitHub (a diff fetched from GitHub: `large`; never for `withheld`). Absent for a diff posted from a checkout. */
+            url?: string;
         };
         /**
          * @description `generated`: marked or configured as generated code. `lock`: a lock file. `binary`: not text. `large`: over the 2,000 rows a
-         *     file may show. `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+         *     file may show (a diff fetched from GitHub: also what GitHub gave no patch for, and what no longer fits in 2 MiB; `collapsed.url` links to it). `excluded`: the author left it out on purpose (`--exclude`), so its content never left their machine.
+         *     `withheld`: the hub's secret guard found a secret in the file's rows (a diff fetched from GitHub, where nobody can fix the content): the path and
+         *     counts stay, the rows are not kept, and an admin is told (`artifact.diff_withheld`).
          *     Clients must tolerate reasons they don't know.
          * @enum {string}
          */
-        DiffCollapsedReason: "generated" | "lock" | "binary" | "large" | "excluded";
+        DiffCollapsedReason: "generated" | "lock" | "binary" | "large" | "excluded" | "withheld";
         /**
          * @description A run of changed rows with their context, as in `@@ -old_start,old_lines +new_start,new_lines @@`. A side with rows
          *     starts at the number of its first row; a side with none (a new file's old side, a deleted file's new side) keeps whatever
@@ -7259,6 +7533,8 @@ export interface components {
             };
             answers_question?: string;
             repo?: string;
+            anchor?: components["schemas"]["DiffAnchor"];
+            quote?: components["schemas"]["DiffQuote"];
             scheduled_id?: string;
             /** Format: date-time */
             scheduled_for?: string;
@@ -7659,6 +7935,22 @@ export interface components {
             size: number;
             sha256: string;
             supersedes?: string;
+            /** @description A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one. */
+            source?: string;
+            /** @description The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing. */
+            revision?: string;
+        };
+        /** @description The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value. */
+        ArtifactDiffWithheldPayload: {
+            artifact_id: string;
+            thread_id: string;
+            /** @description `pr:acme/web-app#812` */
+            source: string;
+            files: {
+                path: string;
+                /** @description The secret guard's rule that matched (its name, never the value). */
+                rule: string;
+            }[] | null;
         };
         /** @description The payload of `artifact.withdrawn` (artifacts module): records that an artifact was taken back; the event's actor is who withdrew it. */
         ArtifactWithdrawnPayload: {
@@ -7898,6 +8190,7 @@ export interface components {
             "agent.policy_changed"?: components["schemas"]["AgentPolicyChangedPayload"];
             "agent.profile_updated"?: components["schemas"]["AgentProfileUpdatedPayload"];
             "agent.registered"?: components["schemas"]["AgentRegisteredPayload"];
+            "artifact.diff_withheld"?: components["schemas"]["ArtifactDiffWithheldPayload"];
             "artifact.posted"?: components["schemas"]["ArtifactPostedPayload"];
             "artifact.withdrawn"?: components["schemas"]["ArtifactWithdrawnPayload"];
             "ask.answered"?: components["schemas"]["AskAnsweredPayload"];
@@ -8249,7 +8542,7 @@ export interface components {
             question: string;
             /** @description Handles of the people asked (`anna`); people only, not yourself. */
             for: string[];
-            /** @description Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked. */
+            /** @description Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked (an agent's is its owner's with them, ADR-0008). */
             thread_id?: string;
             /** @description `choice` only: 2–8 options to choose from. */
             options?: string[];
@@ -10551,6 +10844,38 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    ask_agent_about: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskAgentAboutRequest"];
+            };
+        };
+        responses: {
+            /** @description The reply that was posted. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     search: {
         parameters: {
             query: {
@@ -11431,6 +11756,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_pull_request_diff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GetPullRequestDiffRequest"];
+            };
+        };
+        responses: {
+            /** @description The pull request's diff, as a thread keeps it. `artifact` is the newest version; `versions` is the chain, oldest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDetail"];
                 };
             };
             default: components["responses"]["Problem"];

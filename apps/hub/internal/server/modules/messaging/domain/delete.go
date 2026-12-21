@@ -27,7 +27,7 @@ func (MessageDeleted) EventType() string { return TypeMessageDeleted }
 // in every such event about it (eventstore.Redaction), and the read models drop their copies. Every event type or
 // key that carries message content must be listed here.
 var ContentFields = map[string][]string{
-	TypeMessagePosted: {"body", "mentions", "cards", "answers", "answers_question"},
+	TypeMessagePosted: {"body", "mentions", "cards", "answers", "answers_question", "anchor", "quote"},
 	TypeMessageEdited: {"body", "mentions", "cards"},
 	// A scheduled message (#309) holds what it will say until it is posted, and after: cancelling it, or deleting the message
 	// it became, redacts them.

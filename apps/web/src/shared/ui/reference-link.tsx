@@ -82,7 +82,13 @@ export function LinkedReferenceTag({
 	reference: Reference;
 }) {
 	return (
-		<ReferenceTag tag={tag} itemKey={reference.key}>
+		<ReferenceTag
+			tag={tag}
+			itemKey={reference.key}
+			pullRequest={
+				reference.kind === "linear" || reference.kind === "commit" ? undefined : reference.key
+			}
+		>
 			{(label) => (
 				<ReferenceLink reference={reference} className="hover:underline">
 					{label}

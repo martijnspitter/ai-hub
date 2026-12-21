@@ -288,7 +288,7 @@ func TestAScheduledReplyFollowsTheThreadsVisibility(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := env.svc.SchedulePostDirect(ctx, actor("carol"), "d2", dm.Space.ID, "psst", nil, "", env.clock.Now().Add(time.Hour)); errCode(err) != "conversation_not_found" {
+	if _, err := env.svc.SchedulePostDirect(ctx, actor("carol"), "d2", dm.Space.ID, "psst", nil, "", nil, env.clock.Now().Add(time.Hour)); errCode(err) != "conversation_not_found" {
 		t.Fatalf("carol schedules into anna and bob's conversation: %v", err)
 	}
 	if _, err := env.svc.ScheduleReply(ctx, actor("carol"), "r2", "msg_does_not_exist", "x", nil, "", env.clock.Now().Add(time.Hour)); errCode(err) != "thread_not_found" {

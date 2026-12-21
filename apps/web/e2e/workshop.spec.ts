@@ -29,15 +29,40 @@ const sections = [
 	"Answer line",
 ];
 
-async function open(page: Page, theme: (typeof themes)[number]) {
+const groupRoots = {
+	components: "#workshop",
+	"reference-tags": "#workshop-reference-tags",
+	"scroll-area": "#workshop-scroll-area",
+	"command-results": "#workshop-command-results",
+	"new-thread": "#workshop-new-thread",
+	scheduled: "#workshop-scheduled",
+	"split-button": "#workshop-split-button",
+	addressed: "#workshop-addressed",
+	designs: "#workshop-designs",
+	diffs: "#workshop-diffs",
+	onboarding: "#workshop-onboarding",
+	"settings-page": "#workshop-settings-page",
+	machines: "#workshop-machines",
+	drilldown: "#workshop-drilldown",
+} as const;
+type Group = keyof typeof groupRoots;
+
+/**
+ * Opens one group of the workshop alone (`/workshop?only=<group>`), and with `part` one of its `data-specimen-part`s
+ * (#831): a shot is of an element that sits at the same place whatever the other specimens look like, so a specimen that
+ * grows fails its own shots and no others, and the page draws one group instead of everything. The groups are named in
+ * `WorkshopView`.
+ */
+async function open(page: Page, theme: (typeof themes)[number], group: Group, part?: string) {
 	await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
 	// Tall, so the whole page is on screen: the app scrolls its main area, not the document.
 	await page.setViewportSize({ width: 1440, height: 4000 });
 	await mockSession(page);
 	await mockServerInfo(page);
 	await mockEventStream(page);
-	await page.goto("/workshop");
-	await expect(page.getByRole("heading", { level: 1, name: "Component workshop" })).toBeVisible();
+	const query = new URLSearchParams({ only: group, ...(part ? { part } : {}) });
+	await page.goto(`/workshop?${query}`);
+	await expect(page.locator(groupRoots[group])).toBeVisible();
 	await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
 	await page.evaluate(() => document.fonts.ready);
 }
@@ -76,7 +101,7 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 for (const theme of themes) {
 	test.describe(`workshop in ${theme}`, () => {
 		test("shows every component and its states", async ({ page }, info) => {
-			await open(page, theme);
+			await open(page, theme, "components");
 			const workshop = page.locator("#workshop");
 			for (const title of sections) {
 				await expect(
@@ -139,8 +164,8 @@ for (const theme of themes) {
 		test("reference tag: one tag each, a pull request split, an issue a rail", async ({
 			page,
 		}, info) => {
-			await open(page, theme);
-			const specimens = page.locator("#workshop-reference-tags");
+			await open(page, theme, "reference-tags", "states");
+			const specimens = page.locator('#workshop-reference-tags [data-specimen-part="states"]');
 			const tagsOf = (name: string) =>
 				specimens
 					.locator("[data-reference-tag]")
@@ -199,12 +224,124 @@ for (const theme of themes) {
 			const cut = (el: Element) => el.scrollWidth > el.clientWidth;
 			expect(await long.locator("[data-reference-repo]").evaluate(cut)).toBe(true);
 			expect(await long.locator("[data-reference-number]").evaluate(cut)).toBe(false);
-			await shoot(specimens, `workshop-reference-tags-${theme}.png`, info);
+			// A state alone: no title in any of them (#835 has its own part).
+			await expect(specimens.locator("[data-reference-title]")).toHaveCount(0);
+			await shoot(specimens, `workshop-reference-tags-states-${theme}.png`, info);
+		});
+
+		// The title in the tag (#835): cut at the max width, whole when it fits, none, withheld, a long repo with a long
+		// title (the title goes first), in a sentence, in the Overview's column and in a phone's width.
+		test("reference tag titles: cut at the max width, whole when short, none and withheld as before", async ({
+			page,
+		}, info) => {
+			await open(page, theme, "reference-tags", "titles");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="titles"]');
+			const message = part.locator('[data-reference-tag-group="title-long"]');
+			const group = (key: string) => part.locator(`[data-reference-tag-group="title-${key}"]`);
+			const titleOf = (tag: Locator) =>
+				tag.locator("[data-reference-title]").evaluate((el) => ({
+					shown: el.clientWidth,
+					whole: el.scrollWidth,
+					max: Number.parseFloat(getComputedStyle(el).maxWidth),
+				}));
+			// A long title is cut at the max width with an ellipsis, on one line, with the number and state whole.
+			for (const tag of await message.locator("[data-reference-tag]").all()) {
+				const title = await titleOf(tag);
+				expect(title.shown).toBeLessThan(title.whole);
+				expect(title.shown).toBeLessThanOrEqual(Math.ceil(title.max));
+				expect((await tag.boundingBox())?.height).toBeLessThanOrEqual(24);
+				const number = tag.locator("[data-reference-number]");
+				expect(await number.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
+			}
+			// A short one is whole.
+			for (const tag of await group("short").locator("[data-reference-tag]").all()) {
+				const title = await titleOf(tag);
+				expect(title.shown).toBe(title.whole);
+			}
+			// None and withheld: the tag as it was.
+			for (const key of ["none", "withheld"]) {
+				await expect(group(key).locator("[data-reference-title]")).toHaveCount(0);
+			}
+			// The full title is the tooltip and the accessible name.
+			const first = message.locator("[data-reference-label]").first();
+			await expect(first).toHaveAttribute(
+				"title",
+				/^acme\/web-app#2001 Retry flaky uploads.*, pull request on GitHub$/,
+			);
+			// A long repo with a long title: the title gives way first, the repo only after.
+			const crowded = group("long-repo").locator("[data-reference-tag]");
+			expect(
+				await crowded
+					.locator("[data-reference-number]")
+					.evaluate((el) => el.scrollWidth > el.clientWidth),
+			).toBe(false);
+			// In the Overview's column the container cuts the title further than the max width.
+			const narrow = part.locator("[data-reference-tag-overview] [data-reference-tag]").first();
+			const inColumn = await titleOf(narrow);
+			expect(inColumn.shown).toBeLessThan(inColumn.max);
+			await shoot(part, `workshop-reference-tags-titles-${theme}.png`, info);
+		});
+
+		// "View diff" at the end of a pull request's tag (#445): in a message, in the Overview and on a phone's width; an
+		// issue's tag has none, and the one whose read is on its way shows the running glyph.
+		test("reference tag: View diff ends a pull request's tag, an issue's has none", async ({
+			page,
+		}, info) => {
+			await open(page, theme, "reference-tags", "diff");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="diff"]');
+			const message = part.locator('[data-reference-tag-group="title-long"]');
+			const pulls = message.locator('[data-reference-tag="split"]');
+			await expect(pulls).toHaveCount(1);
+			await expect(pulls.getByRole("button", { name: "View diff" })).toHaveAttribute(
+				"aria-busy",
+				"true",
+			);
+			await expect(
+				message.locator('[data-reference-tag="rail"]').getByRole("button", { name: "View diff" }),
+			).toHaveCount(0);
+			const prose = part.locator("[data-reference-tag-prose]");
+			const idle = prose.locator('[data-reference-tag="split"]').getByRole("button", {
+				name: "View diff",
+			});
+			await expect(idle).toHaveCount(2);
+			await expect(idle.first()).toHaveAttribute("aria-busy", "false");
+			// The action is its own part of the tag, after the state and CI, with a rule before it.
+			const tag = prose.locator('[data-reference-tag="split"]').first();
+			const box = await tag.boundingBox();
+			const action = await tag.getByRole("button", { name: "View diff" }).boundingBox();
+			expect(box && action && action.x + action.width <= box.x + box.width + 1).toBe(true);
+			expect(box?.height).toBeLessThanOrEqual(24);
+			await shoot(part, `workshop-reference-tags-diff-${theme}.png`, info);
+		});
+
+		test("reference tag: View diff on a phone's width", async ({ page }, info) => {
+			await open(page, theme, "reference-tags", "diff-phone");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="diff-phone"]');
+			expect((await part.boundingBox())?.width).toBeLessThanOrEqual(352);
+			for (const tag of await part.locator('[data-reference-tag="split"]').all()) {
+				const box = await tag.boundingBox();
+				const frame = await part.boundingBox();
+				expect(box && frame && box.x + box.width <= frame.x + frame.width).toBe(true);
+			}
+			await shoot(part, `workshop-reference-tags-diff-phone-${theme}.png`, info);
+		});
+
+		test("reference tag titles on a phone's width", async ({ page }, info) => {
+			await open(page, theme, "reference-tags", "phone");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="phone"]');
+			expect((await part.boundingBox())?.width).toBeLessThanOrEqual(352);
+			for (const tag of await part.locator("[data-reference-tag]").all()) {
+				const box = await tag.boundingBox();
+				const frame = await part.boundingBox();
+				expect(box && frame && box.x + box.width <= frame.x + frame.width).toBe(true);
+				expect(box?.height).toBeLessThanOrEqual(24); // one line
+			}
+			await shoot(part, `workshop-reference-tags-phone-${theme}.png`, info);
 		});
 
 		// The scroll area (#754): its scroll bar hidden, a fade at each edge with more beyond it, none at an end.
 		test("scroll area: a fade where there is more, none at the ends", async ({ page }, info) => {
-			await open(page, theme);
+			await open(page, theme, "scroll-area");
 			const specimens = page.locator("#workshop-scroll-area");
 			const area = (name: string) => specimens.locator(`[data-specimen-part="${name}"]`);
 			const fade = (name: string, edge: "start" | "end") =>
@@ -241,7 +378,7 @@ for (const theme of themes) {
 		test("command result: the frame names its command, and each layout holds its sections", async ({
 			page,
 		}) => {
-			await open(page, theme);
+			await open(page, theme, "command-results");
 			const specimens = page.locator("#workshop-command-results");
 			const frames = specimens.locator('[data-specimen-part="frames"]');
 			for (const state of ["queued", "running", "failed", "superseded"]) {
@@ -292,7 +429,7 @@ for (const theme of themes) {
 		// part must not keep CI from recording the others.
 		for (const part of ["frames", "standup", "review"]) {
 			test(`command result: the ${part} as they look`, async ({ page }, info) => {
-				await open(page, theme);
+				await open(page, theme, "command-results", part);
 				const target = page.locator(`#workshop-command-results [data-specimen-part="${part}"]`);
 				await expect(target).toBeVisible();
 				await animationsDone(page);
@@ -304,7 +441,7 @@ for (const theme of themes) {
 		test("new thread: a channel has no composer, and the form in each of its states", async ({
 			page,
 		}) => {
-			await open(page, theme);
+			await open(page, theme, "new-thread");
 			const specimens = page.locator("#workshop-new-thread");
 			const channel = specimens.locator('[data-specimen-part="channel"]');
 			// No text field in the channel: the way in is the New thread button.
@@ -354,7 +491,7 @@ for (const theme of themes) {
 		// One shot per part (the section is taller than the viewport), as the command results'.
 		for (const part of ["channel", "dialog"]) {
 			test(`new thread: ${part} as they look`, async ({ page }, info) => {
-				await open(page, theme);
+				await open(page, theme, "new-thread", part);
 				const target = page.locator(`#workshop-new-thread [data-specimen-part="${part}"]`);
 				await expect(target).toBeVisible();
 				await animationsDone(page);
@@ -367,7 +504,7 @@ for (const theme of themes) {
 		test("settings page: small cards pair up, a wide card spans, a phone has one column", async ({
 			page,
 		}, info) => {
-			await open(page, theme);
+			await open(page, theme, "settings-page");
 			const section = page.locator("#workshop-settings-page");
 			await expect(section.getByRole("heading", { level: 2, name: "Settings page" })).toBeVisible();
 			const boxes = async (frame: string) => {
@@ -402,7 +539,7 @@ for (const theme of themes) {
 		test("split button: its states, its menu, and the menu as a sheet on a phone", async ({
 			page,
 		}, info) => {
-			await open(page, theme);
+			await open(page, theme, "split-button");
 			const specimens = page.locator("#workshop-split-button");
 			const states = specimens.locator('[data-specimen-part="states"]');
 			const state = (name: string) => states.locator(`[data-state="${name}"]`);
@@ -450,6 +587,40 @@ for (const theme of themes) {
 			await expect(sheet).toBeHidden();
 		});
 
+		// The addressed chip (#833): "For Anna's agent" above a composer's input, one per agent, each removable by a button that
+		// names what removing does. On a phone the chips wrap and the buttons are 44px.
+		test("addressed chip: one agent, several, and the same on a phone", async ({ page }, info) => {
+			await open(page, theme, "addressed");
+			const specimens = page.locator("#workshop-addressed");
+			const states = specimens.locator('[data-specimen-part="states"]');
+			const several = states.locator('[data-state="several"]');
+			const chips = (name: string) =>
+				states.locator(`[data-state="${name}"]`).getByRole("list", { name: "This message is for" });
+
+			await expect(chips("one").getByText("For Anna's agent")).toBeVisible();
+			await expect(chips("several").getByRole("listitem")).toHaveText([
+				"For Anna's agent",
+				"For Bob's agent",
+				"For Carol's agent",
+			]);
+			await expect(
+				chips("one").getByRole("button", {
+					name: "Remove: this message is no longer for Anna's agent",
+				}),
+			).toBeEnabled();
+			await animationsDone(page);
+			await shoot(states, `workshop-addressed-states-${theme}.png`, info);
+
+			await page.setViewportSize({ width: 390, height: 844 });
+			const remove = several.getByRole("button", {
+				name: "Remove: this message is no longer for Carol's agent",
+			});
+			expect((await remove.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+			expect((await remove.boundingBox())?.width).toBeGreaterThanOrEqual(44);
+			await animationsDone(page);
+			await shoot(several, `workshop-addressed-phone-${theme}.png`, info);
+		});
+
 		// Send later (#309): the time picker and the Scheduled list in each of their states. The zone and the moment the
 		// specimens are drawn at are fixed, so the words are the same on every machine.
 		test.describe("scheduled messages", () => {
@@ -458,7 +629,7 @@ for (const theme of themes) {
 			test("the picker in each state, the list in each state, and the line under a composer", async ({
 				page,
 			}) => {
-				await open(page, theme);
+				await open(page, theme, "scheduled");
 				const specimens = page.locator("#workshop-scheduled");
 				const pickers = specimens.locator('[data-specimen-part="picker"]');
 				const frame = (name: string) => pickers.locator(`[data-frame="${name}"]`);
@@ -539,7 +710,7 @@ for (const theme of themes) {
 			// One shot per part (the section is taller than the viewport), as the New thread's.
 			for (const part of ["picker", "list", "line"]) {
 				test(`scheduled messages: the ${part} as they look`, async ({ page }, info) => {
-					await open(page, theme);
+					await open(page, theme, "scheduled", part);
 					const target = page.locator(`#workshop-scheduled [data-specimen-part="${part}"]`);
 					await expect(target).toBeVisible();
 					await animationsDone(page);
@@ -554,7 +725,7 @@ for (const theme of themes) {
 			test("the card's previews run, every state is drawn, and the full-size view shows its frames", async ({
 				page,
 			}) => {
-				await open(page, theme);
+				await open(page, theme, "designs");
 				const specimens = page.locator("#workshop-designs");
 				const card = specimens.locator('[data-specimen-part="card"]');
 				// The previews run only while on screen: the card is far down the page.
@@ -602,7 +773,7 @@ for (const theme of themes) {
 			// One shot per part (the section is taller than the viewport).
 			for (const part of ["card", "states", "viewer"]) {
 				test(`designs: the ${part} as they look`, async ({ page }, info) => {
-					await open(page, theme);
+					await open(page, theme, "designs", part);
 					const target = page.locator(`#workshop-designs [data-specimen-part="${part}"]`);
 					await target.scrollIntoViewIfNeeded();
 					await expect(target).toBeVisible();
@@ -625,7 +796,7 @@ for (const theme of themes) {
 			test("the card, the tree and stream, the panel, the collapsed files and the phone's layout are drawn", async ({
 				page,
 			}) => {
-				await open(page, theme);
+				await open(page, theme, "diffs");
 				await specimens(page).scrollIntoViewIfNeeded();
 				const card = specimens(page).locator('[data-specimen-part="card"]');
 				await expect(card.getByRole("button", { name: "Open diff" })).toBeVisible();
@@ -650,14 +821,63 @@ for (const theme of themes) {
 				await expect(collapsed).toContainText("Large file · 4812 lines not shown");
 				await expect(collapsed).toContainText("Excluded by its author");
 
+				// A pull request from GitHub (#445): a file withheld by the secret guard, a large file with its link, the files
+				// not listed, the newer version a push made, and the hub as the author.
+				const github = specimens(page).locator('[data-specimen-part="github"]');
+				await expect(github).toContainText("Posted by Hub");
+				await expect(github).toContainText("acme/web-app#812");
+				await expect(
+					github.locator('[data-diff-file="config/prod.ts"] [data-diff-note]'),
+				).toHaveText("Withheld: a secret was detected");
+				await expect(github.getByRole("link", { name: "View on GitHub" })).toHaveAttribute(
+					"href",
+					"https://github.com/acme/web-app/pull/812/files#diff-3f9a1c",
+				);
+				await expect(github.locator('[data-diff-banner="omitted"]')).toContainText(
+					"20 more files are not listed here.",
+				);
+				await expect(github.locator('[data-diff-banner="newer"]')).toContainText("v2");
+
 				const phone = specimens(page).locator('[data-specimen-part="phone"]');
 				await expect(phone.getByRole("navigation", { name: "Files" })).toHaveCount(0);
 				await expect(phone.getByRole("navigation", { name: "Jump to a file" })).toBeVisible();
+
+				// Commenting (#444): the box under two picked lines, and a thread under a line with a note of v1's comment.
+				const commenting = specimens(page).locator('[data-specimen-part="comment-box"]');
+				const composing = commenting.getByRole("region", {
+					name: "Lines 9–10 of src/jobs/retry.ts",
+				});
+				await expect(composing.getByRole("textbox", { name: "Your comment" })).toHaveValue(
+					/^Why is the delay capped here\?/,
+				);
+				await expect(
+					composing.getByRole("button", { name: "Ask my agent about this" }),
+				).toBeEnabled();
+				await expect(composing.getByRole("button", { name: "Comment", exact: true })).toBeEnabled();
+				const threaded = specimens(page).locator('[data-specimen-part="inline-thread"]');
+				const inline = threaded.getByRole("region", { name: "Comments on Line 9" });
+				await expect(inline.getByRole("article")).toHaveCount(2);
+				await expect(threaded.getByRole("link", { name: "1 comment on v1" })).toBeVisible();
+				const onPhone = specimens(page).locator('[data-specimen-part="phone-comments"]');
+				await expect(onPhone.getByRole("region", { name: "Comments on Line 9" })).toBeVisible();
+				await expect(
+					onPhone.getByRole("region", { name: "Line 11 of src/jobs/retry.ts" }),
+				).toBeVisible();
 			});
 
-			for (const part of ["card", "tree", "panel", "collapsed", "phone"]) {
+			for (const part of [
+				"card",
+				"tree",
+				"panel",
+				"collapsed",
+				"github",
+				"phone",
+				"comment-box",
+				"inline-thread",
+				"phone-comments",
+			]) {
 				test(`diffs: the ${part} as they look`, async ({ page }, info) => {
-					await open(page, theme);
+					await open(page, theme, "diffs", part);
 					const target = specimens(page).locator(`[data-specimen-part="${part}"]`);
 					await target.scrollIntoViewIfNeeded();
 					await expect(target).toBeVisible();
@@ -674,7 +894,7 @@ for (const theme of themes) {
 			test("every step in each state, the stages, one stall per reason, All set and the phone's width", async ({
 				page,
 			}) => {
-				await open(page, theme);
+				await open(page, theme, "onboarding");
 				const specimens = page.locator("#workshop-onboarding");
 				const frame = (part: string, name: string) =>
 					specimens.locator(`[data-specimen-part="${part}"] [data-frame="${name}"]`);
@@ -760,7 +980,7 @@ for (const theme of themes) {
 			// One shot per part (the section is taller than the viewport).
 			for (const part of ["machine", "agent", "test", "all-set"]) {
 				test(`onboarding proof: the ${part} specimens as they look`, async ({ page }, info) => {
-					await open(page, theme);
+					await open(page, theme, "onboarding", part);
 					const target = page.locator(`#workshop-onboarding [data-specimen-part="${part}"]`);
 					await target.scrollIntoViewIfNeeded();
 					await expect(target).toBeVisible();
@@ -774,7 +994,7 @@ for (const theme of themes) {
 		// phone's width. The row shows what the hub says (✓ and ✗ with their fixes); none is decided here.
 		test.describe("machines", () => {
 			test("a row in each state, the fixes, no machine and the phone's width", async ({ page }) => {
-				await open(page, theme);
+				await open(page, theme, "machines");
 				const specimens = page.locator("#workshop-machines");
 				const frame = (name: string) => specimens.locator(`[data-frame="${name}"]`);
 
@@ -826,7 +1046,7 @@ for (const theme of themes) {
 			// One shot per part (the section is taller than the viewport).
 			for (const part of ["rows", "phone"]) {
 				test(`machines: the ${part} specimens as they look`, async ({ page }, info) => {
-					await open(page, theme);
+					await open(page, theme, "machines", part);
 					const target = page.locator(`#workshop-machines [data-specimen-part="${part}"]`);
 					await target.scrollIntoViewIfNeeded();
 					await expect(target).toBeVisible();
@@ -840,7 +1060,7 @@ for (const theme of themes) {
 		test("a menu's sheet fits its items on a phone, and a long one scrolls", async ({
 			page,
 		}, info) => {
-			await open(page, theme);
+			await open(page, theme, "components");
 			const workshop = page.locator("#workshop");
 			await page.setViewportSize({ width: 390, height: 844 });
 			await workshop.getByRole("button", { name: "Actions for Bob" }).click();
@@ -873,7 +1093,7 @@ for (const theme of themes) {
 		});
 
 		test("overlays open, are reachable by keyboard and close again", async ({ page }, info) => {
-			await open(page, theme);
+			await open(page, theme, "components");
 			const workshop = page.locator("#workshop");
 
 			await workshop.getByRole("button", { name: "Open dialog" }).click();
@@ -955,7 +1175,7 @@ test.describe("the command centre drill-down demo", () => {
 		palette(page).getByRole("combobox", { name: "Search actions and places" });
 
 	async function openDemo(page: Page, name: RegExp, theme: (typeof themes)[number] = "light") {
-		await open(page, theme);
+		await open(page, theme, "drilldown");
 		await page.setViewportSize({ width: 1440, height: 900 });
 		const section = page.locator("#workshop-drilldown");
 		await expect(

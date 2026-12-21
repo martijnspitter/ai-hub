@@ -1,0 +1,21 @@
+{
+  "type": "artifact.diff_withheld",
+  "version": 1,
+  "required": [
+    "artifact_id",
+    "files",
+    "source",
+    "thread_id"
+  ],
+  "example": {
+    "artifact_id": "x",
+    "thread_id": "x",
+    "source": "x",
+    "files": [
+      {
+        "path": "x",
+        "rule": "x"
+      }
+    ]
+  }
+}

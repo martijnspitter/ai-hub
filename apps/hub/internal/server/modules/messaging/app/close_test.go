@@ -171,7 +171,7 @@ func TestClosingADirectThreadNeedsToSeeIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := svc.PostDirect(ctx, actor("anna"), "k2", dm.Space.ID, "Can you review?", nil, "", "")
+	m, err := svc.PostDirect(ctx, actor("anna"), "k2", dm.Space.ID, "Can you review?", nil, "", "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

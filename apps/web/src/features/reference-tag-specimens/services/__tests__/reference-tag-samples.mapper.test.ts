@@ -71,4 +71,49 @@ describe("referenceTagSpecimens", () => {
 		expect(samples.map((s) => s.reference.label)).toContain("ENG-1234");
 		expect(samples.map((s) => s.reference.label)).toContain("acme/web-app#810");
 	});
+
+	it("has the states without a title, so a state's look stands alone", () => {
+		const samples = specimens.groups.flatMap((group) => group.samples);
+		expect(samples.every((s) => s.tag.title === null)).toBe(true);
+	});
+
+	describe("titles (#835)", () => {
+		const { titles } = specimens;
+		const group = (key: string) =>
+			titles.groups.find((g) => g.key === `title-${key}`)?.samples ?? [];
+
+		it("has a long title, a short one, none, a withheld one and a long repo with a long title", () => {
+			expect(titles.groups.map((g) => g.key)).toEqual([
+				"title-long",
+				"title-short",
+				"title-none",
+				"title-withheld",
+				"title-long-repo",
+			]);
+		});
+
+		it("gives a long title to a pull request, an issue and a Linear issue, and a short one that fits", () => {
+			for (const sample of group("long")) {
+				expect(sample.tag.title?.length).toBeGreaterThan(60);
+			}
+			expect(group("long").map((s) => s.tag.kind)).toEqual(["pull", "issue", "issue"]);
+			for (const sample of group("short")) {
+				expect(sample.tag.title?.length).toBeLessThan(25);
+			}
+		});
+
+		it("leaves the tag as it was without a title, and when the title was withheld, whatever the item carries", () => {
+			for (const sample of [...group("none"), ...group("withheld")]) {
+				expect(sample.tag.title).toBeNull();
+				// The name is the item and its kind alone: nothing between the item and the first comma.
+				expect(sample.tag.name).toMatch(/^\S+, /);
+			}
+			expect(group("withheld")).toHaveLength(2);
+		});
+
+		it("keeps every key once across the page", () => {
+			const samples = [...specimens.groups, ...titles.groups].flatMap((g) => g.samples);
+			expect(new Set(samples.map((s) => s.key)).size).toBe(samples.length);
+		});
+	});
 });

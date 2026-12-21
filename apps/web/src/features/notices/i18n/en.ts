@@ -2,5 +2,6 @@
 export const en = {
 	"notices.label": "Notices",
 	"notices.dismiss": "Dismiss",
+	"notices.openConnections": "Open connections",
 	"actions.notice.dismiss": "Dismiss a notice",
 } as const;

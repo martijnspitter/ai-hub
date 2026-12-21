@@ -329,6 +329,7 @@ export function useChat(
 						body: message.body,
 						author: message.author,
 						...(message.repo ? { repo: message.repo } : {}),
+						...(message.addressed ? { addressed: message.addressed } : {}),
 						clientId,
 					}),
 				),

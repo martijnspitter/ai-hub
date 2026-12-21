@@ -1,3 +1,4 @@
+import type { QuoteViewModel } from "@/features/anchored-comments";
 import type { AnswerLineViewModel } from "@/features/asks";
 import type { CardViewModel } from "@/features/cards";
 import type { AuthorViewModel } from "./author.types";
@@ -19,6 +20,8 @@ export interface MessageViewModel {
 	readonly body: string;
 	/** The ids of the people and agents it mentions; an event line shows the agent it is for (#646). */
 	readonly mentions: readonly string[];
+	/** The rows of a diff it is about (#444), shown above the text; null for a message with no anchor. */
+	readonly quote: QuoteViewModel | null;
 	/** The ask it answers (#387); null for every other message. */
 	readonly answer: AnswerLineViewModel | null;
 	/** The cards this client draws, below the body; others are left out (the body stands for them). */

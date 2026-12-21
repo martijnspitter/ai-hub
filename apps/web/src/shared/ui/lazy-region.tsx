@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 /**
  * A region of known height that draws its content only while it is near the scroll area it sits in (windowing, #443):
- * the placeholder keeps the height, so what is above never moves and a jump to a far region lands right. `eager`
+ * the placeholder keeps the height, so what is above never moves and a jump to a far region lands right. Drawn, the height
+ * is a minimum: content may grow (a comment opened under a line, #444). `eager`
  * draws it from the first paint (the part the person is on); it is then windowed like any other.
  */
 export function LazyRegion({
@@ -34,7 +35,11 @@ export function LazyRegion({
 		return () => observer.disconnect();
 	}, [margin]);
 	return (
-		<div ref={ref} style={{ height }} data-lazy-region={near ? "drawn" : "reserved"}>
+		<div
+			ref={ref}
+			style={near ? { minHeight: height } : { height }}
+			data-lazy-region={near ? "drawn" : "reserved"}
+		>
 			{near ? children : null}
 		</div>
 	);

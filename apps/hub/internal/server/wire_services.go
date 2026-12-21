@@ -58,7 +58,10 @@ func (d *deps) wireServices() {
 	// Artifacts (ADR-0039): kept by a thread, as visible as it is (messaging's ThreadPlace); the content lives in the data directory.
 	d.artifacts = artifactsapp.New(d.events, d.pool, artifactsapp.Deps{
 		Directory: d.identity, Admins: d.identity, Place: d.messaging.ThreadPlace, Blobs: d.blobs, Logger: d.logger,
+		// The GitHub connection is a source of diffs (#445): a pull request a thread references, opened on demand, a version on a push.
+		GitHub: githubDiffs{d.connections}, Scopes: messagingapp.TxThreads{},
 	})
+	d.artifactsRef.Bind(d.artifacts)
 }
 
 // A session token dies with its session (ADR-0034 decision 8): identity asks sessions on every request whether it
@@ -86,7 +89,7 @@ func (d *deps) messagingClock() messagingapp.Option {
 
 func (d *deps) wireMessaging() {
 	d.messaging = messagingapp.New(d.events, d.pool, d.identity, d.identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}), messagingapp.WithStatusCards(overviewapp.TxStatusCards{}), messagingapp.WithOpenAsks(asksapp.TxAsks{}),
-		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithArtifactCards(artifactsapp.TxArtifacts{}), messagingapp.WithRemovedRepos(d.identity),
+		messagingapp.WithKnownRepos(identityapp.TxRepos{}), messagingapp.WithArtifactCards(artifactsapp.TxArtifacts{}), messagingapp.WithDiffAnchors(diffAnchors{d.artifactsRef}), messagingapp.WithRemovedRepos(d.identity),
 		messagingapp.WithTxHandles(identityapp.TxActors{}), messagingapp.WithDeactivated(identityapp.TxActors{}), d.messagingClock(), messagingapp.WithLogger(d.logger),
 		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)),

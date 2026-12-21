@@ -10,6 +10,7 @@ const document: DiffDocument = {
 	head: { ref: "agent/x", sha: null, dirty: true },
 	stats: { files: 0, additions: 0, deletions: 0, collapsed: 0 },
 	files: [],
+	omitted: null,
 };
 
 describe("diffs slice", () => {

@@ -9,7 +9,10 @@
 import type { ReducersMapObject } from "@reduxjs/toolkit";
 import type { Feature } from "@/core/di/feature";
 import { activityFeature } from "@/features/activity";
+import { addressedFeature } from "@/features/addressed";
+import { addressedSpecimensFeature } from "@/features/addressed-specimens";
 import { agentFeature } from "@/features/agent";
+import { anchoredCommentsFeature } from "@/features/anchored-comments";
 import { asksFeature } from "@/features/asks";
 import { auditFeature } from "@/features/audit";
 import { cardsFeature } from "@/features/cards";
@@ -42,6 +45,7 @@ import { onboardingProofFeature } from "@/features/onboarding-proof";
 import { onboardingSpecimensFeature } from "@/features/onboarding-specimens";
 import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
+import { pullRequestDiffsFeature } from "@/features/pull-request-diffs";
 import { referenceTagSpecimensFeature } from "@/features/reference-tag-specimens";
 import { referencesFeature } from "@/features/references";
 import { reposFeature } from "@/features/repos";
@@ -70,6 +74,8 @@ export const features = [
 	// A diff's keys (`j`/`k`/`n`/`x`/`f`…) win over the thread's (`channels` has `f`) and an ask's while a diff is on screen
 	// (core/actions/action-contexts.ts): they register before those.
 	diffsFeature,
+	pullRequestDiffsFeature,
+	anchoredCommentsFeature,
 	diffCodeFeature,
 	diffCardFeature,
 	diffsSpecimensFeature,
@@ -91,6 +97,8 @@ export const features = [
 	machinesSpecimensFeature,
 	onboardingProofFeature,
 	onboardingSpecimensFeature,
+	addressedFeature,
+	addressedSpecimensFeature,
 	chatFeature,
 	commandResultsFeature,
 	newThreadFeature,

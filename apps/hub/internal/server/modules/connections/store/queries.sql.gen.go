@@ -1225,6 +1225,38 @@ func (q *Queries) ThreadMentionsLinear(ctx context.Context, arg ThreadMentionsLi
 	return exists, err
 }
 
+const threadReferencesPullRequest = `-- name: ThreadReferencesPullRequest :one
+SELECT (
+    EXISTS (SELECT 1 FROM thread_references WHERE thread_id = $1::text AND repo_key = $2::text AND number = $3::bigint)
+    OR ($4::boolean AND EXISTS (SELECT 1 FROM thread_references WHERE thread_id = $1::text AND repo_key = '' AND number = $3::bigint))
+    OR ($5::text <> '' AND EXISTS (SELECT 1 FROM github_items WHERE repo_key = $2::text AND number = $3::bigint AND kind = 'pull_request' AND head_branch = $5::text))
+)::boolean AS referenced
+`
+
+type ThreadReferencesPullRequestParams struct {
+	Thread string
+	Key    string
+	Num    int64
+	BareOk bool
+	Branch string
+}
+
+// Whether a thread references a pull request: by name (a URL, owner/repo#12, a link card), by a bare #12 when the caller says the thread's
+// repo is the pull request's (bare_ok), or by the thread's agent branch (empty branch: not that way). Who may read the thread is the
+// caller's to check (#445).
+func (q *Queries) ThreadReferencesPullRequest(ctx context.Context, arg ThreadReferencesPullRequestParams) (bool, error) {
+	row := q.db.QueryRow(ctx, threadReferencesPullRequest,
+		arg.Thread,
+		arg.Key,
+		arg.Num,
+		arg.BareOk,
+		arg.Branch,
+	)
+	var referenced bool
+	err := row.Scan(&referenced)
+	return referenced, err
+}
+
 const threadsOfLinearKey = `-- name: ThreadsOfLinearKey :many
 SELECT DISTINCT c.thread_id::text AS thread_id FROM (
     SELECT r.thread_id FROM thread_references r WHERE r.repo_key = 'linear:' || lower($1::text) AND r.number = $2::bigint

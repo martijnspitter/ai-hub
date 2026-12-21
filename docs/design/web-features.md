@@ -91,6 +91,10 @@ Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` 
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
 `code-highlighter.ts`, css-variables theme over `--color-code-*`). A drawn diagram or chart has an expand button
 (`visualization.expand`, `shift+f` on the block under the pointer or focus): see `visualization`.
+A new thread in a direct conversation carries `addressed` (the handles of the agents it is for) when its composer shows chips: see `addressed`. The autocomplete list under the composer is `shared/ui/suggestions-list.tsx`.
+
+## addressed
+Who a direct conversation's messages are for (#833). An agent counts as its owner in a direct conversation (ADR-0008), so a person who opens a conversation through `anna/agent` (the "message" action, `create_direct_conversation`) lands in the conversation with Anna, and a message there does not wake her agent unless it names it. The feature's settler (`addressedSettlers`, on `create_direct_conversation`) notes the agent handles the conversation was opened with, by conversation id (`addressed` slice), and the composer of a new thread there (`useAddressed`, called by chat's `useComposer`; a reply, a channel and the conversation with your own agent have none) shows a removable chip "For Anna's agent" above the input (`AddressedChipsView`, on `shared/ui/removable-chip.tsx`). While it is there every message, and every scheduled one, sends `addressed: [anna/agent]` (`post_direct_message`; a failed message keeps it for the retry); removing the chip (`change_addressed`) makes the messages go to Anna only, and opening the conversation through her agent again brings it back. The chip is kept for the tab like a draft (`keep_addressed` writes, `restore_addressed` reads, session storage under the conversation, `adapters/addressed-storage.adapter.ts`). Typing `@anna/agent` keeps working as a mention. Operations: `create_direct_conversation`, `post_direct_message`. The specimens are their own feature, `addressed-specimens` (the chip alone, with several agents, on a phone; three themes).
 
 ## thread-lifecycle
 Closing and archiving a thread (#287, #545, #584). Operations `close_thread`, `archive_thread` (both with `open_asks`), events
@@ -113,9 +117,9 @@ view model (a card of an unknown type or with data of the wrong shape isn't draw
 chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600; a `command_result@1` card is handed, with its message's id, to `command-runs`' `CommandResultCardView`, #752; a `design@1` card is handed its entries to `designs`' `DesignCardView`, #786). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
 `answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
 `channels` projects. The hub-only `external_event@1` card (#636, ADR-0037 decision 2) is an **event line**: `external-event-card.view.tsx`
-draws one compact, source-marked entry ("GitHub · merged", then the item as one reference tag with its state now and, after a finished CI, its
-outcome (#729, `referenceTag` of `references`); a Linear comment names its issue in words instead; the title as text, "withheld: secret
-detected" instead of a title that held a secret), never a person's message. `toEventRuns` turns a thread's messages into rows: event lines that follow
+draws one compact, source-marked entry ("GitHub · merged", then the item as one reference tag with its title, its state now and, after a finished CI, its
+outcome (#729, #835, `referenceTag` of `references`); a Linear comment names its issue in words instead and keeps the issue's title as a line (it has no tag); "withheld: secret
+detected" says a title held a secret), never a person's message. `toEventRuns` turns a thread's messages into rows: event lines that follow
 each other are one `events` row, folded into "N events from GitHub" (`<details>`, no state) from four on (`EVENT_FOLD_AT`); `EventRunView`
 draws it, and the thread's `?message=` focus opens the fold it is in. Public surface: `CardView`, `EventRunView`, `toCardViewModels`, `toEventRuns` and the card types.
 
@@ -206,12 +210,13 @@ The pull requests and issues a thread references (#636, ADR-0037), as the Overvi
 `get_thread_overview` carry `state` (open, draft, merged, closed; `unknown` when neither the org's GitHub connection nor a `link@1` card
 says), `source` (`webhook`, `fetch`, `card`), `title`, `author`, `reviewers`, `withheld` and `linked_by`. `referenceRow` words them
 ("Opened by anna · Review asked of bob, carol", "Linked in a message", "withheld: secret detected"); `referenceTag` makes each one
-reference tag's view model (#729, `shared/ui/reference-tag.tsx`: a pull request split, label | state | CI; an issue, GitHub or Linear, a
+reference tag's view model (#729, `shared/ui/reference-tag.tsx`: a pull request split, label | title | state | CI; an issue, GitHub or Linear, a
 rail with the circle dot, the check once done; no state part while it is unknown), which the Overview's row draws around its link.
 The tag's label is short (#754): a GitHub or Linear mark and `web-app#812`, `#826` or `ENG-1235`, the full name ("acme/web-app#812, pull
 request on GitHub") its tooltip and accessible name, the repo cut before the number; the tag draws it inside the link its caller gives
 (`LinkedReferenceTag` for a `Reference`). An issue's state is its `status` in GitHub's or Linear's word, its tone and glyph from `state_type`
 (GitHub's category or Linear's state type, #761; never the name), open or closed without one;
+The tag's `title` (#835) is the item's, cut with an ellipsis at `--reference-title-max` (24ch) and by the width the line has, before the repo, never the number, state or CI; its full text joins the name ("acme/web-app#812 Fix the login, pull request on GitHub"); null while unknown or when `withheld` includes `title`, and the tag is as it was. It is the one place a title is drawn: the Overview's row, an event line, the command result card and the `⌘K` reference picker have no second copy, and a rename (`thread.linked_item_changed`) moves it live.
 `toReferenceStates` keys the tags of the known states by repo and number (`itemKey`) for `shared/ui/reference-link.tsx`'s
 `ReferenceWithState` (`ReferenceStatesProvider`, drawn by `Markdown`).
 `withLinkedItemChange` applies `thread.linked_item_changed` to the references a thread holds. No state of its own (the slice is
@@ -310,6 +315,33 @@ message around it (`get_thread` with `around`). The snippet is parsed to `<mark>
 HTML. With nothing typed it lists **recent threads** (`toRecentThreadItems`: the store's, plus one quiet `is:open` read, max 10).
 The command centre's root shows no hits (#648); "Search threads and messages" (`/`), its first row on its own (#687), and its last row while typing, "Search threads and messages for …", push the view. Opened with `/` or the link, the view has the root under it: `Esc`, `Backspace` in an empty box or the back button go back to the root (#687). `/search?q=` is a deep link
 (`CommandViewLinkView` runs `commandCentre.open`). Search is `resumable`: closing the command centre keeps its stack for 90 seconds (see command-centre).
+
+## anchored-comments
+**Comments on a line of a diff and "Ask my agent about this"** (#444, `docs/design/diff-view.md` §6; the hub's side is #838). One command, `ask_agent_about`
+(`AskAgentAboutCommand`, remote, `to: "me"` leaves `to` out = your own agent, `"nobody"` sends `to: null` = a plain comment that wakes nobody;
+the adapter is the only place that tells absent from `null`), for a diff line, a range or a hunk (`subject.kind: diff`) and for a message
+(`kind: message`, a search result). The message it posts is an ordinary reply in the diff's thread, so it arrives as `message.posted` with its `anchor` and `quote`
+(`Message.anchor` / `Message.quote` in `features/channels`, kept by the messages slice, cleared with the tombstone).
+- **Picking** (the `diffComments` slice, by diff id, local like the viewed marks; reset on sign-out): a line number is a button (`diff-code`'s `DiffHunkView`:
+  click picks the line, shift-click grows a range from where it started, never across a hunk, a file or a side, which the hub would refuse), the `@@` line picks the hunk.
+  A removed line in unified is the old side's line, a context line the new side's. `ChangeDiffCommentCommand` (local) does one step: select, selectHunk, open, edit, cancel.
+- **The box** (`CommentBoxView`, under the last picked line or the `@@`): "Ask my agent about this" (`⌘↵`; no words asks the agent to explain), "Comment" (words
+  needed), "Cancel". Sending is optimistic once (`diffCommentSending`: the box says "Sending…"); a settler (`store/ask-settlers.ts`) closes it when the hub took it, or
+  keeps the words and shows the problem with its hint (`problem.anchor_*` copy, #838's 422 codes) in the box. The message itself is never added by the command.
+- **Inline threads** (`toDiffCommentsViewModel`): the messages of the diff's thread (`DiffsService.loadDiff` reads it with the diff, so the full page has them)
+  whose anchor is on a version of this diff's chain, grouped by anchor (a question and the agent's answer with the same anchor are one thread), under the
+  range's last line or the hunk's `@@`, live from the event stream. **Other versions:** a comment made on v1 shows on v2 as "1 comment on v1" (a link to v1 at the line)
+  only when every quoted line is still there with the same number and the same text (`isUnchanged`: a plain match, no re-anchoring; a withheld row never matches),
+  else it is listed under "Outdated · n" at the end of the stream with the way back to its version.
+- **In the thread** (`QuoteView`, built by `toQuoteViewModel` in chat's message mapper): the quote above the text (path, place, the rows without `context`, withheld rows say so, "cut short"
+  when truncated) and "Open in the diff", the panel beside the thread at `?file=<path>&line=R9` (`DiffSearch.line`: `R9`, `L9` or `@-14,9+14,17`; the view puts the keyboard on the hunk it is in).
+- **Search results:** `search.askAgent` (in `⌘K` on a result of a channel or a direct conversation) asks your agent about the message that matched, then opens its thread
+  (`withThenOpen`, the path comes with the command, `OpenPathOf` may answer null: nothing opens).
+- **Keys** (context `diff`): `c` opens the box under what is picked, `⌘↵` asks, `Esc` gives the pick up (and the box with it). `⌘↵` is also the composer's send and `Esc` closes the diff, so both
+  actions say `overrides` (`ActionDefinition.overrides`): they may bind the same keys, and where both are available the overrider wins (`ActionRegistry.resolve`). "Comment" has no key of its own (button and `⌘K`).
+  The picked place and the words are published as the context's data (`toCommentContext`), so the actions need nothing else.
+- Views: `CommentedHunkView` (a hunk with picking and what is under its rows: `diff-code`'s `below` slot, a table row across the code that sticks to the left of the visible part), `PlaceCommentsView`, `OutdatedCommentsView`.
+  `LazyRegion`'s height is a minimum once drawn, so a thread under a line may grow the file.
 
 ## extensions
 Your linked extensions' prompt commands (#668, ADR-0038 decisions 5 and 6, part of #430). Operations: `list_commands` (the catalog, read when the command centre or a composer is first shown, `defineReadCommand`), `run_command` (`RunCommandCommand`, remote, no optimistic dispatch: the invocation's life is the events). Events: `extension.registered` and `extension.unlinked` keep the catalog (a read that an event overtook never brings an unlinked extension back); `command.invoked`, `command.started`, `command.finished` and `command.result_posted` are the invocation's state (with its arguments, their references and the declared output), shown as lines in the thread (`ThreadInvocationsView`, rendered by `ThreadActivityView`: queued, waiting for the agent's runner, running, done, failed with the daemon's reason); a command that declares an output has no line, its run is the result card's frame (`command-runs`). The commands are catalog data, not actions: the one action is `extensions.run` (context: `extensionId`, `commandId`, `threadId`, `arg.<id>`; without a thread it raises a notice that a command needs one). `⌘K` lists them in the **Extensions** group (items `extension:run:…` / `extension:form:…`, like places); one with arguments, or run outside a thread, opens the **argument form** (`extensions.arguments`, a form view: text, number, choice with its default, required marks, the hub's refusal on its field with its hint, read from the title since the hub names no field). `/id` in the composer is `useSlashCommands` (called by chat's composer, which only calls in through `index.ts`): `/` at the start suggests, `/gate 430` fills the first argument and `key=value` the others, `↵` runs instead of posting, an unknown `/xyz` posts as text. A **`reference` argument** (#732) is a list of the thread's pull requests and issues in the form (filtered by its `kinds`, each with its state and CI as `referenceRow` of `features/references` words them, picked by its short form; picking runs a command with no other argument) above a typed field (`owner/repo#12`, `#12`, a URL); the form reads them with `get_thread_overview` (`GetThreadReferencesCommand`, its own type `get_thread_overview:references`, kept by the form's view scope: importing `features/thread-overview` would close an import cycle through `activity`), and says when it is still reading or the thread has none. A bare `/review` (a required reference, nothing typed) opens that form instead of running. **The hub's own commands (#738):** a hub command (`source: hub`) carries its prompt; its argument form has **Show prompt** (a `<details>`, folded, the prompt as Markdown; a linked command's prompt stays on its machine, so it has none). `extension.offered`, `extension.withdrawn`, `command.turned_off` and `command.turned_on` mark the catalog stale (a command turned off or withdrawn is dropped at once) and the views that offer it read it again; `useHubCatalog` is its `source: hub` part with its own read status, for Settings → Hub → Commands (`hub-commands`). A refusal whose code has app copy (`command_turned_off`: "An admin turned this command off.") says it in those words, with the hub's hint. Entry points: `⌘K`, the composer, the thread.
@@ -476,15 +508,16 @@ in each state and the full-size view (full width, phone width, two versions, wit
 and navigating itself away; the app keeps its URL, cookies and storage, nothing but the frame's own navigation reaches the network, and the
 escape notice shows.
 
-## diffs, diff-code, diff-card, diffs-specimens
+## diffs, diff-code, diff-card, diffs-specimens, pull-request-diffs
 **The diff view** (#443, ADR-0036, `docs/design/diff-view.md`): a diff is an artifact of kind `diff` (ADR-0039), read-only here, on the real API:
 `get_artifact` (metadata and the chain of versions) and `get_artifact_content` (`application/vnd.ai-hub.diff+json`, `DiffContentV1`). No gate:
 the panel, the route, the keys and the `diff@1` card are always there.
 
-**Four features, one view** (the budget is 2000 lines per feature): `diffs` (the use case, the views of the page and the panel, the actions,
+**Six features, one view** (the budget is 2000 lines per feature; `anchored-comments` and `pull-request-diffs` are below): `diffs` (the use case, the views of the page and the panel, the actions,
 the slices, the content adapter and its command), `diff-code` (the document model and the one place that reads the hub's JSON into it, `toDiffDocument`
 with the words for statuses, reasons and sources; a hunk's rows, unified or split, highlighted, and the height they take), `diff-card` (the `diff@1`
-card), `diffs-specimens` (the workshop, and the fixtures: the hub's own JSON, which `e2e/diffs-mocks.ts` serves too).
+card), `diffs-specimens` (the workshop, and the fixtures: the hub's own JSON, which `e2e/diffs-mocks.ts` serves too), `pull-request-diffs` ("View diff" on a pull
+request's tag, below).
 
 **Where it shows** (layout A, "Tree and stream"): the panel beside a thread, `?panel=diff:<id>` (about 560px, `--size-diff-panel`, unified
 only, a file switcher in place of the tree; below `xl` a sheet over the thread, on a phone it opens the full page instead), and the full
@@ -520,11 +553,31 @@ the chain grows there with `artifact.posted`. `diffs` slice (`byId`: the `DiffDo
 read by `DiffsService.loadDiff` next to `get_artifact` and joined by `toDiffRecord` (the artifact's id and chain, its name for a title the document
 lacks); refusals kept by `RecordDiffFailureCommand` (the view says why in words: not found, withdrawn, not a diff, gone). `diffViews` slice by diff:
 viewed paths (`ChangeDiffViewCommand`). Port: `IDiffsAdapter.getContent(id)`. The pure parts: `diff-view.mapper` (the view model, `effectiveMode`),
-`diff-files.mapper` (order, notes, tree), `diff-navigation.mapper` (the next file and change), `diff-links.mapper`, `diff-card.mapper`,
-`diff-rows.mapper` and `diff-document.adapter` (`diff-code`). Copy is `diffs.*`, `diffCard.*`, `card.diff` and `actions.diff.*`. The specimens
+`diff-navigation.mapper` (the next file and change), `diff-links.mapper`, `diff-card.mapper`,
+`diff-rows.mapper`, `diff-files.mapper` (order, notes, tree), `diff-banners.mapper` and `diff-document.adapter` (`diff-code`). Copy is `diffs.*`, `diffCard.*`, `card.diff` and `actions.diff.*`. The specimens
 (`DiffsSpecimensView` in the workshop): the card, tree and stream, the panel, the collapsed files and a phone's layout, in three themes.
 `e2e/diffs.spec.ts` (the hub mocked by `e2e/diffs-mocks.ts`) walks the panel, the page, the keys, windowing, versions (and one arriving as an
 event) and a phone. The CLI prints the page's link when it posts a diff.
+
+**A pull request's diff from the GitHub connection** (#445, docs/design/diff-view.md §3 source B; the server is PR #837, a commit link is not in this slice).
+*Opening it:* every pull request tag in a thread ends in a **View diff** part (an icon with its name as tooltip, a 44px target on a phone that adds no height to the tag; `shared/ui/reference-tag-action.tsx`):
+in a message, in the Overview's Links, on an event line and in a command result. The thread provides it (`PullRequestDiffHostView`, wrapped by
+`ThreadReferenceStatesView` and the side panel; `ReferenceTagActionProvider` in `shared/ui/reference-tag.tsx` gives every `ReferenceTag` that has a
+`pullRequest` link its place and its rule; an issue's tag has none, nor has a tag outside a thread). The click runs the action `pullRequest.viewDiff`
+(`features/pull-request-diffs`), tracked as a request of that button, so it shows the running glyph and `aria-busy` and ignores a second click while the hub reads
+the pull request (the first open can take a few seconds). The command `get_pull_request_diff` (`{ threadId, link, threadPath, narrow }`, `link` is `acme/web-app#812`)
+handles no store: it resolves to the diff artifact's id, `withThenOpen` opens it (`pull-request-diff-href.mapper`: the panel at `threadPath`, the page on a phone) and
+the diff view reads the artifact and its content as for any diff. The same action is in `⌘K` while a pull request's tag is under the pointer or has focus (the context
+`pull-request`, published by the tag through the host; focus moving into the command centre keeps it). *Refusals* are the usual notice with the hub's hint under the
+problem's own words (`problem.github_not_connected`, `pull_request_not_in_thread`, `invalid_pull_request_link`, `github_item_not_found`, `github_unavailable`);
+no connection also offers "Open connections" (`notices` remedy by problem code, Settings → Connections: the hub's hint says an admin connects GitHub, the page is
+admin-only). *In the view* (`DiffDocument` reads what source B adds): a **withheld** file is a warning note ("Withheld: a secret was detected", path and counts in the
+header, no rows, never a link), a **large** file with `collapsed.url` links to it ("View on GitHub", external, `noopener noreferrer`, https only), `omitted` is a banner
+("20 more files are not listed here", with its link), the header says the repo and number (`acme/web-app#812`) and who posted it ("Posted by Hub"), and **a push
+adds a version live**: the new `diff` artifact arrives as `artifact.posted` (superseding), the chain grows in the designs slice, and a banner offers the newer one
+("A newer version of this diff is here: v2", a link; the view never jumps by itself). The banners and their view are `diff-code`'s (`DiffBannerView`). Tests:
+`e2e/pull-request-diffs.spec.ts` (the first open, the busy state, each refusal, `⌘K`, withheld, large, omitted, a push, a phone), the workshop's `diffs: github` and
+`reference-tags: diff` shots.
 
 ## scheduled-messages
 **Send later** (#309): a message written now and posted by the hub later, as you. **In the composer** (`chat`'s `ComposerView`, the
@@ -589,4 +642,4 @@ composer focused. Entry point: a thread.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages, each a `SettingsPage` of `SettingsCard`s on a full-width grid (#802, `04-design-language.md` §10b: small cards two per row, tables and lists wide, one column on a phone; each feature's settings view is a card or several, `contents`-wrapped; `SettingsCard` and `SettingsPage` are `shared/ui`) (Profile, My agent,
-Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the Get started proof steps' (`onboarding-specimens`, #800: each step ✓ and ✗, the test's stages and a stall for each reason, All set, a phone's width), a machine's row (`machines-specimens`, #813: online, offline, outdated, a failing check, no machine, a phone's width), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).
+Notifications, Hub: Repos, Commands, Members, Connections, About, Audit log; see `repos` for Repos, `hub-commands` for Commands, `members` for Members and `connections` for Connections). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`); below the page's own baselines it shows the reference tag's specimens (`reference-tag-specimens`; the tag is `shared/ui/reference-tag.tsx`, #729: every pull request state × CI as a split tag, every issue state and GitHub issue status as a rail, a long repo name, in a message and in an Overview row; parts `states`, `titles` (#835: a long title cut, a short one, none, withheld, a long repo with a long title, in a sentence and in the Overview's column), `diff` and `diff-phone` (#445: View diff at the end of a pull request's tag, idle and with its read on its way) and `phone`), the command result card's specimens (`command-results`, #752), the New thread form's (`new-thread-specimens`, #769: the channel without a composer and the form in a dialog, in its states and on a phone), Send later's (`scheduled-messages-specimens`, #309: the time picker, the Scheduled list in each state, the line under a composer), the Get started proof steps' (`onboarding-specimens`, #800: each step ✓ and ✗, the test's stages and a stall for each reason, All set, a phone's width), a machine's row (`machines-specimens`, #813: online, offline, outdated, a failing check, no machine, a phone's width), the split button's (`split-button-specimens`, #787: each state, its menu, and the menu as a sheet on a phone), the addressed chip's (`addressed-specimens`, #833: one agent, several, a phone's width), and the scroll area (`shared/ui/scroll-area.tsx`, #754: at the top, scrolled, at the end, sideways, nothing to scroll).

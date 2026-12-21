@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -77,6 +78,10 @@ type MessagePosted struct {
 	// Repo is the repo of the thread this message starts (#291), optional: a normalised remote. Only the message that
 	// starts a thread has one.
 	Repo string `json:"repo,omitempty"`
+	// Anchor is the place in a diff this message is about (#444), checked against the stored diff; Quote is what it points at, derived
+	// from that diff by the hub (never taken from the client). Both optional, only added.
+	Anchor *diffanchor.Anchor `json:"anchor,omitempty"`
+	Quote  *diffanchor.Quote  `json:"quote,omitempty"`
 	// ScheduledID is the scheduled message this posts (send later, #309), set by the hub at the author's chosen time.
 	ScheduledID string `json:"scheduled_id,omitempty"`
 	// ScheduledFor is when it was scheduled for, set only when the hub posted it late (domain.LateAfter), so it can say so.
@@ -265,6 +270,9 @@ type Direct struct {
 	Exists       bool
 	ID           string
 	Participants []string // actor ids
+	// Owners maps personal agents (among the actors a message mentions) to the person they act for. An agent whose
+	// owner is a participant is part of that participant's unit, so mentioning it doesn't add it (#833).
+	Owners map[string]string
 }
 
 // VisibleTo reports whether an actor whose unit (they and their personal agent, ADR-0005) is unit can see the
@@ -298,34 +306,6 @@ func NormalizeHandle(raw string) string {
 	return strings.ToLower(strings.TrimPrefix(strings.TrimSpace(raw), "@"))
 }
 
-// Participants is the participant set of a conversation that creatorID starts with the actors named by
-// handles: the creator plus everyone named, deduplicated and sorted, so the same people always make the
-// same set. resolved maps normalized handles to actor ids; naming an unknown handle is an error.
-func Participants(creatorID string, handles []string, resolved map[string]string) ([]string, error) {
-	if len(handles) == 0 {
-		return nil, kernel.Invalid("no_participants", "name at least one person or agent to talk to",
-			"Pass handles such as bob or bob/agent.")
-	}
-	if len(handles) > MaxParticipants {
-		return nil, kernel.Invalid("too_many_participants", "a direct conversation can name at most 20 people and agents",
-			"Use a channel for larger groups (POST /v1/channels).")
-	}
-	set := []string{creatorID}
-	for _, raw := range handles {
-		h := NormalizeHandle(raw)
-		id, ok := resolved[h]
-		if !ok {
-			return nil, kernel.NotFound("actor_not_found", "nobody has the handle @"+h,
-				"People are @<handle> and their agents @<handle>/agent; list people with GET /v1/users.")
-		}
-		if !slices.Contains(set, id) {
-			set = append(set, id)
-		}
-	}
-	slices.Sort(set)
-	return set, nil
-}
-
 // StartDirect starts a direct conversation with exactly these participants, unless existing (the conversation
 // with exactly this participant set, if any) is there: talking to the same people continues that conversation.
 func StartDirect(existing Direct, spaceID, creatorID string, participants []string) ([]kernel.Event, error) {
@@ -336,7 +316,7 @@ func StartDirect(existing Direct, spaceID, creatorID string, participants []stri
 }
 
 // PostDirect starts a thread in a direct conversation: every top-level message does. unit is the author's unit.
-// Mentioned actors who aren't participants yet are added first.
+// Mentioned actors who aren't participants yet are added first, except an agent whose owner is a participant (#833).
 func PostDirect(d Direct, unit []string, actorID, messageID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
 	if !d.VisibleTo(unit) {
 		return nil, ErrConversationNotFound
@@ -359,7 +339,7 @@ func postDirect(d Direct, actorID, messageID, threadID, body string, attached []
 	}
 	var events []kernel.Event
 	for _, id := range mentions {
-		if !slices.Contains(d.Participants, id) {
+		if !slices.Contains(d.Participants, id) && !slices.Contains(d.Participants, d.Owners[id]) {
 			events = append(events, ParticipantAdded{SpaceID: d.ID, ActorID: id, AddedBy: actorID})
 		}
 	}

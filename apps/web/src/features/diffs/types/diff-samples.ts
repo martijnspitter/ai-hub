@@ -41,12 +41,15 @@ export function record(
 		head: { ref: "agent/x", sha: null, dirty: true },
 		stats: { files: files.length, additions: 12, deletions: 3, collapsed: 0 },
 		files,
+		omitted: null,
 	};
-	return { id: versions.at(-1) ?? "art_2", document, versions };
+	return { id: versions.at(-1) ?? "art_2", author: "Anna's agent", document, versions };
 }
 
-export const lockfile = file("pnpm-lock.yaml", { collapsed: { reason: "lock", lines: 800 } });
+export const lockfile = file("pnpm-lock.yaml", {
+	collapsed: { reason: "lock", lines: 800, url: null },
+});
 export const binary = file("assets/logo.png", {
 	hunks: [],
-	collapsed: { reason: "binary", lines: null },
+	collapsed: { reason: "binary", lines: null, url: null },
 });

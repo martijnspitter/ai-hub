@@ -324,9 +324,14 @@ describe("a reference argument (#732)", () => {
 		expect(pr?.referencesNote).toBe("");
 		expect(pr?.references.map((r) => r.value)).toEqual(["acme/web-app#812", "acme/api#9"]);
 		expect(pr?.references[0]).toMatchObject({
-			title: "Fix login",
 			itemKey: "acme/web-app#812",
-			tag: { kind: "pull", state: { label: "Open" }, ci: { status: "passed" } },
+			// The title is in the tag (#835), not beside it.
+			tag: {
+				kind: "pull",
+				title: "Fix login",
+				state: { label: "Open" },
+				ci: { status: "passed" },
+			},
 			selected: false,
 		});
 	});

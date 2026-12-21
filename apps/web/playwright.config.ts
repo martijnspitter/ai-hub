@@ -5,6 +5,9 @@ const port = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
 	testDir: "e2e",
+	// Every test of a file may run on any worker (#827): the biggest file (the workshop's ~100 shots) no longer holds one worker
+	// while the other waits. Each test has its own page and mocks, none relies on another's state.
+	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	// A missing baseline fails under CI instead of being written and passing (#477).
 	updateSnapshots: process.env.CI ? "none" : "missing",

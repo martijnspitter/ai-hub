@@ -143,7 +143,10 @@ test("the Overview lists each item with its state, title, author, reviewers and 
 	await expect(rows).toHaveCount(2);
 	const pr = rows.filter({ hasText: "acme/web-app#812" });
 	await expect(pr.getByText("Open", { exact: true })).toBeVisible();
-	await expect(pr).toContainText("Pull request · Fix the login redirect");
+	// The title is in the tag, once (#835); the row says what kind it is.
+	await expect(pr.locator("[data-reference-title]")).toHaveText("Fix the login redirect");
+	await expect(pr.getByText("Fix the login redirect", { exact: true })).toHaveCount(1);
+	await expect(pr).toContainText("Pull request");
 	await expect(pr).toContainText("Opened by anna · Review asked of bob, carol");
 	await expect(pr).toContainText("Linked in a message");
 	// The repo the connection doesn't cover stays as it was (its tag without a state, #729); and live events arrive, so
@@ -183,7 +186,8 @@ test("the hub's event lines are drawn as compact entries from GitHub, never as a
 	await expect(tag).toContainText("pull request on GitHub");
 	await expect(tag.getByText("Merged", { exact: true })).toBeVisible();
 	await expect(tag.getByRole("link", { name: "acme/web-app#812" })).toHaveAttribute("href", prUrl);
-	await expect(line.getByText("Fix the login redirect")).toBeVisible();
+	await expect(tag.locator("[data-reference-title]")).toHaveText("Fix the login redirect");
+	await expect(line.getByText("Fix the login redirect", { exact: true })).toHaveCount(1);
 	// One message by a person, no entry with an author for the event.
 	await expect(messages(page).getByRole("article")).toHaveCount(1);
 });

@@ -32,7 +32,7 @@ import (
 // wrote a message. The messaging module implements it (messagingapp.TxThreads).
 type Threads interface {
 	ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card, answers *messagingapp.AnswerRef) (messagingapp.Placed, error)
-	PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
+	PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, owners map[string]string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
 	// UpdateHubCard updates the hub's card on a message in place: an ask's approval card (#90).
 	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
 	PostNotice(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string) (messagingapp.Placed, error)
@@ -212,7 +212,7 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 	if err != nil {
 		return AskView{}, err
 	}
-	profiles, err := s.resolve(ctx, append([]string{a.ID}, askedFor...))
+	profiles, err := s.resolve(ctx, append([]string{a.ID}, mentions...))
 	if err != nil {
 		return AskView{}, err
 	}
@@ -230,7 +230,7 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 			if in.ThreadRef != "" {
 				placed, err = s.Threads.ReplyAs(ctx, tx, a.ID, unit, in.ThreadRef, messageID, n.Question, mentions, hubCards, nil)
 			} else {
-				placed, err = s.Threads.PostDirectAs(ctx, tx, a.ID, askedFor, spaceID, messageID, n.Question, mentions, hubCards)
+				placed, err = s.Threads.PostDirectAs(ctx, tx, a.ID, askedFor, ownersOf(profiles), spaceID, messageID, n.Question, mentions, hubCards)
 			}
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -632,3 +632,15 @@ var _ messagingapp.Limits = TxAsks{}
 
 // isUniqueRace reports a lost race on a unique read-model column: the other request's row is there now.
 func isUniqueRace(err error) bool { return db.IsUniqueViolation(err) }
+
+// ownersOf says whom the personal agents among profiles act for, the people an agent counts as when the direct
+// conversation of an ask is resolved (messagingapp.TxThreads.PostDirectAs, ADR-0008, #833).
+func ownersOf(profiles map[string]auth.Profile) map[string]string {
+	owners := map[string]string{}
+	for id, p := range profiles {
+		if p.OnBehalfOf != nil {
+			owners[id] = p.OnBehalfOf.ID
+		}
+	}
+	return owners
+}

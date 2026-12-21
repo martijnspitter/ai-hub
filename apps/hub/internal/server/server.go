@@ -38,6 +38,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -193,6 +194,7 @@ type deps struct {
 	inboxRef      *late[*inboxapp.Service]
 	asksRef       *late[*asksapp.Service]
 	extensionsRef *late[*extensionsapp.Service]
+	artifactsRef  *late[*artifactsapp.Service]
 
 	events *eventstore.Store
 	wake   *eventstore.Listener
@@ -226,6 +228,7 @@ func newDeps(cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Po
 		inboxRef:      newLate[*inboxapp.Service](b, "inbox"),
 		asksRef:       newLate[*asksapp.Service](b, "asks"),
 		extensionsRef: newLate[*extensionsapp.Service](b, "extensions"),
+		artifactsRef:  newLate[*artifactsapp.Service](b, "artifacts"),
 	}
 }
 
@@ -245,6 +248,13 @@ type commandTriggers struct{ svc *late[*extensionsapp.Service] }
 
 func (t commandTriggers) CommandTrigger(ctx context.Context, agentID, threadID, invocationID string) (string, bool, error) {
 	return t.svc.Get().CommandTrigger(ctx, agentID, threadID, invocationID)
+}
+
+// diffAnchors gives messaging the artifacts module's check of the anchor a message carries on a diff (#444).
+type diffAnchors struct{ svc *late[*artifactsapp.Service] }
+
+func (d diffAnchors) ResolveAnchor(ctx context.Context, a auth.Actor, anchor diffanchor.Anchor) (diffanchor.Resolved, error) {
+	return d.svc.Get().ResolveAnchor(ctx, a, anchor)
 }
 
 // sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.

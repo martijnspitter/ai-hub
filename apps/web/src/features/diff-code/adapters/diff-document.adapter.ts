@@ -28,6 +28,7 @@ const reasons: Readonly<Record<string, DiffCollapseReason>> = {
 	binary: "binary",
 	large: "large",
 	excluded: "excluded",
+	withheld: "withheld",
 };
 const sources: Readonly<Record<string, DiffSourceKind>> = {
 	worktree: "worktree",
@@ -47,6 +48,18 @@ export const collapseReasonOf = (reason: unknown): DiffCollapseReason =>
 /** Where a diff came from; `other` for a kind a newer hub adds. */
 export const sourceKindOf = (kind: unknown): DiffSourceKind =>
 	(typeof kind === "string" ? sources[kind] : undefined) ?? "other";
+
+/** A link the hub gave to GitHub: only an `https://` URL is kept, whatever the document says. */
+function httpsUrlOf(value: unknown): string | null {
+	if (typeof value !== "string") {
+		return null;
+	}
+	try {
+		return new URL(value).protocol === "https:" ? value : null;
+	} catch {
+		return null;
+	}
+}
 
 const toHunk = (hunk: WireHunk): DiffHunk => ({
 	oldStart: hunk.old_start,
@@ -74,10 +87,20 @@ function toFile(file: WireFile): DiffFile | null {
 		additions: file.additions,
 		deletions: file.deletions,
 		collapsed: file.collapsed
-			? { reason: collapseReasonOf(file.collapsed.reason), lines: file.collapsed.lines ?? null }
+			? {
+					reason: collapseReasonOf(file.collapsed.reason),
+					lines: file.collapsed.lines ?? null,
+					// Never a link for a withheld file: the spec says there is none, and none is shown.
+					url: file.collapsed.reason === "withheld" ? null : httpsUrlOf(file.collapsed.url),
+				}
 			: null,
 		hunks: file.hunks.map(toHunk),
 	};
+}
+
+function toOmitted(omitted: Wire["omitted"]): DiffDocument["omitted"] {
+	const url = httpsUrlOf(omitted?.url);
+	return omitted && url && omitted.files > 0 ? { files: omitted.files, url } : null;
 }
 
 /**
@@ -106,5 +129,6 @@ export function toDiffDocument(raw: unknown): DiffDocument | null {
 		head: { ref: wire.head.ref ?? "", sha: wire.head.sha ?? null, dirty: wire.head.dirty === true },
 		stats: wire.stats,
 		files: files as DiffFile[],
+		omitted: toOmitted(wire.omitted),
 	};
 }

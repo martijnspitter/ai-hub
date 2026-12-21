@@ -224,7 +224,7 @@ func (w waker) postAsk(ctx context.Context, tx pgx.Tx, agent auth.Profile, ask d
 	if err != nil {
 		return nil, err
 	}
-	placed, err := w.threads.PostDirectAs(ctx, tx, agent.ID, ask.AskedFor, kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
+	placed, err := w.threads.PostDirectAs(ctx, tx, agent.ID, ask.AskedFor, ownersOf(wakeProfiles(agent)), kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
 	if err != nil {
 		return nil, err
 	}

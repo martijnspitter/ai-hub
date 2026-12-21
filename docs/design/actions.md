@@ -15,6 +15,7 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
+| `search.askAgent` | Ask my agent about this | Everywhere |  | `ask_agent_about` |
 | `channel.browse` | Browse, join or create channels | Everywhere | `g c` | `open_command_view` |
 | `conversation.start` | Start a direct conversation with these people | Everywhere |  | `create_direct_conversation` |
 | `conversation.new` | Start a direct conversation | Everywhere | `g d` | `open_command_view` |
@@ -157,6 +158,10 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
+| `diff.comment` | Comment on the selected line | In a diff | `c` |  |
+| `diff.askAgent` | Ask my agent about this | In a diff | `mod+enter` |  |
+| `diff.postComment` | Send the comment, without asking an agent | In a diff |  |  |
+| `diff.cancelComment` | Give up the comment | In a diff | `escape` |  |
 | `diff.nextFile` | Go to the next file | In a diff | `j` | `navigate` |
 | `diff.previousFile` | Go to the previous file | In a diff | `k` | `navigate` |
 | `diff.nextHunk` | Go to the next change | In a diff | `n` | `navigate` |
@@ -166,6 +171,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `diff.fullWidth` | Open the diff at full width | In a diff | `f` | `navigate` |
 | `diff.close` | Close the diff | In a diff | `escape` | `navigate` |
 | `diff.open` | Open the diff | Everywhere |  | `navigate` |
+| `pullRequest.viewDiff` | View the diff of this pull request | On a pull request |  | `get_pull_request_diff` |
 
 ## Agent
 

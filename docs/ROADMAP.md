@@ -250,6 +250,11 @@ says the grip is back.
     for a pull request (label | state | CI) and a rail for an issue, GitHub and Linear alike (the circle dot, the check once
     closed); links in messages, the Overview's "Pull requests and issues" and the hub's event lines show one tag instead of
     a badge or two);
+  - the reference tag shows the item's title, cut at a max width (#835, done; web only): `label | title | state | CI`, one line, an
+    ellipsis at `--reference-title-max` (24ch) and by the width the line has, the title first, then the repo, never the number, state or CI;
+    the full title is the tooltip and in the accessible name; no title (unknown, withheld) leaves the tag as it was; live with
+    `thread.linked_item_changed`. One look everywhere: messages, the Overview, event lines, the command result card and the `⌘K` picker
+    draw it in the tag and nowhere beside it.
   - the tag shows a GitHub issue's status (*In progress*, *In review*), as a Linear issue's already does (#761, done).
     **Server (API 0.4.29, migration 00081):** `issue.status` (name and category) from every `issues` delivery, the
     `status_changed` action and the reconciliation fetch, kept on the linked item (a stale delivery doesn't overwrite a newer one)
@@ -258,7 +263,14 @@ says the grip is back.
     **Web (with #754 part 2):** one mapping for both: the label is `status`, the tone and glyph come from `state_type`, never
     the name (waiting quiet, started accent, completed success, not planned, duplicate or canceled quiet with the check); a
     status of a kind the web doesn't know keeps its word with the open or closed look, and no status says open or closed;
-  - the diff view of a pull request or commit by link, a push being a new version (#445, backlog; the view itself is M4's #443);
+  - **the diff view of a pull request, from the connection** (#445, server and spec in #837, the web in this slice: "View diff" on a pull request's tag and `⌘K`, withheld and large files, the omitted banner, a push as a version the open view offers): on demand, not a card per
+    link: `get_pull_request_diff` takes a thread and a pull request it references (a URL, `owner/repo#12`, `#12`), and when the thread holds no
+    diff of it the hub reads its files through the App (read-only), stores a `diff@1` artifact authored by the hub (`source.kind: pr`) and returns
+    it; otherwise it returns the stored one and fetches nothing. A `synchronize` delivery adds a **version** (a reactor, `artifacts.pull_request_versions`)
+    in every thread that holds one. The secret guard works **per file** here: a hit **withholds the file** (`collapsed.reason: withheld`, path and
+    counts kept) and `artifact.diff_withheld` tells the admin (audit log); GitHub's limits (no patch, over 2,000 rows, a very long line, the 2 MiB, more
+    than 500 files: `omitted`) arrive collapsed with a link (`collapsed.url`). Without a connection: 409 `github_not_connected`. A commit link and
+    `hub diff get` are not in this slice (commits aren't indexed as thread references yet);
   - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
     request comments (ADR-0013). No issues filed yet.
 - **Linear** (epic #422):
@@ -389,8 +401,15 @@ has added its own command without changing the hub.
   `DiffContentV1` and the `diff@1` card (PRs #824, #826), and the read-only view in the web (#825 and the wiring): the card
   in the thread, the panel beside it (`?panel=diff:<id>`) and the full page `/threads/<thread>/diff/<art_…>`, a file tree beside
   every file in one scroll, unified or split, viewed marks (this browser), versions ("v2 of 2", a new one arrives live).
-  Left in #443: comparing two versions. Then anchored comments and "ask my agent about this" (#444); from the GitHub
-  connector: #445 (M3).
+  Left in #443: comparing two versions. From the GitHub connector: #445 (M3; server and web are in, see M3; a commit link is the follow-up).
+- **Diff view, slice 2: anchored comments and "ask my agent about this"** (#444). Server and CLI are in: a message carries an
+  **anchor** (a line, a range or a hunk of a stored diff; `reply_to_thread` and `post_message` take `anchor`, `hub reply --anchor
+  diff:<id>#path:R9`) and the **quote** the hub derives from the diff itself; one command, `ask_agent_about` (a diff line or a message,
+  to your own agent, to a handle, or `to: null` for a plain comment); `hub read` shows the quote with its text form; a woken agent gets the
+  anchored line and ten rows around it. **The web is in too** (PR for #444): pick a line, a range or a hunk in the diff view, `c` opens a box under it,
+  "Ask my agent about this" (`⌘↵`) or "Comment" (`to: null`); the message and the agent's answer show inline under the line, live; on a newer version
+  a comment shows as "1 comment on v1" only where the line's text is the same, else as "outdated"; the thread shows the quote with a link back to the line;
+  the search result's "Ask my agent about this".
 - Editing a document together, people and agents.
 - Later, possibly a whiteboard.
 
@@ -467,12 +486,14 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 
 All three are parked by the owner (`priority/later`).
 
-S5, one command and proof (#797, round 16 of #227, the owner's ask, Dec 16): **code done, waiting on a release and one real run.**
+S5, one command and proof (#797, round 16 of #227, the owner's ask, Dec 16): **Done** (Dec 19: the owner confirmed it works
+end to end on `v0.1.1`, after the fixes a new developer's first runs turned up: #814 a thread whose repo the machine can't
+clone, #819 Claude Code agents that couldn't run `hub`).
 `hub doctor` checks this machine (hub and versions, signed in, skill, harness, daemon, runner online), each ✗ with its fix (#798,
 done: #803, #807; the daemon reports its checks in the runner's inventory, ADR-0030 amendment 3). The hub serves
 `curl -fsSL <hub>/install | sh`: install `hub`, sign in, skill, daemon, `hub doctor`; `hub login` remembers the hub (#799: #804).
 The Get started checklist ends with proof: the one command, the agent live with its checks, and Test it's stages with the reason a
-stage stalls (#800: #806, #809; `get_onboarding_proof`). #799 and #800 close after `v0.1.0` (#200) and one new developer's real run.
+stage stalls (#800: #806, #809; `get_onboarding_proof`).
 
 ### D4 · The thread
 - **Done:** answers carry their question, server, CLI and daemon (#341, part 1; the web part follows): the message that answers an ask (`answer_ask`, or a reply with `answers_ask_id`, #271) carries `answers` `{ask_id, question_message_id, question, kind, answer, answer_label}` (additive on `Message`; deleting the message redacts it; deleting the question clears only its copy, the answer stays) and, for `answer_ask`, a body that names the ask (`**B · Postgres** (answer to ask_…)`, an approve ask as `**Approved**`/`**Denied**`); `hub read` shows `↳ answer to "…" (ask_…): <label>`; the daemon's prompt names the answered asks by id (ids only) and several answers share one wake; the hub skill says one question per ask and to read answers with `hub ask show`. Later: the `ask` on inbox items, `hub asks --answered`, multi-question asks.

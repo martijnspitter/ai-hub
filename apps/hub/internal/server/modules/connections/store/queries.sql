@@ -312,3 +312,13 @@ WHERE connection_health.last_rejected_at IS NULL
 
 -- name: HealthOfConnections :many
 SELECT * FROM connection_health WHERE connection_id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: ThreadReferencesPullRequest :one
+-- Whether a thread references a pull request: by name (a URL, owner/repo#12, a link card), by a bare #12 when the caller says the thread's
+-- repo is the pull request's (bare_ok), or by the thread's agent branch (empty branch: not that way). Who may read the thread is the
+-- caller's to check (#445).
+SELECT (
+    EXISTS (SELECT 1 FROM thread_references WHERE thread_id = sqlc.arg(thread)::text AND repo_key = sqlc.arg(key)::text AND number = sqlc.arg(num)::bigint)
+    OR (sqlc.arg(bare_ok)::boolean AND EXISTS (SELECT 1 FROM thread_references WHERE thread_id = sqlc.arg(thread)::text AND repo_key = '' AND number = sqlc.arg(num)::bigint))
+    OR (sqlc.arg(branch)::text <> '' AND EXISTS (SELECT 1 FROM github_items WHERE repo_key = sqlc.arg(key)::text AND number = sqlc.arg(num)::bigint AND kind = 'pull_request' AND head_branch = sqlc.arg(branch)::text))
+)::boolean AS referenced;

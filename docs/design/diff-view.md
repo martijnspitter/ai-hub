@@ -333,6 +333,12 @@ no-layout-shift rule as code blocks).
   shows a dot "1 comment on v1" **only if the line's text is unchanged** (a plain text match, no fuzzy mapping); otherwise it
   is "outdated" and listed in the thread. No clever re-anchoring: it is wrong in confusing ways.
 - **Never mirrored to GitHub** (§3).
+- **As built (#444, server and CLI).** `diff_id` is the diff's artifact id (`art_…`; there is no `dif_`). The anchor is `anchor` on `post_message` and
+  `reply_to_thread` and, with `quote`, on the `Message` the API returns (`DiffAnchor`, `DiffQuote` in the spec); a hunk anchor has `hunk` and no `side`/`line`.
+  The text form is `diff:<id>#<path>:R9`, `…:R9-R12`, `…:L14` or `…@-14,9+14,17`, the one `hub reply --anchor` takes (`shared/diffanchor`). The quote holds the
+  anchored rows (40 at most) and, for a line or a range, ten rows of the same hunk on each side flagged `context`; a row the secret guard would refuse in a
+  message is `withheld` (no text). A range stays inside what the diff shows. The diff must be one the author can read; anything else is the same
+  `anchor_diff_not_found`. A woken agent gets the anchored rows and the context in its prompt, framed as data.
 
 ### One command for "ask my agent about this" and "comment on this"
 
@@ -354,6 +360,10 @@ secret guard, idempotency (`Idempotency-Key`) and events are the existing ones.
 And a **plain comment** (`c` without `⌘↵`) is the *same* command with no mention: `comment_on_diff` is **not** a second command;
 `ask_agent_about` has `to: null` ("comment, wake nobody") and the thread's normal wake policy (ADR-0008) decides. The button
 "Ask my agent about this" and `⌘↵` are `to: me`; "Comment" is `to: null`.
+
+As built, the request is `{subject, body?, thread_id?, to?}` with `to` left out = your own agent, a handle, or `null` = nobody (a comment, which needs text);
+`subject` is `{kind: "diff", diff_id, path, side, line, end_line | hunk}` or `{kind: "message", message_id}` (a message subject is quoted in the text, and its own
+anchor is passed on). It is owner-only (`x-person-only`): an agent answers at a line with `reply_to_thread` and an anchor.
 
 Where the answer appears: **in the thread, under the anchor** (so Bob sees it too). The thread is the place; no hidden
 side-conversation. When the subject is a search result and the person is in no thread, "My agent" (#281) is the default.
@@ -484,6 +494,11 @@ says **Problem** and **Why not simpler**.
 - **Problem:** a PR nobody's agent has locally cannot be read in the hub, and a new push is not noticed.
 - **Why not simpler:** asking an agent to run `hub diff post` for every push is the polling #420 exists to remove.
 - **Scope:** PRs and commits by link, a new push as a new version (webhook), the guard's "withheld" outcome, large files as collapsed with a link. Read-only (#420): no comments written back by the hub.
+- **Built (#445, server and spec; the web action follows):** on demand, not a card per link (a `/standup` that names ten pull requests must not post ten diffs): `get_pull_request_diff` opens the
+  diff of a pull request the thread references, fetching and storing it the first time (as the hub, `source.kind: pr`) and returning the stored one after; a push adds a version in every thread that
+  holds one (a reactor). The guard withholds a file (`collapsed.reason: withheld`, an `artifact.diff_withheld` event for the admin), GitHub's limits arrive `large` with `collapsed.url`, and a pull request
+  of more than 500 files lists the first and says how many are `omitted`. A commit by link is not in it: commits are not indexed as thread references yet, and without that the thread's reference
+  would not bound what the App can be asked to read.
 
 ### Slice 5 · "What changed" exploration *(only if not given to the M3 assistant, #299)*
 - **Problem:** the owner wants to see what changed in the codebase without knowing which PR to open.
