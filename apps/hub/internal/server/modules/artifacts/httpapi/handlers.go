@@ -54,6 +54,32 @@ func (h *Artifacts) GetPullRequestDiff(ctx context.Context, req api.GetPullReque
 	return api.GetPullRequestDiff200JSONResponse(toDetail(d)), nil
 }
 
+// GetCommitDiff implements get_commit_diff.
+func (h *Artifacts) GetCommitDiff(ctx context.Context, req api.GetCommitDiffRequestObject) (api.GetCommitDiffResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.svc.OpenCommitDiff(ctx, a, req.ThreadId, req.Body.Link)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetCommitDiff200JSONResponse(toDetail(d)), nil
+}
+
+// GetDiffComparison implements get_diff_comparison.
+func (h *Artifacts) GetDiffComparison(ctx context.Context, req api.GetDiffComparisonRequestObject) (api.GetDiffComparisonResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := h.svc.CompareVersions(ctx, a, req.ArtifactId, req.Body.From)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetDiffComparison200JSONResponse(toDetail(d)), nil
+}
+
 // GetArtifact implements get_artifact.
 func (h *Artifacts) GetArtifact(ctx context.Context, req api.GetArtifactRequestObject) (api.GetArtifactResponseObject, error) {
 	a, err := auth.Require(ctx)
@@ -168,6 +194,12 @@ func toArtifact(v app.View) api.Artifact {
 	}
 	if r.Rationale != "" {
 		out.Rationale = &r.Rationale
+	}
+	if r.Revision != "" {
+		out.Revision = &r.Revision
+	}
+	if r.CompareFrom != nil && r.CompareTo != nil {
+		out.Compare = &api.ArtifactComparison{From: *r.CompareFrom, To: *r.CompareTo}
 	}
 	return out
 }

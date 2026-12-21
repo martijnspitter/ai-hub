@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 
@@ -41,10 +42,40 @@ type GitHub interface {
 	ResolvePullRequest(ctx context.Context, threadID, link string) (PullRequestRef, error)
 	// FetchPullRequest reads the pull request and its files through the org's GitHub App.
 	FetchPullRequest(ctx context.Context, ref PullRequestRef) (PullRequestFetch, error)
+	// ResolveCommit says which commit link is (a URL, owner/repo@sha, or a bare sha), which the thread must reference (#850).
+	ResolveCommit(ctx context.Context, threadID, link string) (CommitRef, error)
+	// FetchCommit reads the commit and its files through the org's GitHub App.
+	FetchCommit(ctx context.Context, ref CommitRef) (CommitFetch, error)
+	// CompareCommits reads the pull request and GitHub's compare of two of its commits (#849). Comparison is nil when GitHub no longer has a commit.
+	CompareCommits(ctx context.Context, ref PullRequestRef, base, head string) (ComparisonFetch, error)
 }
 
-// githubDiffCommand is the operation the hub's own writes of a fetched diff are recorded under.
-const githubDiffCommand = "get_pull_request_diff"
+// ComparisonFetch is what GitHub answered for a compare of two commits of a pull request: the pull request as the API gives it and the comparison
+// (a JSON object with `status` and `files`); Comparison is nil when GitHub doesn't have a commit (a force-push dropped it).
+type ComparisonFetch struct {
+	PullRequest []byte
+	Comparison  []byte
+}
+
+// CommitRef is a commit of a repo, its sha as a link wrote it: 7 to 40 lower case hex digits.
+type CommitRef struct {
+	Repo string // acme/web-app
+	SHA  string
+}
+
+// CommitFetch is what GitHub answered for a commit: its JSON without the files, the JSON array of its files (the first 500), and how many files
+// it lists in all.
+type CommitFetch struct {
+	Commit []byte
+	Files  []byte
+	Total  int
+}
+
+// The operations the hub's own writes of a fetched diff are recorded under.
+const (
+	githubDiffCommand = "get_pull_request_diff"
+	commitDiffCommand = "get_commit_diff"
+)
 
 // OpenPullRequestDiff is a pull request's diff as the thread that ref belongs to keeps it, for a who may read the thread: the stored one,
 // the newest version, when the thread has one (nothing is fetched), else the hub fetches it from GitHub, stores it and returns it.
@@ -71,7 +102,7 @@ func (s *Service) OpenPullRequestDiff(ctx context.Context, a auth.Actor, ref, li
 	if err != nil {
 		return Detail{}, err
 	}
-	id, err := s.keepFetched(ctx, threadID, scope, gd, ruleOpen)
+	id, err := s.keepFetched(ctx, githubDiffCommand, threadID, scope, gd, ruleOpen)
 	if err != nil {
 		return Detail{}, err
 	}
@@ -96,8 +127,15 @@ func (s *Service) fetchPullRequestDiff(ctx context.Context, pr PullRequestRef) (
 	return domain.BuildPullRequestDiff(pull, files, scanDiff), nil
 }
 
-// keepFetched checks a fetched diff like any other and keeps it, as the hub. scope is empty for a thread the caller didn't name (a push).
-func (s *Service) keepFetched(ctx context.Context, threadID, scope string, gd domain.GitHubDiff, r rule) (string, error) {
+// keepFetched checks a fetched diff like any other and keeps it, as the hub, recorded under operation. scope is empty for a thread the caller
+// didn't name (a push).
+func (s *Service) keepFetched(ctx context.Context, operation, threadID, scope string, gd domain.GitHubDiff, r rule) (string, error) {
+	return s.keepFetchedAs(ctx, operation, gd, write{threadID: threadID, scope: scope, rule: r})
+}
+
+// keepFetchedAs is keepFetched for a write that has more to say (the comparison of two versions, #849): w has where it goes (threadID, scope) and
+// how it relates to what the thread holds; the diff's name, content, source and withheld files are filled in here.
+func (s *Service) keepFetchedAs(ctx context.Context, operation string, gd domain.GitHubDiff, w write) (string, error) {
 	name, _, err := domain.CheckRequest(domain.KindDiff, gd.Name, "")
 	if err != nil {
 		return "", domain.ErrGitHubAnswer
@@ -108,12 +146,12 @@ func (s *Service) keepFetched(ctx context.Context, threadID, scope string, gd do
 	}
 	content, err := checkContent(domain.KindDiff, raw, name, "")
 	if err != nil {
-		s.logger.Warn("a diff fetched from GitHub does not pass the checks of a diff", "thread", threadID, "source", gd.Content.Source.Repo, "error", err.Error())
+		s.logger.Warn("a diff fetched from GitHub does not pass the checks of a diff", "thread", w.threadID, "source", gd.Content.Source.Repo, "error", err.Error())
 		return "", domain.ErrGitHubAnswer
 	}
-	w := write{threadID: threadID, scope: scope, kind: domain.KindDiff, name: name, content: content, rule: r, withheld: gd.Withheld}
-	w.source, w.revision = sourceOf(content)
-	return s.keep(ctx, eventstore.Command{ActorID: eventstore.SystemActor, Operation: githubDiffCommand}, w)
+	w.kind, w.name, w.content, w.withheld = domain.KindDiff, name, content, gd.Withheld
+	w.source, w.revision = gd.Source, gd.Revision
+	return s.keep(ctx, eventstore.Command{ActorID: eventstore.SystemActor, Operation: operation}, w)
 }
 
 // PullRequestVersions is the reactor that adds a version to the diffs of a pull request when GitHub tells the hub of a push to it
@@ -175,11 +213,91 @@ func (r PullRequestVersions) Handle(ctx context.Context, e eventstore.Recorded) 
 		return err
 	}
 	for _, thread := range behind {
-		if _, err := s.keepFetched(ctx, thread, "", gd, ruleVersion); err != nil {
+		if _, err := s.keepFetched(ctx, githubDiffCommand, thread, "", gd, ruleVersion); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// OpenCommitDiff is a commit's diff as the thread that ref belongs to keeps it, for a who may read the thread (#850): the stored one when the thread
+// has one (nothing is fetched), else the hub fetches the commit from GitHub, stores it and returns it. A commit never changes, so the diff has one
+// version and nothing adds another. A commit the thread doesn't reference is refused, so this is no way to read every repo the App can see.
+func (s *Service) OpenCommitDiff(ctx context.Context, a auth.Actor, ref, link string) (Detail, error) {
+	threadID, scope, err := s.place(ctx, a, ref)
+	if err != nil {
+		return Detail{}, err
+	}
+	if s.github == nil {
+		return Detail{}, kernel.Conflict("github_not_connected", "this hub has no GitHub connection", "An admin connects GitHub; until then post the diff from a checkout: hub diff post --commit <sha>.")
+	}
+	c, err := s.github.ResolveCommit(ctx, threadID, link)
+	if err != nil {
+		return Detail{}, err
+	}
+	// A short sha and the full one name the same commit: the stored diff is found by the sha as far as the link wrote it.
+	prefix := "commit:" + strings.ToLower(c.Repo) + "@" + c.SHA
+	if stored, err := s.q.LatestOfSourcePrefix(ctx, store.LatestOfSourcePrefixParams{ThreadID: threadID, Prefix: prefix}); err == nil {
+		return s.detailOf(ctx, stored.ID)
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return Detail{}, err
+	}
+	gd, err := s.fetchCommitDiff(ctx, c)
+	if err != nil {
+		return Detail{}, err
+	}
+	id, err := s.keepFetched(ctx, commitDiffCommand, threadID, scope, gd, ruleOpen)
+	if err != nil {
+		return Detail{}, err
+	}
+	return s.detailOf(ctx, id)
+}
+
+// fetchCommitDiff reads a commit and builds its diff, as fetchPullRequestDiff does for a pull request. An answer for another commit than the one
+// asked for is one the hub can't use.
+func (s *Service) fetchCommitDiff(ctx context.Context, c CommitRef) (domain.GitHubDiff, error) {
+	fetched, err := s.github.FetchCommit(ctx, c)
+	if err != nil {
+		return domain.GitHubDiff{}, err
+	}
+	commit, err := domain.ParseGitHubCommit(c.Repo, fetched.Commit, fetched.Total)
+	if err != nil {
+		return domain.GitHubDiff{}, err
+	}
+	if !strings.HasPrefix(commit.SHA, c.SHA) {
+		return domain.GitHubDiff{}, domain.ErrGitHubAnswer
+	}
+	files, err := domain.ParseGitHubFiles(fetched.Files)
+	if err != nil {
+		return domain.GitHubDiff{}, err
+	}
+	return domain.BuildCommitDiff(commit, files, scanDiff), nil
+}
+
+// CommitDiff is the stored diff of a commit a thread holds (#850).
+type CommitDiff struct {
+	ArtifactID string
+	RepoKey    string // lower case owner/name
+	SHA        string // the full sha
+	Name       string // the artifact's name: the commit's first line, or its repo and short sha when the line was left out
+}
+
+// CommitDiffsOfThread are the diffs of commits a thread holds that are not withdrawn, oldest first. The caller has checked that its reader may
+// read the thread: the Overview shows them, with the commit's title, beside the references the thread's messages make.
+func (s *Service) CommitDiffsOfThread(ctx context.Context, threadID string) ([]CommitDiff, error) {
+	rows, err := s.q.CommitDiffsOfThread(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CommitDiff, 0, len(rows))
+	for _, r := range rows {
+		repo, sha, ok := strings.Cut(strings.TrimPrefix(r.Source, "commit:"), "@")
+		if !ok {
+			continue
+		}
+		out = append(out, CommitDiff{ArtifactID: r.ID, RepoKey: repo, SHA: sha, Name: r.Name})
+	}
+	return out, nil
 }
 
 // marshalDiff is a diff content as the JSON the checks read.

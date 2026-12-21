@@ -180,7 +180,7 @@ func TestOneResultPerRunningInvocationInItsThread(t *testing.T) {
 
 func TestDoneWithoutAResultIsFailedWhenOutputIsDeclared(t *testing.T) {
 	finish := func(inv Invocation) func(state) ([]kernel.Event, error) {
-		return func(state) ([]kernel.Event, error) { return Finish(inv, StateDone, "") }
+		return func(state) ([]kernel.Event, error) { return Finish(inv, "", StateDone, "") }
 	}
 	kerneltest.Given(t, state{}, none).When(finish(running())).Then(CommandFinished{
 		InvocationID: "cmi_1", AgentID: "agt_anna", State: StateFailed, Reason: ReasonNoResult, ThreadID: "msg_t",
@@ -194,7 +194,7 @@ func TestDoneWithoutAResultIsFailedWhenOutputIsDeclared(t *testing.T) {
 	// A retry of an ended run changes nothing.
 	failed := running()
 	failed.State = StateFailed
-	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Finish(failed, StateFailed, "x") }).Then()
+	kerneltest.Given(t, state{}, none).When(func(state) ([]kernel.Event, error) { return Finish(failed, "", StateFailed, "x") }).Then()
 }
 
 func TestTheCardFollowsTheInvocationsEnd(t *testing.T) {

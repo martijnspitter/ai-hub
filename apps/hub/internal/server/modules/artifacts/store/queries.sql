@@ -1,6 +1,6 @@
 -- name: InsertArtifact :exec
-INSERT INTO artifacts (id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, created_at, source, revision)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.narg(supersedes), $10, $11, $12);
+INSERT INTO artifacts (id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, created_at, source, revision, compare_from, compare_to)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, sqlc.narg(supersedes), $10, $11, $12, sqlc.narg(compare_from), sqlc.narg(compare_to));
 
 -- name: WithdrawArtifact :exec
 UPDATE artifacts SET withdrawn_at = $2 WHERE id = $1 AND withdrawn_at IS NULL;
@@ -53,3 +53,15 @@ SELECT * FROM artifacts WHERE thread_id = $1 AND source = $2 AND withdrawn_at IS
 -- name: ThreadsOfSource :many
 -- The threads that hold a diff of a source that is not withdrawn.
 SELECT DISTINCT thread_id FROM artifacts WHERE source = $1 AND withdrawn_at IS NULL ORDER BY thread_id;
+
+-- name: LatestOfSourcePrefix :one
+-- The newest diff a thread holds whose source starts with prefix and is not withdrawn: a commit's, by the sha a link wrote, short or full (#850).
+SELECT * FROM artifacts WHERE thread_id = $1 AND starts_with(source, sqlc.arg(prefix)::text) AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1;
+
+-- name: CommitDiffsOfThread :many
+-- The diffs of commits a thread holds that are not withdrawn (#850), oldest first: the Overview shows their title and links their diff.
+SELECT id, name, source, revision FROM artifacts WHERE thread_id = $1 AND starts_with(source, 'commit:') AND withdrawn_at IS NULL ORDER BY id;
+
+-- name: ComparisonOf :one
+-- The comparison of two versions (#849), when one that was not withdrawn is kept: a pair is asked of the source once.
+SELECT * FROM artifacts WHERE compare_from = $1 AND compare_to = $2 AND withdrawn_at IS NULL;

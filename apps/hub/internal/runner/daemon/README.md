@@ -439,14 +439,26 @@ next to another turn of that thread, and it takes a slot of `--max-parallel`.
   (`create_session_token` with `command_invocation_id`; the hub checks its own record: the agent's, `running`, in this thread): `agent` scope
   (owner-trigger) when the owner asked, `thread` when the agent asked. A `write` command runs only when its owner asked for it: the daemon
   refuses one an agent asked for, and one whose token isn't `agent`. A daemon on a plain agent token has no per-session token (as for any turn).
-- **States:** `queued → running → done | failed` (`command.started`, `command.finished`). `failed` carries the daemon's own sentence, never a path,
+- **States:** `queued → running → done | failed` (`command.started`, `command.finished`). `failed` carries one sentence, never a path,
   a prompt's text or the turn's output: the extension isn't linked here, the folder or its manifest is no longer valid, the prompt file is missing,
   the command has no thread (a turn needs a thread's session), no checkout of the thread's repo, a session held by another process (tried
   `MaxAttempts` times), the turn failed, or the daemon stopped. A refusal before the turn also says so **in the thread**, as the agent. A usage
   limit or a lost connection waits like any turn (the invocation stays `running`).
+- **A failed turn says what the harness reported** (#847, as a talk turn does, #710): the reason is `the turn failed: <the harness's own error text>`
+  (one line, cut short, control sequences removed), or `the turn failed (exit status 3)` when it wrote none, and the thread says the same
+  (`I couldn't run /ext/cmd: <reason>.`). A **sign-in failure** (the recipe's `SignIn`: `SignInRecipe`, patterns on the harness's error text)
+  says what to do instead: ``pi's sign-in to anthropic failed; run `/login anthropic` in pi`` / ``Claude Code's sign-in failed; run `/login` in Claude Code``.
+  The hub's secret guard reads both (ADR-0012): what it refuses is replaced by `the turn failed` (the thread adds a pointer to the daemon's log).
 - **Not built:** a token scoped to the one run and the operations the manifest declares (ADR-0038 decision 4), a work-mode turn for a command,
-  a command without a thread, and finishing a `running` invocation whose daemon crashed (it stays `running`; a daemon that is stopped says
-  `failed`).
+  a command without a thread, and a runner removed for good (the runs it took stay `running`: only that runner may end them, #848).
+- **A daemon that stopped mid-run leaves no run `running`** (#848): a daemon that is stopped says `failed` itself (`the daemon stopped before the
+  command finished`); one that crashed, was killed or lost its machine can't. So when a daemon starts (`endStoppedCommands`, before it takes
+  anything) it lists its agent's `running` invocations, ends each one **this runner** took (`CommandInvocation.runner_id`, recorded by
+  `start_command_invocation`) that this process isn't running as `failed` with `the daemon stopped during the run; run it again`, and says so in the
+  thread. The result card of a failed run offers **Run again**. A run whose thread's session another process still holds (hold not expired) is left and
+  looked at again at the next poll, so a restart that overlaps the old process's last seconds ends nothing alive. The hub lets a runner end only the
+  runs it took (`403 invocation_of_another_runner`), so a second machine's runs are never touched; a run taken with a token of no runner belongs to a
+  daemon with no runner.
 
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
+	artifactsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/artifacts/app"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	connectionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/connections/app"
 	extensionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/extensions/app"
@@ -17,7 +18,7 @@ import (
 
 // overviewSources gives the thread overview (#364) what it reads of the other modules. Messaging's read says whether
 // the reader may read the thread (a thread they can't is not found); the rest is asked only after that.
-func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service, connections *connectionsapp.Service, swarms *swarmsapp.Service) overviewapp.Sources {
+func overviewSources(messaging *messagingapp.Service, activity *activityapp.Service, asks *asksapp.Service, connections *connectionsapp.Service, swarms *swarmsapp.Service, artifacts func() *artifactsapp.Service) overviewapp.Sources {
 	return overviewapp.Sources{
 		// The live state of the pull requests and issues the thread references (ADR-0037): everyone who reads the thread reads them.
 		Linked: func(ctx context.Context, threadID string, keys []string) ([]overviewapp.LiveItem, error) {
@@ -32,6 +33,19 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 					URL: it.URL, Reviewers: it.Reviewers, Withheld: it.Withheld, Fetched: it.Fetched, ViaBranch: it.ViaBranch,
 					CI: overviewapp.CI{State: it.CI.State, Done: it.CI.Done, Total: it.CI.Total, Failed: it.CI.Failed}, Provider: it.Provider, Status: it.Status, StateType: it.StateType, Assignee: it.Assignee, Priority: it.Priority, LinkedBy: linkedBy(it),
 				}
+			}
+			return out, nil
+		},
+		// The diffs of commits the thread holds (#850): the title and the diff of a commit a message names. Artifacts is built after the
+		// overview, so it is asked late.
+		Commits: func(ctx context.Context, threadID string) ([]overviewapp.CommitInfo, error) {
+			diffs, err := artifacts().CommitDiffsOfThread(ctx, threadID)
+			if err != nil {
+				return nil, err
+			}
+			out := make([]overviewapp.CommitInfo, len(diffs))
+			for i, d := range diffs {
+				out[i] = overviewapp.CommitInfo{ArtifactID: d.ArtifactID, RepoKey: d.RepoKey, SHA: d.SHA, Name: d.Name}
 			}
 			return out, nil
 		},
@@ -127,13 +141,16 @@ func threadReferences(overview *overviewapp.Service) extensionsapp.ThreadReferen
 		if err != nil {
 			return extensionsdomain.ThreadReferences{}, err
 		}
-		out := extensionsdomain.ThreadReferences{Repo: references.ThreadRepo(repo), Items: make([]extensionsdomain.ThreadItem, len(refs))}
-		for i, r := range refs {
+		out := extensionsdomain.ThreadReferences{Repo: references.ThreadRepo(repo), Items: make([]extensionsdomain.ThreadItem, 0, len(refs))}
+		for _, r := range refs {
+			if r.Kind == overviewapp.KindCommit { // a command's reference argument takes a pull request or an issue
+				continue
+			}
 			item := extensionsdomain.Reference{Kind: r.Kind, Repo: r.Repo, Number: r.Number, URL: r.URL, Label: r.Label, Title: r.Title, State: r.State}
 			if r.CI.State != "" {
 				item.CI = &extensionsdomain.CI{State: r.CI.State, Done: r.CI.Done, Total: r.CI.Total, Failed: r.CI.Failed}
 			}
-			out.Items[i] = extensionsdomain.ThreadItem{Key: r.Key, Reference: item}
+			out.Items = append(out.Items, extensionsdomain.ThreadItem{Key: r.Key, Reference: item})
 		}
 		return out, nil
 	}

@@ -660,7 +660,7 @@ func (s *Service) hubNow(ctx context.Context, q *store.Queries, row store.Comman
 func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, invocationID, state, reason string) (Invocation, error) {
 	return s.advance(ctx, a, "finish_command_invocation", idemKey, invocationID, state+"\x00"+reason,
 		func(ctx context.Context, tx pgx.Tx, _ *store.Queries, _ store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error) {
-			events, err := domain.Finish(inv, state, reason)
+			events, err := domain.Finish(inv, a.RunnerID, state, reason)
 			if err != nil || len(events) == 0 || inv.ResultMessageID == "" {
 				return events, nil, err
 			}
@@ -737,6 +737,9 @@ func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invoca
 func domainInvocation(row store.CommandInvocation) (domain.Invocation, error) {
 	inv := domain.Invocation{
 		ID: row.ID, ExtensionID: row.ExtensionID, AgentID: row.AgentID, State: row.State, Source: row.Source, ExtensionVersion: row.ExtensionVersion,
+	}
+	if row.RunnerID != nil {
+		inv.RunnerID = *row.RunnerID
 	}
 	if row.ThreadID != nil {
 		inv.ThreadID = *row.ThreadID

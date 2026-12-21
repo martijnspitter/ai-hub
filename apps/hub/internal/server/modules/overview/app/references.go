@@ -18,3 +18,9 @@ func ExtractReferences(markdown, repo string) []Reference { return references.Ex
 
 // ReferenceOfURL is references.OfURL.
 func ReferenceOfURL(url string) (Reference, bool) { return references.OfURL(url) }
+
+// KindCommit is the kind of a reference to a commit (#850): named by its GitHub URL, with no number and no state.
+const KindCommit = "commit"
+
+// ExtractCommits is references.Commits.
+func ExtractCommits(markdown string) []references.CommitRef { return references.Commits(markdown) }

@@ -49,9 +49,16 @@ type refusal struct{ reason string }
 
 func (e *refusal) Error() string { return e.reason }
 
-// watchCommands takes the agent's queued command invocations until ctx ends.
+// stoppedReason is how a run ends that its daemon stopped in the middle of (#848).
+const stoppedReason = "the daemon stopped during the run; run it again"
+
+// watchCommands ends the runs a daemon before this one left behind, and takes the agent's queued command invocations until ctx ends.
 func (d *Daemon) watchCommands(ctx context.Context) {
+	sweep := true
 	for ctx.Err() == nil {
+		if sweep {
+			sweep = d.endStoppedCommands(ctx)
+		}
 		d.pollCommands(ctx)
 		sleep(ctx, d.cfg.CommandPoll)
 	}
@@ -73,6 +80,65 @@ func (d *Daemon) pollCommands(ctx context.Context) {
 	}
 }
 
+// endStoppedCommands ends, as failed, the agent's invocations still `running` on this runner that this process isn't running: the
+// daemon that took them stopped in the middle (a crash, a sleeping laptop, a kill; a stop says so itself, see endCommand) and no turn
+// continues them, so they would stay running for good (#848). The hub lets a runner end only the runs it took itself, so another
+// machine's runs are never touched. A run whose thread's session is held by another process is left: that process may still be
+// working on it. The result says whether to look again (the hub didn't answer, or a turn was alive).
+func (d *Daemon) endStoppedCommands(ctx context.Context) (again bool) {
+	limit, state := 100, client.CommandInvocationStateRunning
+	resp, err := d.cfg.API.ListCommandInvocationsWithResponse(ctx, &client.ListCommandInvocationsParams{State: &state, Limit: &limit})
+	if err != nil || resp.JSON200 == nil {
+		if ctx.Err() == nil {
+			d.log.WarnContext(ctx, "couldn't list the agent's running command invocations; retrying", "error", err)
+		}
+		return true
+	}
+	for _, inv := range resp.JSON200.Data {
+		if !d.ownedByThisRunner(inv) || d.isLiveCommand(inv.Id) || inv.ThreadId == nil || *inv.ThreadId == "" {
+			continue
+		}
+		if d.turnIsAlive(ctx, *inv.ThreadId) {
+			again = true
+			continue
+		}
+		log := d.log.With("invocation", inv.Id, "command", inv.ExtensionId+"/"+inv.CommandId)
+		log.InfoContext(ctx, "ending a command run the previous daemon left running")
+		d.endCommand(inv, client.CommandFinishStateFailed, stoppedReason, log)
+		d.tellCommandFailed(ctx, inv, stoppedReason)
+	}
+	return again
+}
+
+// ownedByThisRunner says whether this daemon's runner took the invocation (a daemon with no runner: one taken with no runner).
+func (d *Daemon) ownedByThisRunner(inv client.CommandInvocation) bool {
+	if inv.RunnerId == nil {
+		return d.cfg.RunnerID == ""
+	}
+	return *inv.RunnerId == d.cfg.RunnerID
+}
+
+func (d *Daemon) isLiveCommand(id string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.liveCommands[id]
+}
+
+// turnIsAlive says whether another process holds a session in the thread right now (its hold is renewed while its turn runs). When
+// the hub can't say, it counts as alive: the daemon looks again.
+func (d *Daemon) turnIsAlive(ctx context.Context, threadID string) bool {
+	resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{ThreadId: &threadID})
+	if err != nil || resp.JSON200 == nil {
+		return true
+	}
+	for _, s := range resp.JSON200.Data {
+		if s.Holder != nil && *s.Holder != d.cfg.Holder && s.HeldUntil != nil && s.HeldUntil.After(d.now()) {
+			return true
+		}
+	}
+	return false
+}
+
 // takeCommand takes the invocation (one process wins), prepares it from the local folder and queues its turn in its thread.
 // What can't run here ends failed, with the reason, and the thread says so.
 func (d *Daemon) takeCommand(ctx context.Context, inv client.CommandInvocation) {
@@ -84,7 +150,16 @@ func (d *Daemon) takeCommand(ctx context.Context, inv client.CommandInvocation) 
 		}
 		return // another process took it, or it is gone
 	}
+	d.mu.Lock()
+	if d.liveCommands == nil {
+		d.liveCommands = map[string]bool{}
+	}
+	d.liveCommands[inv.Id] = true
+	d.mu.Unlock()
 	if ended := taken.JSON200; ended.State == client.CommandInvocationStateFailed {
+		d.mu.Lock()
+		delete(d.liveCommands, inv.Id)
+		d.mu.Unlock()
 		// The hub ended it as it was taken (a hub command whose version it no longer holds): the thread hears why.
 		reason := "the hub ended it"
 		if ended.Reason != nil {
@@ -225,16 +300,32 @@ func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // endCommand reports how a run ended, on its own context: a run that ended because the daemon itself stops still reports.
 func (d *Daemon) endCommand(inv client.CommandInvocation, state client.FinishCommandInvocationRequestState, reason string, log *slog.Logger) {
+	d.mu.Lock()
+	delete(d.liveCommands, inv.Id)
+	d.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req := client.FinishCommandInvocationRequest{State: state, Reason: optional(reason)}
-	resp, err := d.cfg.API.FinishCommandInvocationWithResponse(ctx, inv.Id, &client.FinishCommandInvocationParams{IdempotencyKey: uuid.NewString()}, req)
-	if err == nil && resp.JSON200 == nil {
-		err = problemError("finish_command_invocation", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	err := d.finishCommand(ctx, inv.Id, req)
+	if err != nil && state == client.CommandFinishStateFailed && reason != failedPlain && strings.Contains(err.Error(), "secret_detected") {
+		// The hub's secret guard refused the harness's words (ADR-0012): the invocation still ends, with a reason of the daemon's own.
+		req.Reason = optional(failedPlain)
+		err = d.finishCommand(ctx, inv.Id, req)
 	}
 	if err != nil {
 		log.Warn("couldn't report how the command ended", "error", err)
 	}
+}
+
+// failedPlain is the reason of a failed turn when the hub refuses to carry what the harness said.
+const failedPlain = "the turn failed"
+
+func (d *Daemon) finishCommand(ctx context.Context, id string, req client.FinishCommandInvocationRequest) error {
+	resp, err := d.cfg.API.FinishCommandInvocationWithResponse(ctx, id, &client.FinishCommandInvocationParams{IdempotencyKey: uuid.NewString()}, req)
+	if err == nil && resp.JSON200 == nil {
+		err = problemError("finish_command_invocation", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	}
+	return err
 }
 
 // tellCommandFailed says in the thread why a command didn't run, as the agent (once per invocation).
@@ -242,8 +333,16 @@ func (d *Daemon) tellCommandFailed(ctx context.Context, inv client.CommandInvoca
 	if inv.ThreadId == nil || *inv.ThreadId == "" {
 		return
 	}
-	d.sayInThread(ctx, *inv.ThreadId, "command-failed-"+inv.Id,
-		fmt.Sprintf("I couldn't run `/%s/%s`: %s.", inv.ExtensionId, inv.CommandId, strings.TrimSuffix(reason, ".")))
+	key, ref := "command-failed-"+inv.Id, "`/"+inv.ExtensionId+"/"+inv.CommandId+"`"
+	err := d.sayInThreadErr(ctx, *inv.ThreadId, key, fmt.Sprintf("I couldn't run %s: %s.", ref, strings.TrimSuffix(reason, ".")))
+	if err != nil && ctx.Err() == nil {
+		// The hub's secret guard may refuse what the harness said (ADR-0012, #710): say that it failed, and where the details are.
+		err = d.sayInThreadErr(ctx, *inv.ThreadId, key+"-plain",
+			"I couldn't run "+ref+": the turn failed. The details are in the daemon's log (hub daemon logs).")
+	}
+	if err != nil && ctx.Err() == nil {
+		d.log.WarnContext(ctx, "couldn't tell the thread why the command failed", "thread", *inv.ThreadId, "error", err)
+	}
 }
 
 // commandTurn runs the command queued in the thread (one per turn), then reports how it ended. A thread session held elsewhere is
@@ -300,7 +399,7 @@ func (d *Daemon) runCommand(ctx context.Context, threadID string, run *commandRu
 			return client.CommandFinishStateFailed, "the thread's session is held by another process"
 		}
 		log.WarnContext(ctx, "the command's turn failed", d.turnFailureAttrs(err)...)
-		return client.CommandFinishStateFailed, "the turn failed"
+		return client.CommandFinishStateFailed, commandFailure(err)
 	}
 }
 

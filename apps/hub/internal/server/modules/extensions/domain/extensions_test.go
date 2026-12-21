@@ -119,7 +119,7 @@ func TestStartTakesOnlyAQueuedInvocation(t *testing.T) {
 func TestFinishEndsARunningInvocation(t *testing.T) {
 	inv := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateRunning}
 	finish := func(i Invocation, to, reason string) func(state) ([]kernel.Event, error) {
-		return func(state) ([]kernel.Event, error) { return Finish(i, to, reason) }
+		return func(state) ([]kernel.Event, error) { return Finish(i, "", to, reason) }
 	}
 	kerneltest.Given(t, state{}, none).When(finish(inv, StateDone, "ignored")).Then(CommandFinished{InvocationID: "cmi_1", AgentID: "agt_anna", State: StateDone, ThreadID: "msg_1"})
 	kerneltest.Given(t, state{}, none).When(finish(inv, StateFailed, "the prompt file is missing")).Then(
@@ -131,6 +131,24 @@ func TestFinishEndsARunningInvocation(t *testing.T) {
 	kerneltest.Given(t, state{}, none).When(finish(queued, StateDone, "")).ThenError("invocation_not_running")
 	kerneltest.Given(t, state{}, none).When(finish(done, StateDone, "")).Then()
 	kerneltest.Given(t, state{}, none).When(finish(done, StateFailed, "late")).ThenError("invocation_not_running")
+}
+
+// Only the runner that took an invocation ends it (#848): a daemon that starts again ends its own runs, never another machine's.
+func TestOnlyTheRunnerThatTookAnInvocationEndsIt(t *testing.T) {
+	taken := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateRunning, RunnerID: "run_1"}
+	finish := func(i Invocation, runner string) func(state) ([]kernel.Event, error) {
+		return func(state) ([]kernel.Event, error) {
+			return Finish(i, runner, StateFailed, "the daemon stopped during the run; run it again")
+		}
+	}
+	ended := CommandFinished{InvocationID: "cmi_1", AgentID: "agt_anna", State: StateFailed, Reason: "the daemon stopped during the run; run it again", ThreadID: "msg_1"}
+	kerneltest.Given(t, state{}, none).When(finish(taken, "run_1")).Then(ended)
+	kerneltest.Given(t, state{}, none).When(finish(taken, "run_2")).ThenError("invocation_of_another_runner")
+	kerneltest.Given(t, state{}, none).When(finish(taken, "")).ThenError("invocation_of_another_runner")
+	// Taken with a token of no runner: the agent's daemon ends it, whichever token it has now.
+	loose := taken
+	loose.RunnerID = ""
+	kerneltest.Given(t, state{}, none).When(finish(loose, "run_2")).Then(ended)
 }
 
 func TestNobodyLinksAnExtensionUnderTheHubsOwnID(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,6 +53,13 @@ type GitHubAuth interface {
 	// through the API). Files carry their patch unless GitHub omits it (a binary file, a very large diff). found is false when the repo or
 	// the pull request isn't there or the installation can't read it.
 	PullRequestFiles(ctx context.Context, t InstallationToken, repo string, number int64, max int) (files []byte, found bool, err error)
+	// CommitFiles fetches a commit (#850, read-only): GitHub's answer as a JSON object without its files, the files as a JSON array (the first max
+	// of them; they come in pages) and how many files GitHub lists in all (3000 at most: its own limit). sha is a full or short sha. found is
+	// false when the repo or the commit isn't there, the installation can't read it, or a short sha names no single commit.
+	CommitFiles(ctx context.Context, t InstallationToken, repo, sha string, max int) (commit, files []byte, total int, found bool, err error)
+	// Compare fetches GitHub's compare of two commits of a repo (#849, read-only): its answer as a JSON object (`status`, and `files`: the first max
+	// of them, paged through the API). found is false when the repo or a commit isn't there (a force-push dropped it) or the installation can't read it.
+	Compare(ctx context.Context, t InstallationToken, repo, base, head string, max int) (comparison []byte, found bool, err error)
 }
 
 // DefaultGitHubAPI is GitHub's API. A GitHub Enterprise Server hub would use its own base URL.
@@ -251,6 +259,143 @@ func (c *GitHubClient) PullRequestFiles(ctx context.Context, t InstallationToken
 	return out, true, err
 }
 
+// maxCommitPages is the pages of a commit's files the hub reads at most: GitHub lists 3000 files of a commit, in pages of commitFilesPerPage.
+const (
+	commitFilesPerPage = 100
+	maxCommitPages     = 31
+)
+
+// CommitFiles implements GitHubAuth: GET /repos/{repo}/commits/{sha}, page by page. Every page repeats the commit and lists a part of its files;
+// the hub keeps the first max and counts the rest, up to what GitHub lists (3000), so that it can say how many files the diff leaves out. A
+// page that brings no new file ends it, whatever size GitHub made the page.
+func (c *GitHubClient) CommitFiles(ctx context.Context, t InstallationToken, repo, sha string, max int) ([]byte, []byte, int, bool, error) {
+	if !validRepo(repo) || !domain.ValidCommitRef(sha) {
+		return nil, nil, 0, false, nil
+	}
+	errUnreadable := errors.New("GitHub's answer could not be read")
+	pager := commitFiles{max: max, seen: map[string]bool{}}
+	var commit []byte
+	for page := 1; page <= maxCommitPages; page++ {
+		body, found, err := c.getLimited(ctx, t, fmt.Sprintf("/repos/%s/commits/%s?per_page=%d&page=%d", repo, sha, commitFilesPerPage, page), maxFilesPage, http.StatusUnprocessableEntity)
+		if err != nil {
+			return nil, nil, 0, false, err
+		}
+		if !found && page == 1 {
+			return nil, nil, 0, false, nil
+		}
+		if !found {
+			return nil, nil, 0, false, errUnreadable
+		}
+		withoutFiles, files, err := splitCommitPage(body)
+		if err != nil {
+			return nil, nil, 0, false, errUnreadable
+		}
+		if page == 1 {
+			commit = withoutFiles
+		}
+		if fresh := pager.add(files); fresh == 0 || len(files) < commitFilesPerPage {
+			break
+		}
+	}
+	out, err := json.Marshal(pager.kept)
+	if pager.kept == nil {
+		out = []byte("[]")
+	}
+	return commit, out, len(pager.seen), true, err
+}
+
+// commitFiles collects the files of a commit across its pages: the first max are kept, every one is counted.
+type commitFiles struct {
+	max  int
+	seen map[string]bool
+	kept []json.RawMessage
+}
+
+// add takes a page's files and says how many of them it hadn't seen.
+func (p *commitFiles) add(files []json.RawMessage) (fresh int) {
+	for _, f := range files {
+		var name struct {
+			Filename string `json:"filename"`
+		}
+		if json.Unmarshal(f, &name) != nil || name.Filename == "" || p.seen[name.Filename] {
+			continue
+		}
+		p.seen[name.Filename] = true
+		fresh++
+		if len(p.kept) < p.max {
+			p.kept = append(p.kept, f)
+		}
+	}
+	return fresh
+}
+
+// splitCommitPage is one page of a commit: the commit without its files, and the files it lists.
+func splitCommitPage(body []byte) (commit []byte, files []json.RawMessage, err error) {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(body, &obj); err != nil {
+		return nil, nil, err
+	}
+	if raw, ok := obj["files"]; ok {
+		if err := json.Unmarshal(raw, &files); err != nil {
+			return nil, nil, err
+		}
+		delete(obj, "files")
+	}
+	commit, err = json.Marshal(obj)
+	return commit, files, err
+}
+
+// Compare implements GitHubAuth: GET /repos/{repo}/compare/{base}...{head}, page by page until max files or the last page; the answer is the first
+// page's object with every file listed in `files`. repo, base and head are checked before they go into a URL.
+func (c *GitHubClient) Compare(ctx context.Context, t InstallationToken, repo, base, head string, max int) ([]byte, bool, error) {
+	if !validRepo(repo) || !validCommit(base) || !validCommit(head) {
+		return nil, false, nil
+	}
+	var first map[string]json.RawMessage
+	var all []json.RawMessage
+	for page := 1; len(all) < max; page++ {
+		body, found, err := c.getLimited(ctx, t, fmt.Sprintf("/repos/%s/compare/%s...%s?per_page=%d&page=%d", repo, base, head, filesPerPage, page), maxFilesPage)
+		if err != nil || !found {
+			return nil, false, err
+		}
+		var answer map[string]json.RawMessage
+		if err := json.Unmarshal(body, &answer); err != nil {
+			return nil, false, errors.New("GitHub's answer could not be read")
+		}
+		var batch []json.RawMessage
+		if raw := answer["files"]; len(raw) > 0 && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &batch); err != nil {
+				return nil, false, errors.New("GitHub's answer could not be read")
+			}
+		}
+		if first == nil {
+			first = answer
+		}
+		all = append(all, batch...)
+		if len(batch) < filesPerPage {
+			break
+		}
+	}
+	if len(all) > max {
+		all = all[:max]
+	}
+	if all == nil {
+		all = []json.RawMessage{}
+	}
+	files, err := json.Marshal(all)
+	if err != nil {
+		return nil, false, err
+	}
+	first["files"] = files
+	out, err := json.Marshal(first)
+	return out, true, err
+}
+
+// validCommit accepts a commit as a diff keeps it: 7 to 64 hex digits.
+func validCommit(s string) bool {
+	return len(s) >= 7 && len(s) <= 64 && !strings.ContainsFunc(s, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') })
+}
+
 func validRepo(repo string) bool {
 	owner, name, ok := strings.Cut(repo, "/")
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
@@ -273,8 +418,9 @@ func (c *GitHubClient) get(ctx context.Context, t InstallationToken, path string
 	return c.getLimited(ctx, t, path, maxGitHubResponse)
 }
 
-// getLimited is get with the most bytes of an answer it reads.
-func (c *GitHubClient) getLimited(ctx context.Context, t InstallationToken, path string, limit int64) ([]byte, bool, error) {
+// getLimited is get with the most bytes of an answer it reads. found is false for each status in notFound too (a 422 for a sha GitHub
+// doesn't know, #850).
+func (c *GitHubClient) getLimited(ctx context.Context, t InstallationToken, path string, limit int64, notFound ...int) ([]byte, bool, error) {
 	base := strings.TrimRight(c.BaseURL, "/")
 	if base == "" {
 		base = DefaultGitHubAPI
@@ -296,10 +442,10 @@ func (c *GitHubClient) getLimited(ctx context.Context, t InstallationToken, path
 	if err != nil {
 		return nil, false, errors.New("GitHub's answer could not be read")
 	}
-	switch resp.StatusCode {
-	case http.StatusOK:
+	switch {
+	case resp.StatusCode == http.StatusOK:
 		return body, true, nil
-	case http.StatusNotFound, http.StatusForbidden, http.StatusGone:
+	case resp.StatusCode == http.StatusNotFound, resp.StatusCode == http.StatusForbidden, resp.StatusCode == http.StatusGone, slices.Contains(notFound, resp.StatusCode):
 		return nil, false, nil
 	default:
 		return nil, false, fmt.Errorf("GitHub answered %d to a read", resp.StatusCode)

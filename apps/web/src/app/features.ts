@@ -22,6 +22,7 @@ import { chatFeature } from "@/features/chat";
 import { commandCentreFeature } from "@/features/command-centre";
 import { commandResultsFeature } from "@/features/command-results";
 import { commandRunsFeature } from "@/features/command-runs";
+import { composerFeature } from "@/features/composer";
 import { connectionsFeature } from "@/features/connections";
 import { designsFeature } from "@/features/designs";
 import { designsSpecimensFeature } from "@/features/designs-specimens";
@@ -99,6 +100,7 @@ export const features = [
 	onboardingSpecimensFeature,
 	addressedFeature,
 	addressedSpecimensFeature,
+	composerFeature,
 	chatFeature,
 	commandResultsFeature,
 	newThreadFeature,

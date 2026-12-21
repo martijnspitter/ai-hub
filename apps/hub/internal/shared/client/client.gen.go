@@ -914,6 +914,7 @@ func (e DiffQuoteLineT) Valid() bool {
 // Defines values for DiffSourceKind.
 const (
 	DiffSourceKindCommit   DiffSourceKind = "commit"
+	DiffSourceKindCompare  DiffSourceKind = "compare"
 	DiffSourceKindPr       DiffSourceKind = "pr"
 	DiffSourceKindRange    DiffSourceKind = "range"
 	DiffSourceKindWorktree DiffSourceKind = "worktree"
@@ -923,6 +924,8 @@ const (
 func (e DiffSourceKind) Valid() bool {
 	switch e {
 	case DiffSourceKindCommit:
+		return true
+	case DiffSourceKindCompare:
 		return true
 	case DiffSourceKindPr:
 		return true
@@ -2287,6 +2290,7 @@ func (e ThreadOverviewState) Valid() bool {
 
 // Defines values for ThreadReferenceKind.
 const (
+	ThreadReferenceKindCommit      ThreadReferenceKind = "commit"
 	ThreadReferenceKindEither      ThreadReferenceKind = "either"
 	ThreadReferenceKindIssue       ThreadReferenceKind = "issue"
 	ThreadReferenceKindPullRequest ThreadReferenceKind = "pull_request"
@@ -2295,6 +2299,8 @@ const (
 // Valid indicates whether the value is a known member of the ThreadReferenceKind enum.
 func (e ThreadReferenceKind) Valid() bool {
 	switch e {
+	case ThreadReferenceKindCommit:
+		return true
 	case ThreadReferenceKindEither:
 		return true
 	case ThreadReferenceKindIssue:
@@ -3058,8 +3064,12 @@ type ApprovalCardV1Option struct {
 // `get_artifact_content`.
 type Artifact struct {
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
-	Author    Actor     `json:"author"`
-	CreatedAt time.Time `json:"created_at"`
+	Author Actor `json:"author"`
+
+	// Compare Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+	// chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+	Compare   *ArtifactComparison `json:"compare,omitempty"`
+	CreatedAt time.Time           `json:"created_at"`
 
 	// Id `art_…`
 	Id string `json:"id"`
@@ -3077,6 +3087,9 @@ type Artifact struct {
 	// Rationale One line on why this variant, when the author said.
 	Rationale *string `json:"rationale,omitempty"`
 
+	// Revision For a `diff` whose head is a commit: that commit (the content's `head.sha`). Absent for a worktree diff (its head is the working tree), for another kind, and for a diff posted before the hub kept it. A version without one has nothing `get_diff_comparison` can compare (#849).
+	Revision *string `json:"revision,omitempty"`
+
 	// Sha256 The content's SHA-256, hex.
 	Sha256 string `json:"sha256"`
 
@@ -3092,6 +3105,16 @@ type Artifact struct {
 	// Withdrawn Its author or an admin took it back; its content is erased, its metadata stays.
 	Withdrawn   bool       `json:"withdrawn"`
 	WithdrawnAt *time.Time `json:"withdrawn_at,omitempty"`
+}
+
+// ArtifactComparison Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+// chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+type ArtifactComparison struct {
+	// From `art_…`: the earlier version.
+	From string `json:"from"`
+
+	// To `art_…`: the later version.
+	To string `json:"to"`
 }
 
 // ArtifactDetail defines model for ArtifactDetail.
@@ -3114,7 +3137,7 @@ type ArtifactDiffWithheldPayload struct {
 		Rule string `json:"rule"`
 	} `json:"files"`
 
-	// Source `pr:acme/web-app#812`
+	// Source `pr:acme/web-app#812`, or `commit:acme/web-app@<full sha>`
 	Source   string `json:"source"`
 	ThreadId string `json:"thread_id"`
 }
@@ -3127,18 +3150,24 @@ type ArtifactKind string
 
 // ArtifactPostedPayload The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
 type ArtifactPostedPayload struct {
-	ArtifactId string  `json:"artifact_id"`
-	Kind       string  `json:"kind"`
-	MediaType  string  `json:"media_type"`
-	Name       string  `json:"name"`
-	Rationale  *string `json:"rationale,omitempty"`
+	ArtifactId string `json:"artifact_id"`
 
-	// Revision The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing.
+	// CompareFrom Set on the comparison of two versions of a diff (`get_diff_comparison`, #849): the earlier version (`art_…`). It is in no version chain, so `supersedes` is not set.
+	CompareFrom *string `json:"compare_from,omitempty"`
+
+	// CompareTo Set with `compare_from`: the later version.
+	CompareTo *string `json:"compare_to,omitempty"`
+	Kind      string  `json:"kind"`
+	MediaType string  `json:"media_type"`
+	Name      string  `json:"name"`
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Revision The commit the diff's head is (a diff's `head.sha`), when it has one: for a diff whose `source` is set, a push whose head is this one adds nothing; for any diff it is what `get_diff_comparison` compares.
 	Revision *string `json:"revision,omitempty"`
 	Sha256   string  `json:"sha256"`
 	Size     int     `json:"size"`
 
-	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one.
+	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445), or `commit:acme/web-app@<full sha>` for the diff of a commit the hub fetched (#850). A push to a pull request adds a version in every thread that holds one; a commit has no versions.
 	Source     *string `json:"source,omitempty"`
 	Supersedes *string `json:"supersedes,omitempty"`
 	ThreadId   string  `json:"thread_id"`
@@ -3651,6 +3680,10 @@ type CommandInvocation struct {
 
 	// ResultMessageId The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one.
 	ResultMessageId *string `json:"result_message_id,omitempty"`
+
+	// RunnerId The runner (`run_…`) whose daemon took it (`start_command_invocation`), and the only one that may end it
+	// (`finish_command_invocation`). Absent while it is `queued`, and when it was taken with a token of no runner.
+	RunnerId *string `json:"runner_id,omitempty"`
 
 	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
 	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
@@ -4456,8 +4489,8 @@ type DiffCardV1Revision struct {
 
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
-	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 	Pr   *int           `json:"pr,omitempty"`
@@ -4659,8 +4692,8 @@ type DiffRevision struct {
 
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
-	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 
@@ -4674,8 +4707,8 @@ type DiffSource struct {
 	Worktree *string `json:"worktree,omitempty"`
 }
 
-// DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
+// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
 
@@ -5290,9 +5323,21 @@ type FinishSubAgentRequest struct {
 	State SubAgentEndState `json:"state"`
 }
 
+// GetCommitDiffRequest defines model for GetCommitDiffRequest.
+type GetCommitDiffRequest struct {
+	// Link A commit the thread references: its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2` or `…/pull/812/commits/4e1c9d2`, the sha full or short, 7 to 40 hex digits), `acme/web-app@4e1c9d2`, or the bare sha in a thread whose repo is known.
+	Link string `json:"link"`
+}
+
+// GetDiffComparisonRequest defines model for GetDiffComparisonRequest.
+type GetDiffComparisonRequest struct {
+	// From `art_…`: the earlier version to compare with. Same chain as the path's artifact (the later version), same thread.
+	From string `json:"from"`
+}
+
 // GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
 type GetPullRequestDiffRequest struct {
-	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version).
+	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one: `get_commit_diff` opens it.
 	Link string `json:"link"`
 }
 
@@ -8197,15 +8242,20 @@ type ThreadReference struct {
 	// check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
 	Ci *ThreadReferenceCI `json:"ci,omitempty"`
 
-	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+	// DiffArtifactId Only for a `commit`: the `art_…` of its stored diff, when this thread holds one (someone opened it). Absent until then; `get_commit_diff` opens it and returns the same artifact. A commit's diff has one version, so this is always the newest.
+	DiffArtifactId *string `json:"diff_artifact_id,omitempty"`
+
+	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. `commit`: a commit named by its GitHub URL (#850): it has no `number`, no live state and no CI, its `sha` says which one, and `get_commit_diff` opens its diff. Clients must tolerate other values.
 	Kind ThreadReferenceKind `json:"kind"`
 
-	// Label The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`.
+	// Label The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`; a commit's repo and its first 7 characters, `acme/web-app@4e1c9d2`.
 	Label string `json:"label"`
 
 	// LinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
 	LinkedBy *ThreadReferenceLinkedBy `json:"linked_by,omitempty"`
-	Number   int                      `json:"number"`
+
+	// Number The pull request's or issue's number. `0` for a `commit`, which has none.
+	Number int `json:"number"`
 
 	// Priority Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`.
 	Priority *string `json:"priority,omitempty"`
@@ -8219,11 +8269,14 @@ type ThreadReference struct {
 	// Reviewers Logins asked to review. Only with live state, pull requests only.
 	Reviewers *[]string `json:"reviewers,omitempty"`
 
+	// Sha Only for a `commit`: its sha, lower case. As written in the thread (7 to 40 characters) until the hub has opened the diff, then the full 40. Pass it, or `url`, or `label`, as `link` to `get_commit_diff`.
+	Sha *string `json:"sha,omitempty"`
+
 	// Source Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
 	// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
 	Source *ThreadReferenceSource `json:"source,omitempty"`
 
-	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values.
+	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either (a `commit` has no state: always `unknown`). A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values.
 	State string `json:"state"`
 
 	// StateType What kind of status `status` is: a GitHub issue's status category (`backlog`, `planned`, `started`, `completed`, `not_planned`, `duplicate`) or a Linear issue's state type (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`). Absent without a status. Clients must tolerate other values.
@@ -8232,7 +8285,7 @@ type ThreadReference struct {
 	// Status An issue's status, in the provider's own word: a Linear issue's workflow status, a GitHub issue's status (`In progress`, #761). Absent without one (a GitHub repo without issue statuses: then `state` alone says open or closed). Show it; decide by `state_type`, never by the name (a team or a repo can rename it).
 	Status *string `json:"status,omitempty"`
 
-	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
+	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one. A commit's is the first line of its message, once the hub has opened its diff (`get_commit_diff`); the hub asks GitHub for nothing when a message names a commit, so until then it is absent (show the short sha).
 	Title *string `json:"title,omitempty"`
 	Url   string  `json:"url"`
 
@@ -8240,7 +8293,7 @@ type ThreadReference struct {
 	Withheld *[]string `json:"withheld,omitempty"`
 }
 
-// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. `commit`: a commit named by its GitHub URL (#850): it has no `number`, no live state and no CI, its `sha` says which one, and `get_commit_diff` opens its diff. Clients must tolerate other values.
 type ThreadReferenceKind string
 
 // ThreadReferenceLinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
@@ -9323,6 +9376,23 @@ type ListAgentsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// GetDiffComparisonParams defines parameters for GetDiffComparison.
+type GetDiffComparisonParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // GetArtifactContentParams defines parameters for GetArtifactContent.
@@ -10787,6 +10857,23 @@ type CloseThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetCommitDiffParams defines parameters for GetCommitDiff.
+type GetCommitDiffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // LinkThreadIssueParams defines parameters for LinkThreadIssue.
 type LinkThreadIssueParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -11036,6 +11123,9 @@ type AddRepoJSONRequestBody = AddRepoRequest
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
 
+// GetDiffComparisonJSONRequestBody defines body for GetDiffComparison for application/json ContentType.
+type GetDiffComparisonJSONRequestBody = GetDiffComparisonRequest
+
 // AskAgentAboutJSONRequestBody defines body for AskAgentAbout for application/json ContentType.
 type AskAgentAboutJSONRequestBody = AskAgentAboutRequest
 
@@ -11197,6 +11287,9 @@ type PostArtifactJSONRequestBody = PostArtifactRequest
 
 // CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
 type CloseThreadJSONRequestBody = CloseThreadRequest
+
+// GetCommitDiffJSONRequestBody defines body for GetCommitDiff for application/json ContentType.
+type GetCommitDiffJSONRequestBody = GetCommitDiffRequest
 
 // LinkThreadIssueJSONRequestBody defines body for LinkThreadIssue for application/json ContentType.
 type LinkThreadIssueJSONRequestBody = LinkThreadIssueRequest
@@ -12385,6 +12478,72 @@ type ClientInterface interface {
 	// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
 	GetArtifact(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetDiffComparisonWithBody What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparisonWithBody(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDiffComparison What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparison(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetArtifactContent Get an artifact's content
 	//
 	// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
@@ -12986,6 +13145,10 @@ type ClientInterface interface {
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
 	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -12997,6 +13160,10 @@ type ClientInterface interface {
 	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -15026,6 +15193,84 @@ type ClientInterface interface {
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
 	CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetCommitDiffWithBody Open a commit's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+	// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+	// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+	// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+	// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+	// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+	//
+	// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+	// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+	// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+	// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+	// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+	// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+	// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+	//
+	// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+	// parent, as GitHub shows it.
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+	// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+	// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+	// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+	// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+	// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+	//
+	// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+	// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+	// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+	// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+	// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+	// `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+	GetCommitDiffWithBody(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCommitDiff Open a commit's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+	// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+	// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+	// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+	// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+	// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+	//
+	// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+	// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+	// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+	// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+	// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+	// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+	// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+	//
+	// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+	// parent, as GitHub shows it.
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+	// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+	// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+	// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+	// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+	// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+	//
+	// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+	// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+	// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+	// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+	// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+	// `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+	GetCommitDiff(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, body GetCommitDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// LinkThreadIssueWithBody Link a thread to a Linear issue
 	//
 	// Links the thread to a Linear issue by its key (`ENG-1234`) or its Linear URL (ADR-0037 decision 10, #425). The hub also
@@ -16186,6 +16431,94 @@ func (c *Client) GetArtifact(ctx context.Context, artifactId ArtifactId, reqEdit
 	return c.Client.Do(req)
 }
 
+// GetDiffComparisonWithBody What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *Client) GetDiffComparisonWithBody(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiffComparisonRequestWithBody(c.Server, artifactId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDiffComparison What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *Client) GetDiffComparison(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiffComparisonRequest(c.Server, artifactId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetArtifactContent Get an artifact's content
 //
 // The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
@@ -17227,6 +17560,10 @@ func (c *Client) ListCommandInvocations(ctx context.Context, params *ListCommand
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
 //
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -17248,6 +17585,10 @@ func (c *Client) FinishCommandInvocationWithBody(ctx context.Context, invocation
 // A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -20637,6 +20978,104 @@ func (c *Client) CloseThread(ctx context.Context, threadId ThreadId, params *Clo
 	return c.Client.Do(req)
 }
 
+// GetCommitDiffWithBody Open a commit's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+//
+// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+//
+// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+// parent, as GitHub shows it.
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+//
+// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+// `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+func (c *Client) GetCommitDiffWithBody(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCommitDiffRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCommitDiff Open a commit's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+//
+// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+//
+// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+// parent, as GitHub shows it.
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+//
+// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+// `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+func (c *Client) GetCommitDiff(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, body GetCommitDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCommitDiffRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // LinkThreadIssueWithBody Link a thread to a Linear issue
 //
 // Links the thread to a Linear issue by its key (`ENG-1234`) or its Linear URL (ADR-0037 decision 10, #425). The hub also
@@ -22849,6 +23288,99 @@ func NewGetArtifactRequest(server string, artifactId ArtifactId) (*http.Request,
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetDiffComparisonRequest calls the generic GetDiffComparison builder with application/json body
+func NewGetDiffComparisonRequest(server string, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGetDiffComparisonRequestWithBody(server, artifactId, params, "application/json", bodyReader)
+}
+
+// NewGetDiffComparisonRequestWithBody constructs an http.Request for the GetDiffComparison method, with any body, and a specified content type
+func NewGetDiffComparisonRequestWithBody(server string, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/artifacts/" + pathParam0 + "/comparison"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -31857,6 +32389,99 @@ func NewCloseThreadRequestWithBody(server string, threadId ThreadId, params *Clo
 	return req, nil
 }
 
+// NewGetCommitDiffRequest calls the generic GetCommitDiff builder with application/json body
+func NewGetCommitDiffRequest(server string, threadId ThreadId, params *GetCommitDiffParams, body GetCommitDiffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGetCommitDiffRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewGetCommitDiffRequestWithBody constructs an http.Request for the GetCommitDiff method, with any body, and a specified content type
+func NewGetCommitDiffRequestWithBody(server string, threadId ThreadId, params *GetCommitDiffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/commit-diff"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewLinkThreadIssueRequest calls the generic LinkThreadIssue builder with application/json body
 func NewLinkThreadIssueRequest(server string, threadId ThreadId, params *LinkThreadIssueParams, body LinkThreadIssueJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -33594,6 +34219,72 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
 	GetArtifactWithResponse(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
 
+	// GetDiffComparisonWithBodyWithResponse What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparisonWithBodyWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error)
+
+	// GetDiffComparisonWithResponse What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparisonWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error)
+
 	// GetArtifactContentWithResponse Get an artifact's content
 	//
 	// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
@@ -34231,6 +34922,10 @@ type ClientWithResponsesInterface interface {
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
 	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -34242,6 +34937,10 @@ type ClientWithResponsesInterface interface {
 	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -36381,6 +37080,84 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
 	CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, body CloseThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
 
+	// GetCommitDiffWithBodyWithResponse Open a commit's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+	// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+	// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+	// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+	// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+	// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+	//
+	// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+	// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+	// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+	// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+	// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+	// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+	// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+	//
+	// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+	// parent, as GitHub shows it.
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+	// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+	// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+	// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+	// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+	// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+	//
+	// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+	// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+	// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+	// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+	// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+	// `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+	GetCommitDiffWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetCommitDiffResponse, error)
+
+	// GetCommitDiffWithResponse Open a commit's diff in a thread, fetched from the GitHub connection
+	//
+	// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+	// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+	// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+	// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+	// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+	// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+	//
+	// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+	// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+	// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+	// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+	// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+	// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+	// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+	//
+	// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+	// parent, as GitHub shows it.
+	//
+	// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+	// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+	// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+	// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+	// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+	// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+	//
+	// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+	// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+	// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+	// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+	// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+	// `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+	GetCommitDiffWithResponse(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, body GetCommitDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*GetCommitDiffResponse, error)
+
 	// LinkThreadIssueWithBodyWithResponse Link a thread to a Linear issue
 	//
 	// Links the thread to a Linear issue by its key (`ENG-1234`) or its Linear URL (ADR-0037 decision 10, #425). The hub also
@@ -38006,6 +38783,54 @@ func (r GetArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDiffComparisonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArtifactDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDiffComparisonResponse) GetJSON200() *ArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetDiffComparisonResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDiffComparisonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDiffComparisonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDiffComparisonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDiffComparisonResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -44353,6 +45178,54 @@ func (r CloseThreadResponse) ContentType() string {
 	return ""
 }
 
+type GetCommitDiffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArtifactDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCommitDiffResponse) GetJSON200() *ArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetCommitDiffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCommitDiffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCommitDiffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCommitDiffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCommitDiffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type LinkThreadIssueResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -45708,6 +46581,86 @@ func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, artif
 	return ParseGetArtifactResponse(rsp)
 }
 
+// GetDiffComparisonWithBodyWithResponse What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *ClientWithResponses) GetDiffComparisonWithBodyWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error) {
+	rsp, err := c.GetDiffComparisonWithBody(ctx, artifactId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiffComparisonResponse(rsp)
+}
+
+// GetDiffComparisonWithResponse What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *ClientWithResponses) GetDiffComparisonWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error) {
+	rsp, err := c.GetDiffComparison(ctx, artifactId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiffComparisonResponse(rsp)
+}
+
 // GetArtifactContentWithResponse Get an artifact's content
 //
 // The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
@@ -46609,6 +47562,10 @@ func (c *ClientWithResponses) ListCommandInvocationsWithResponse(ctx context.Con
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
 //
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -46626,6 +47583,10 @@ func (c *ClientWithResponses) FinishCommandInvocationWithBodyWithResponse(ctx co
 // A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -49581,6 +50542,96 @@ func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threa
 	return ParseCloseThreadResponse(rsp)
 }
 
+// GetCommitDiffWithBodyWithResponse Open a commit's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+//
+// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+//
+// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+// parent, as GitHub shows it.
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+//
+// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+// `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+func (c *ClientWithResponses) GetCommitDiffWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetCommitDiffResponse, error) {
+	rsp, err := c.GetCommitDiffWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCommitDiffResponse(rsp)
+}
+
+// GetCommitDiffWithResponse Open a commit's diff in a thread, fetched from the GitHub connection
+//
+// The GitHub connection as a **source** of the `diff` artifact for a **commit** (ADR-0036, docs/design/diff-view.md §3, source B; #850): the
+// sibling of `get_pull_request_diff`, with the same rules. `link` names a commit the thread **references**, that is one a message of the thread
+// names by its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2`, or `…/pull/812/commits/4e1c9d2`; the sha full or short, at least 7
+// characters). These are the thread's `references` (`get_thread_overview`) with `kind: commit`. `link` may also be written
+// `acme/web-app@4e1c9d2` (the reference's `label` with a sha) or as the bare sha in a thread whose repo is known, **but the thread must
+// reference that commit** either way: this is not a way to read any commit of any repo the App can see.
+//
+// If this thread has **no stored diff** of the commit, the hub reads the commit and its files through the org's GitHub App (read-only: nothing
+// is written back to GitHub), stores **one** `diff` artifact (`source.kind: commit` with `repo`; the base is the commit's first parent, the head
+// the commit, both by their full sha; the head's `ref` is the short sha; `title` is the first line of the commit message, withheld when it holds a
+// secret) and returns it; otherwise it returns the stored one and fetches nothing. A short sha and the full one name the same commit.
+// **A commit never changes, so the diff has no versions**: nothing adds one (no push handling), and it is never fetched again. **No message
+// is posted**: the way in is this operation. The author of a fetched diff is the hub (`type: system`). The artifact's `name` is the commit's
+// first line (at most 80 characters), or `acme/web-app@4e1c9d2` when that line was withheld; the Overview's reference uses it as `title`.
+//
+// A root commit has no parent: its base is git's empty tree (`4b825dc642cb6eb9a060e54bf8d69288fbee4904`). A merge commit is shown against its first
+// parent, as GitHub shows it.
+//
+// **Visibility follows the thread** (ADR-0037 decision 3): whoever may read the thread may open the diff, whatever their access on GitHub; the hub does
+// not re-check it. **The secret guard works per file** (ADR-0012) and **GitHub's limits arrive collapsed with a link**, exactly as for a pull
+// request (see `get_pull_request_diff`): a file whose rows hold a secret is withheld (`collapsed.reason: withheld`, path and counts only, and
+// `artifact.diff_withheld` tells the admin); a file GitHub gave no patch for, one over 2,000 rows or with a line over 2,000 characters, and what no
+// longer fits the 2 MiB, are `large` with `collapsed.url`, a link to the file on GitHub. Of a commit with more than 500 files the first 500 are
+// listed and `omitted` says how many are not, with the link to the commit on GitHub.
+//
+// Errors (problem+json, all with hints): 409 `github_not_connected` (an admin connects GitHub; a thread that already holds the diff gets it anyway),
+// 422 `invalid_commit_link` (not a commit), 422 `commit_not_in_thread` (the thread doesn't reference it), 404 `github_item_not_found` (GitHub shows
+// no such commit to the App, or a short sha that names two), 502 `github_unavailable`, 404 `thread_not_found` (a thread you can't see, ADR-0007).
+// A session token may call it for its own thread (`brief`). `thread_id` is the id of any message in the thread. Events: `artifact.posted`
+// (when it fetched; `source` is `commit:acme/web-app@<full sha>`, `revision` the full sha) and `artifact.diff_withheld`. Replays with the same
+// `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/commit-diff (the `GetCommitDiff` operationId).
+func (c *ClientWithResponses) GetCommitDiffWithResponse(ctx context.Context, threadId ThreadId, params *GetCommitDiffParams, body GetCommitDiffJSONRequestBody, reqEditors ...RequestEditorFn) (*GetCommitDiffResponse, error) {
+	rsp, err := c.GetCommitDiff(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCommitDiffResponse(rsp)
+}
+
 // LinkThreadIssueWithBodyWithResponse Link a thread to a Linear issue
 //
 // Links the thread to a Linear issue by its key (`ENG-1234`) or its Linear URL (ADR-0037 decision 10, #425). The hub also
@@ -50945,6 +51996,39 @@ func ParseGetArtifactResponse(rsp *http.Response) (*GetArtifactResponse, error) 
 	}
 
 	response := &GetArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArtifactDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDiffComparisonResponse parses an HTTP response from a GetDiffComparisonWithResponse call
+func ParseGetDiffComparisonResponse(rsp *http.Response) (*GetDiffComparisonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDiffComparisonResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}
@@ -55394,6 +56478,39 @@ func ParseCloseThreadResponse(rsp *http.Response) (*CloseThreadResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Thread
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCommitDiffResponse parses an HTTP response from a GetCommitDiffWithResponse call
+func ParseGetCommitDiffResponse(rsp *http.Response) (*GetCommitDiffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCommitDiffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArtifactDetail
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

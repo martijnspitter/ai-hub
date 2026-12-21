@@ -95,10 +95,12 @@ woke you for gets 403 token_scope: ask your owner).`,
 // answers 422, and the CLI separates "fix what you sent" (usage) from "the state doesn't allow it" (conflict), and
 // what is gone (410) from what never was.
 var artifactProblems = map[string]int{
-	"invalid_artifact": ExitUsage, "artifact_too_large": ExitUsage, "invalid_diff": ExitUsage, "diff_too_large": ExitUsage, "invalid_supersedes": ExitUsage,
+	"invalid_artifact": ExitUsage, "artifact_too_large": ExitUsage, "invalid_diff": ExitUsage, "diff_too_large": ExitUsage, "invalid_supersedes": ExitUsage, "invalid_comparison": ExitUsage, "github_unavailable": ExitUnavailable,
 	"card_artifact_not_in_thread": ExitUsage, "card_artifact_wrong_kind": ExitUsage,
 	"artifact_thread_full": ExitConflict, "supersedes_withdrawn": ExitConflict, "card_artifact_withdrawn": ExitConflict,
 	"artifact_withdrawn": ExitNotFound, "artifact_content_missing": ExitNotFound,
+	// hub diff open (#445, #850): a link that is none, or that the thread doesn't hold.
+	"invalid_pull_request_link": ExitUsage, "pull_request_not_in_thread": ExitUsage, "invalid_commit_link": ExitUsage, "commit_not_in_thread": ExitUsage,
 }
 
 // contentOut is where an artifact's content goes: byte for byte when stdout is redirected (a file, a pipe), through

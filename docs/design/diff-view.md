@@ -210,8 +210,10 @@ tree shows it; `binary`, `language` and `size` are left out, since `collapsed.re
 stands for "no commit"; the artifact's id, thread and `supersedes` are the artifact's, not the content's):
 - **Immutable.** Nothing in a diff changes after it is stored. A new push, or a re-run of `hub diff post`, is a **new diff in the
   same thread** with `supersedes` pointing at the previous one: they form a chain ("v2 of 2" in the prototype) and
-  "Compare with v1" shows what changed *between the two diffs* (a diff of diffs, computed in the client on the two stored line
-  lists; no server work).
+  "Compare with v1" shows what changed *between the two versions*. **Built (#849) not as a diff of diffs in the client** (wrong whenever the
+  base moved, a rebase), but by asking the **source** for the change between the two head commits (GitHub's compare for a pull request's
+  versions), on demand, once per pair, kept as a `diff` in no chain (`source.kind: compare`, `get_diff_comparison`). A version without a
+  commit (a worktree) or from a local range has none: the hub says why.
 - **Line types** `" "`, `"+"`, `"-"` with `o` (old line) and `n` (new line); short keys because a large diff is mostly lines.
 - **`head.dirty`**: a worktree head is the working tree, not a commit, so it has no `sha` and the diff says so ("uncommitted").
   The artifact is the proof of what the owner reviewed, so the CLI refuses a *dirty* `--pr` or `--commit` (those name commits).
@@ -499,6 +501,12 @@ says **Problem** and **Why not simpler**.
   holds one (a reactor). The guard withholds a file (`collapsed.reason: withheld`, an `artifact.diff_withheld` event for the admin), GitHub's limits arrive `large` with `collapsed.url`, and a pull request
   of more than 500 files lists the first and says how many are `omitted`. A commit by link is not in it: commits are not indexed as thread references yet, and without that the thread's reference
   would not bound what the App can be asked to read.
+- **Built (#850, server and CLI; the web follows):** the commit half. A commit URL (`…/commit/<sha>`, `…/pull/12/commits/<sha>`; full or short sha) in a message is a **thread reference of kind `commit`**
+  (`thread_commit_references`, its own table: a commit has no number, and nothing is fetched when a message names one): the Overview lists it (`kind: commit`, `sha`, no state), and
+  `get_commit_diff` (the sibling of `get_pull_request_diff`, same rules and errors) opens it only when a message of the thread names it (`commit_not_in_thread`, so it is no way to read every
+  commit the App sees). The first open reads the commit through the App, stores **one** `diff` artifact authored by the hub (`source.kind: commit` with `repo`, base the first parent, head the commit) and
+  every later open returns it. A commit never changes: no versions, no push handling. The commit's first line is the artifact's name and so the reference's `title` once the diff is open; the hub asks
+  GitHub for nothing when the message is posted. `hub diff open <thread> <link>` opens a commit or a pull request from the CLI.
 
 ### Slice 5 · "What changed" exploration *(only if not given to the M3 assistant, #299)*
 - **Problem:** the owner wants to see what changed in the codebase without knowing which PR to open.

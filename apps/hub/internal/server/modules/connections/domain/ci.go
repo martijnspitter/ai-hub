@@ -302,6 +302,11 @@ func ValidSHA(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') })
 }
 
+// ValidCommitRef accepts a commit as a link names it: 7 to 40 hex digits, a short or a full sha, so nothing else reaches a URL or a key (#850).
+func ValidCommitRef(s string) bool {
+	return len(s) >= 7 && len(s) <= 40 && !strings.ContainsFunc(s, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') })
+}
+
 // SameChecks says two lists of checks of a commit hold the same news: what a fetch finds the hub already knows records nothing.
 func SameChecks(a, b []Check) bool {
 	if len(a) != len(b) {
