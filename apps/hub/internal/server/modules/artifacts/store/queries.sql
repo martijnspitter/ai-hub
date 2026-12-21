@@ -53,3 +53,11 @@ SELECT * FROM artifacts WHERE thread_id = $1 AND source = $2 AND withdrawn_at IS
 -- name: ThreadsOfSource :many
 -- The threads that hold a diff of a source that is not withdrawn.
 SELECT DISTINCT thread_id FROM artifacts WHERE source = $1 AND withdrawn_at IS NULL ORDER BY thread_id;
+
+-- name: LatestOfSourcePrefix :one
+-- The newest diff a thread holds whose source starts with prefix and is not withdrawn: a commit's, by the sha a link wrote, short or full (#850).
+SELECT * FROM artifacts WHERE thread_id = $1 AND starts_with(source, sqlc.arg(prefix)::text) AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1;
+
+-- name: CommitDiffsOfThread :many
+-- The diffs of commits a thread holds that are not withdrawn (#850), oldest first: the Overview shows their title and links their diff.
+SELECT id, name, source, revision FROM artifacts WHERE thread_id = $1 AND starts_with(source, 'commit:') AND withdrawn_at IS NULL ORDER BY id;

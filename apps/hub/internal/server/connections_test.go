@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,7 +49,8 @@ type fakeGitHub struct {
 	tokens atomic.Int32
 	reads  atomic.Int32 // reads of an item, with the installation token
 
-	fileReads atomic.Int32 // reads of a page of a pull request's files (#445)
+	fileReads   atomic.Int32 // reads of a page of a pull request's files (#445)
+	commitReads atomic.Int32 // reads of a page of a commit and its files (#850)
 
 	mu    sync.Mutex
 	items map[string]string // API path (/repos/acme/web-app/pulls/812) → the JSON GitHub answers with
@@ -93,6 +95,10 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/files") { // a pull request's files come in pages, as GitHub's API gives them
 			f.fileReads.Add(1)
 			body = filesPage(body, r.URL.Query().Get("page"), r.URL.Query().Get("per_page"))
+		}
+		if commitPathRE.MatchString(r.URL.Path) && r.URL.Query().Get("per_page") != "" { // a commit repeats on every page, with a part of its files
+			f.commitReads.Add(1)
+			body = commitPage(body, r.URL.Query().Get("page"), r.URL.Query().Get("per_page"))
 		}
 		_, _ = io.WriteString(w, body)
 		return
@@ -615,6 +621,24 @@ func TestADeliveryIsNotOnAnyonesEventStream(t *testing.T) {
 }
 
 // filesPage is one page of a JSON array of files, as GitHub pages them.
+// commitPathRE is the path of one commit (not of its check suites or runs).
+var commitPathRE = regexp.MustCompile(`^/repos/[^/]+/[^/]+/commits/[^/]+$`)
+
+// commitPage is a page of a commit: the commit as it is, with the part of its files that page holds.
+func commitPage(all, page, perPage string) string {
+	var commit map[string]json.RawMessage
+	if json.Unmarshal([]byte(all), &commit) != nil {
+		return all
+	}
+	files, ok := commit["files"]
+	if !ok {
+		return all
+	}
+	commit["files"] = json.RawMessage(filesPage(string(files), page, perPage))
+	out, _ := json.Marshal(commit)
+	return string(out)
+}
+
 func filesPage(all, page, perPage string) string {
 	var files []json.RawMessage
 	if json.Unmarshal([]byte(all), &files) != nil {

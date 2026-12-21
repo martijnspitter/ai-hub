@@ -2289,6 +2289,7 @@ func (e ThreadOverviewState) Valid() bool {
 
 // Defines values for ThreadReferenceKind.
 const (
+	ThreadReferenceKindCommit      ThreadReferenceKind = "commit"
 	ThreadReferenceKindEither      ThreadReferenceKind = "either"
 	ThreadReferenceKindIssue       ThreadReferenceKind = "issue"
 	ThreadReferenceKindPullRequest ThreadReferenceKind = "pull_request"
@@ -2297,6 +2298,8 @@ const (
 // Valid indicates whether the value is a known member of the ThreadReferenceKind enum.
 func (e ThreadReferenceKind) Valid() bool {
 	switch e {
+	case ThreadReferenceKindCommit:
+		return true
 	case ThreadReferenceKindEither:
 		return true
 	case ThreadReferenceKindIssue:
@@ -3116,7 +3119,7 @@ type ArtifactDiffWithheldPayload struct {
 		Rule string `json:"rule"`
 	} `json:"files"`
 
-	// Source `pr:acme/web-app#812`
+	// Source `pr:acme/web-app#812`, or `commit:acme/web-app@<full sha>`
 	Source   string `json:"source"`
 	ThreadId string `json:"thread_id"`
 }
@@ -3140,7 +3143,7 @@ type ArtifactPostedPayload struct {
 	Sha256   string  `json:"sha256"`
 	Size     int     `json:"size"`
 
-	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one.
+	// Source A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445), or `commit:acme/web-app@<full sha>` for the diff of a commit the hub fetched (#850). A push to a pull request adds a version in every thread that holds one; a commit has no versions.
 	Source     *string `json:"source,omitempty"`
 	Supersedes *string `json:"supersedes,omitempty"`
 	ThreadId   string  `json:"thread_id"`
@@ -4458,7 +4461,7 @@ type DiffCardV1Revision struct {
 
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
-	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
 	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
@@ -4661,7 +4664,7 @@ type DiffRevision struct {
 
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
-	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
 	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
@@ -4676,7 +4679,7 @@ type DiffSource struct {
 	Worktree *string `json:"worktree,omitempty"`
 }
 
-// DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
+// DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
 // `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
@@ -5292,9 +5295,15 @@ type FinishSubAgentRequest struct {
 	State SubAgentEndState `json:"state"`
 }
 
+// GetCommitDiffRequest defines model for GetCommitDiffRequest.
+type GetCommitDiffRequest struct {
+	// Link A commit the thread references: its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2` or `…/pull/812/commits/4e1c9d2`, the sha full or short, 7 to 40 hex digits), `acme/web-app@4e1c9d2`, or the bare sha in a thread whose repo is known.
+	Link string `json:"link"`
+}
+
 // GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
 type GetPullRequestDiffRequest struct {
-	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one (not in this version).
+	// Link A pull request the thread references: its GitHub URL (`https://github.com/acme/web-app/pull/812`), `acme/web-app#812`, or `#812` in a thread whose repo is known. A commit link is not one: `get_commit_diff` opens it.
 	Link string `json:"link"`
 }
 
@@ -8199,15 +8208,20 @@ type ThreadReference struct {
 	// check, and for an issue. `thread.linked_item_changed` carries the same as `ci_state`, `ci_done`, `ci_total` and `ci_failed`.
 	Ci *ThreadReferenceCI `json:"ci,omitempty"`
 
-	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+	// DiffArtifactId Only for a `commit`: the `art_…` of its stored diff, when this thread holds one (someone opened it). Absent until then; `get_commit_diff` opens it and returns the same artifact. A commit's diff has one version, so this is always the newest.
+	DiffArtifactId *string `json:"diff_artifact_id,omitempty"`
+
+	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. `commit`: a commit named by its GitHub URL (#850): it has no `number`, no live state and no CI, its `sha` says which one, and `get_commit_diff` opens its diff. Clients must tolerate other values.
 	Kind ThreadReferenceKind `json:"kind"`
 
-	// Label The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`.
+	// Label The short form, `acme/web-app#12`; a Linear issue's key, `ENG-1234`; a commit's repo and its first 7 characters, `acme/web-app@4e1c9d2`.
 	Label string `json:"label"`
 
 	// LinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
 	LinkedBy *ThreadReferenceLinkedBy `json:"linked_by,omitempty"`
-	Number   int                      `json:"number"`
+
+	// Number The pull request's or issue's number. `0` for a `commit`, which has none.
+	Number int `json:"number"`
 
 	// Priority Linear only: `Urgent`, `High`, `Medium`, `Low` or `No priority`.
 	Priority *string `json:"priority,omitempty"`
@@ -8221,11 +8235,14 @@ type ThreadReference struct {
 	// Reviewers Logins asked to review. Only with live state, pull requests only.
 	Reviewers *[]string `json:"reviewers,omitempty"`
 
+	// Sha Only for a `commit`: its sha, lower case. As written in the thread (7 to 40 characters) until the hub has opened the diff, then the full 40. Pass it, or `url`, or `label`, as `link` to `get_commit_diff`.
+	Sha *string `json:"sha,omitempty"`
+
 	// Source Where `state` comes from: `webhook` (a delivery of the org's GitHub connection), `fetch` (the hub fetched it, the slow
 	// reconciliation of ADR-0037 decision 12) or `card` (a `link@1` card). Absent when the state is `unknown`.
 	Source *ThreadReferenceSource `json:"source,omitempty"`
 
-	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either. A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values.
+	// State `open`, `draft`, `merged` or `closed`: live from the org's GitHub connection when it covers the repo (`source`), else from a `link@1` card; `unknown` without either (a `commit` has no state: always `unknown`). A Linear issue is `open` until it is completed or canceled (`closed`); its `status` is the team's own word. Clients must tolerate other values.
 	State string `json:"state"`
 
 	// StateType What kind of status `status` is: a GitHub issue's status category (`backlog`, `planned`, `started`, `completed`, `not_planned`, `duplicate`) or a Linear issue's state type (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`). Absent without a status. Clients must tolerate other values.
@@ -8234,7 +8251,7 @@ type ThreadReference struct {
 	// Status An issue's status, in the provider's own word: a Linear issue's workflow status, a GitHub issue's status (`In progress`, #761). Absent without one (a GitHub repo without issue statuses: then `state` alone says open or closed). Show it; decide by `state_type`, never by the name (a team or a repo can rename it).
 	Status *string `json:"status,omitempty"`
 
-	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one.
+	// Title From the connection's live state when the hub has it, else from the `link@1` card, when there is one. A commit's is the first line of its message, once the hub has opened its diff (`get_commit_diff`); the hub asks GitHub for nothing when a message names a commit, so until then it is absent (show the short sha).
 	Title *string `json:"title,omitempty"`
 	Url   string  `json:"url"`
 
@@ -8242,7 +8259,7 @@ type ThreadReference struct {
 	Withheld *[]string `json:"withheld,omitempty"`
 }
 
-// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. `commit`: a commit named by its GitHub URL (#850): it has no `number`, no live state and no CI, its `sha` says which one, and `get_commit_diff` opens its diff. Clients must tolerate other values.
 type ThreadReferenceKind string
 
 // ThreadReferenceLinkedBy `message`: a message of the thread mentions it; `branch`: its branch is the thread's agent branch (`agent/<last 8 characters of the thread id>`); `issue`: a pull request whose branch or title holds the key of a Linear issue the thread is linked to; `link`: a member linked the Linear issue by hand (`link_thread_issue`). Clients must tolerate other values.
@@ -10789,6 +10806,23 @@ type CloseThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetCommitDiffParams defines parameters for GetCommitDiff.
+type GetCommitDiffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // LinkThreadIssueParams defines parameters for LinkThreadIssue.
 type LinkThreadIssueParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -11199,6 +11233,9 @@ type PostArtifactJSONRequestBody = PostArtifactRequest
 
 // CloseThreadJSONRequestBody defines body for CloseThread for application/json ContentType.
 type CloseThreadJSONRequestBody = CloseThreadRequest
+
+// GetCommitDiffJSONRequestBody defines body for GetCommitDiff for application/json ContentType.
+type GetCommitDiffJSONRequestBody = GetCommitDiffRequest
 
 // LinkThreadIssueJSONRequestBody defines body for LinkThreadIssue for application/json ContentType.
 type LinkThreadIssueJSONRequestBody = LinkThreadIssueRequest
@@ -12356,6 +12393,9 @@ type ServerInterface interface {
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams)
+	// GetCommitDiff Open a commit's diff in a thread, fetched from the GitHub connection
+	// (POST /threads/{thread_id}/commit-diff)
+	GetCommitDiff(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetCommitDiffParams)
 	// LinkThreadIssue Link a thread to a Linear issue
 	// (POST /threads/{thread_id}/linear-issues)
 	LinkThreadIssue(w http.ResponseWriter, r *http.Request, threadId ThreadId, params LinkThreadIssueParams)
@@ -23610,6 +23650,117 @@ func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetCommitDiff operation middleware
+func (siw *ServerInterfaceWrapper) GetCommitDiff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetCommitDiffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCommitDiff(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // LinkThreadIssue operation middleware
 func (siw *ServerInterfaceWrapper) LinkThreadIssue(w http.ResponseWriter, r *http.Request) {
 
@@ -25223,6 +25374,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/artifacts", wrapper.PostArtifact)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/pull-request-diff", wrapper.GetPullRequestDiff)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/commit-diff", wrapper.GetCommitDiff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}", wrapper.GetArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}/content", wrapper.GetArtifactContent)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/artifacts/{artifact_id}/withdraw", wrapper.WithdrawArtifact)
@@ -31787,6 +31939,47 @@ func (response CloseThreaddefaultApplicationProblemPlusJSONResponse) VisitCloseT
 	return err
 }
 
+type GetCommitDiffRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   GetCommitDiffParams
+	Body     *GetCommitDiffJSONRequestBody
+}
+
+type GetCommitDiffResponseObject interface {
+	VisitGetCommitDiffResponse(w http.ResponseWriter) error
+}
+
+type GetCommitDiff200JSONResponse ArtifactDetail
+
+func (response GetCommitDiff200JSONResponse) VisitGetCommitDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCommitDiffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetCommitDiffdefaultApplicationProblemPlusJSONResponse) VisitGetCommitDiffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type LinkThreadIssueRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   LinkThreadIssueParams
@@ -32853,6 +33046,9 @@ type StrictServerInterface interface {
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(ctx context.Context, request CloseThreadRequestObject) (CloseThreadResponseObject, error)
+	// GetCommitDiff Open a commit's diff in a thread, fetched from the GitHub connection
+	// (POST /threads/{thread_id}/commit-diff)
+	GetCommitDiff(ctx context.Context, request GetCommitDiffRequestObject) (GetCommitDiffResponseObject, error)
 	// LinkThreadIssue Link a thread to a Linear issue
 	// (POST /threads/{thread_id}/linear-issues)
 	LinkThreadIssue(ctx context.Context, request LinkThreadIssueRequestObject) (LinkThreadIssueResponseObject, error)
@@ -37320,6 +37516,40 @@ func (sh *strictHandler) CloseThread(w http.ResponseWriter, r *http.Request, thr
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CloseThreadResponseObject); ok {
 		if err := validResponse.VisitCloseThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCommitDiff operation middleware
+func (sh *strictHandler) GetCommitDiff(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetCommitDiffParams) {
+	var request GetCommitDiffRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body GetCommitDiffJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCommitDiff(ctx, request.(GetCommitDiffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCommitDiff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCommitDiffResponseObject); ok {
+		if err := validResponse.VisitGetCommitDiffResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

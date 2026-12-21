@@ -59,6 +59,14 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 			if state == "unknown" {
 				state = "state unknown"
 			}
+			if r.Kind == client.ThreadReferenceKindCommit { // a commit has no state: its diff is what there is to open
+				state = "commit"
+				if r.DiffArtifactId != nil {
+					state += ", diff " + *r.DiffArtifactId
+				} else {
+					state += ", diff not opened yet (hub diff open " + o.ThreadId + " " + r.Label + ")"
+				}
+			}
 			if r.Status != nil && *r.Status != "" { // an issue (Linear, GitHub: #761): its status, the provider's own word for where it stands
 				state = *r.Status
 			}

@@ -99,6 +99,8 @@ var artifactProblems = map[string]int{
 	"card_artifact_not_in_thread": ExitUsage, "card_artifact_wrong_kind": ExitUsage,
 	"artifact_thread_full": ExitConflict, "supersedes_withdrawn": ExitConflict, "card_artifact_withdrawn": ExitConflict,
 	"artifact_withdrawn": ExitNotFound, "artifact_content_missing": ExitNotFound,
+	// hub diff open (#445, #850): a link that is none, or that the thread doesn't hold.
+	"invalid_pull_request_link": ExitUsage, "pull_request_not_in_thread": ExitUsage, "invalid_commit_link": ExitUsage, "commit_not_in_thread": ExitUsage,
 }
 
 // contentOut is where an artifact's content goes: byte for byte when stdout is redirected (a file, a pipe), through

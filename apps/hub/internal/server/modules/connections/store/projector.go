@@ -209,7 +209,7 @@ func indexComment(ctx context.Context, q *Queries, ev messagingevents.MessagePos
 }
 
 func onMessageEdited(ctx context.Context, q *Queries, _ eventstore.Recorded, ev messagingevents.MessageEdited) error {
-	if err := q.DeleteMessageReferences(ctx, ev.MessageID); err != nil {
+	if err := forgetMessageReferences(ctx, q, ev.MessageID); err != nil {
 		return err
 	}
 	return indexReferences(ctx, q, ev.ThreadID, ev.MessageID, ev.Body, ev.Cards)
@@ -219,7 +219,15 @@ func onMessageDeleted(ctx context.Context, q *Queries, _ eventstore.Recorded, ev
 	if err := q.DeleteLinearCommentsOfMessage(ctx, ev.MessageID); err != nil {
 		return err
 	}
-	return q.DeleteMessageReferences(ctx, ev.MessageID)
+	return forgetMessageReferences(ctx, q, ev.MessageID)
+}
+
+// forgetMessageReferences forgets what a message named: its pull requests and issues, and its commits.
+func forgetMessageReferences(ctx context.Context, q *Queries, messageID string) error {
+	if err := q.DeleteMessageCommitReferences(ctx, messageID); err != nil {
+		return err
+	}
+	return q.DeleteMessageReferences(ctx, messageID)
 }
 
 // indexReferences records the pull requests and issues a message mentions, in its body and in its link@1 cards.
@@ -261,6 +269,12 @@ func indexReferences(ctx context.Context, q *Queries, threadID, messageID, body 
 			return err
 		}
 	}
+	// A commit named by its URL (#850): kept apart, a commit has no number and nothing to fetch when a message names it.
+	for _, c := range references.Commits(body) {
+		if err := q.InsertThreadCommitReference(ctx, InsertThreadCommitReferenceParams{ThreadID: threadID, MessageID: messageID, RepoKey: strings.ToLower(c.Repo), Sha: c.SHA}); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -271,7 +285,7 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	if err != nil {
 		return err
 	}
-	for _, table := range []string{"connection_deliveries", "github_items", "github_checks", "github_ci_finished", "thread_references", "linear_items", "linear_comments", "thread_issue_links"} {
+	for _, table := range []string{"connection_deliveries", "github_items", "github_checks", "github_ci_finished", "thread_references", "thread_commit_references", "linear_items", "linear_comments", "thread_issue_links"} {
 		if _, err = tx.Exec(ctx, `DELETE FROM `+table); err != nil {
 			return err
 		}

@@ -98,3 +98,61 @@ func (s *Service) PullRequestFiles(ctx context.Context, repo string, number int)
 	}
 	return pullRequest, files, nil
 }
+
+// CommitOfLink says which commit a link names in a thread, and that the thread references it (#850; ADR-0037 decision 3: the thread is the
+// visibility, and only what it references can be opened). link is a GitHub commit URL, owner/repo@sha, or a bare sha (taking the thread's
+// repo, when it has one). The sha is returned as the link has it, lower case: 7 to 40 characters. It needs no connection: the references are
+// the hub's own. The caller has checked that the caller may read the thread.
+func (s *Service) CommitOfLink(ctx context.Context, threadID, link string) (repo, sha string, err error) {
+	var threadRepo string
+	if s.threads != nil {
+		repos, err := s.threads.ThreadRepos(ctx, []string{threadID})
+		if err != nil {
+			return "", "", err
+		}
+		threadRepo = references.ThreadRepo(repos[threadID])
+	}
+	ref, ok := references.ParseTypedCommit(link, threadRepo)
+	if !ok {
+		return "", "", domain.ErrInvalidCommitLink
+	}
+	referenced, err := s.q.ThreadReferencesCommit(ctx, store.ThreadReferencesCommitParams{Thread: threadID, Key: strings.ToLower(ref.Repo), Sha: ref.SHA})
+	if err != nil {
+		return "", "", err
+	}
+	if !referenced {
+		return "", "", domain.ErrCommitNotInThread
+	}
+	return ref.Repo, ref.SHA, nil
+}
+
+// CommitFiles reads a commit and its files through the org's GitHub App: GitHub's own answers, a JSON object (the commit without its files) and a
+// JSON array (the first MaxDiffFiles files), and how many files the commit has in all. No connection is domain.ErrNotConnectedForCommit; a commit
+// GitHub doesn't show to the App is domain.ErrGitHubCommitNotFound; a GitHub that can't be reached is domain.ErrGitHubUnavailable.
+func (s *Service) CommitFiles(ctx context.Context, repo, sha string) (commit, files []byte, total int, err error) {
+	conn, err := s.q.ActiveConnectionOfKind(ctx, domain.KindGitHub)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil, 0, domain.ErrNotConnectedForCommit
+	}
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	key, err := s.secret(ctx, conn.ID, secretPrivateKey)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	token, err := s.github.InstallationToken(ctx, GitHubCredentials{AppID: conn.AppID, InstallationID: conn.InstallationID, PrivateKey: key})
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetching a commit's diff: no installation token", "reason", err.Error())
+		return nil, nil, 0, domain.ErrGitHubUnavailable
+	}
+	commit, files, total, found, err := s.github.CommitFiles(ctx, token, repo, sha, MaxDiffFiles)
+	if err != nil {
+		s.logger.WarnContext(ctx, "fetching a commit failed", "repo", repo, "sha", sha, "reason", err.Error())
+		return nil, nil, 0, domain.ErrGitHubUnavailable
+	}
+	if !found {
+		return nil, nil, 0, domain.ErrGitHubCommitNotFound
+	}
+	return commit, files, total, nil
+}

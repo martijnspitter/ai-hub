@@ -69,8 +69,9 @@ var sessionTargets = map[string]sessionTarget{
 	"ReplyToThread":     {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
 	// An artifact (ADR-0039) is kept by a thread: posting one is a write to the token's own threads, like a reply.
 	"PostArtifact": {accessWrite, func(r any) string { return r.(api.PostArtifactRequestObject).ThreadId }},
-	// Opening a pull request's diff keeps it in the thread (the hub fetches it from GitHub): a write to the token's own thread.
+	// Opening a pull request's or a commit's diff keeps it in the thread (the hub fetches it from GitHub): a write to the token's own thread.
 	"GetPullRequestDiff": {accessWrite, func(r any) string { return r.(api.GetPullRequestDiffRequestObject).ThreadId }},
+	"GetCommitDiff":      {accessWrite, func(r any) string { return r.(api.GetCommitDiffRequestObject).ThreadId }},
 	"MarkThreadRead":     {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
 	"EditMessage":        {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
 	"DeleteMessage":      {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
