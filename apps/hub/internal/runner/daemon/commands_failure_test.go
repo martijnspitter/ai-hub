@@ -39,14 +39,26 @@ func TestAFailedCommandSaysWhatTheHarnessReported(t *testing.T) {
 		env    []string
 		want   string
 	}{
-		{"pi sign-in", daemon.Pi, []string{"FAKE_HARNESS_ERROR_STYLE=pi", `FAKE_HARNESS_ERROR_TEXT=Authentication failed for "anthropic". Credentials may have expired or network is unavailable. Run '/login anthropic' to re-authenticate.`},
-			"pi's sign-in to anthropic failed; run `/login anthropic` in pi"},
-		{"pi token refresh", daemon.Pi, []string{"FAKE_HARNESS_ERROR_STYLE=pi", "FAKE_HARNESS_ERROR_TEXT=Anthropic token refresh failed: invalid_grant"},
-			"pi's sign-in to anthropic failed; run `/login anthropic` in pi"},
-		{"claude code sign-in", daemon.ClaudeCode, []string{"FAKE_HARNESS_ERROR_STYLE=claude", "FAKE_HARNESS_ERROR_TEXT=Invalid API key · Please run /login"},
-			"Claude Code's sign-in failed; run `/login` in Claude Code"},
-		{"another harness error", daemon.ClaudeCode, []string{"FAKE_HARNESS_ERROR_STYLE=claude", "FAKE_HARNESS_ERROR_TEXT=does not support this model;\n update it"},
-			"the turn failed: does not support this model; update it"},
+		{
+			"pi sign-in", daemon.Pi,
+			[]string{"FAKE_HARNESS_ERROR_STYLE=pi", `FAKE_HARNESS_ERROR_TEXT=Authentication failed for "anthropic". Credentials may have expired or network is unavailable. Run '/login anthropic' to re-authenticate.`},
+			"pi's sign-in to anthropic failed; run `/login anthropic` in pi",
+		},
+		{
+			"pi token refresh", daemon.Pi,
+			[]string{"FAKE_HARNESS_ERROR_STYLE=pi", "FAKE_HARNESS_ERROR_TEXT=Anthropic token refresh failed: invalid_grant"},
+			"pi's sign-in to anthropic failed; run `/login anthropic` in pi",
+		},
+		{
+			"claude code sign-in", daemon.ClaudeCode,
+			[]string{"FAKE_HARNESS_ERROR_STYLE=claude", "FAKE_HARNESS_ERROR_TEXT=Invalid API key · Please run /login"},
+			"Claude Code's sign-in failed; run `/login` in Claude Code",
+		},
+		{
+			"another harness error", daemon.ClaudeCode,
+			[]string{"FAKE_HARNESS_ERROR_STYLE=claude", "FAKE_HARNESS_ERROR_TEXT=does not support this model;\n update it"},
+			"the turn failed: does not support this model; update it",
+		},
 		{"a crash", daemon.ClaudeCode, []string{"FAKE_HARNESS_EXIT=3"}, "the turn failed (exit status 3)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
