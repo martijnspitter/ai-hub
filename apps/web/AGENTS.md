@@ -151,7 +151,9 @@ a failing test names the rule.
   file of 100 shots doesn't hold one worker), and the fixture ends a test as soon as the page has no timer due within 300 ms and
   no read in flight (at most 300 ms), instead of sleeping 300 ms after each of ~1000 tests. CI's `make e2e` step has its own
   `timeout-minutes` (shorter than the job's) and the screenshots artifact uploads `if: always()`, so a slow run still hands over
-  its screenshots.
+  its screenshots. CI runs 4 workers (the runner's vCPUs; Playwright's default of 2 left half of them idle, #869). When the step is slow,
+  read the job summary's "Slowest e2e tests" (and the `e2e-results` artifact) before touching a spec or a number: one run of the same suite
+  varied by 30% from one runner to the next, so compare the summed test time, not just the step's minutes.
 
 ## Feature checklist
 

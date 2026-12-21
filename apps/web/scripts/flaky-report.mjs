@@ -20,6 +20,7 @@ export function collectTests(report) {
 					project: test.projectName ?? "",
 					status: test.status,
 					attempts: (test.results ?? []).length,
+					ms: (test.results ?? []).reduce((sum, r) => sum + (r.duration ?? 0), 0),
 				});
 			}
 		}
@@ -29,8 +30,26 @@ export function collectTests(report) {
 	return tests;
 }
 
+/** The `count` slowest tests (every attempt counted) and the spec files by their tests' summed time, from a report. */
+export function slowest(report, count = 20) {
+	const tests = collectTests(report);
+	const byFile = new Map();
+	for (const test of tests) {
+		const entry = byFile.get(test.file) ?? { file: test.file, count: 0, ms: 0 };
+		entry.count += 1;
+		entry.ms += test.ms;
+		byFile.set(test.file, entry);
+	}
+	return {
+		tests: [...tests].sort((a, b) => b.ms - a.ms).slice(0, count),
+		files: [...byFile.values()].sort((a, b) => b.ms - a.ms).slice(0, count),
+	};
+}
+
+const seconds = (ms) => (ms / 1000).toFixed(1);
+
 /** The Markdown for the job summary, and whether the run is over budget. */
-export function summarize(report, budget = defaultBudget) {
+export function summarize(report, budget = defaultBudget, slowCount = 20) {
 	const tests = collectTests(report);
 	const flaky = tests.filter((test) => test.status === "flaky");
 	const failed = tests.filter((test) => test.status === "unexpected");
@@ -55,6 +74,23 @@ export function summarize(report, budget = defaultBudget) {
 			"",
 		);
 	}
+	// Where the minutes go (#869): the run's budget is a sum of these, so the next over-budget run starts from this list.
+	const { tests: slow, files } = slowest(report, slowCount);
+	lines.push(
+		"### Slowest e2e tests",
+		"",
+		"| Seconds | Test | Project |",
+		"| --- | --- | --- |",
+		...slow.map(
+			(test) =>
+				`| ${seconds(test.ms)} | \`${test.file}\`: ${test.title.replaceAll("|", "\\|")} | ${test.project} |`,
+		),
+		"",
+		"| Spec file | Tests | Seconds (summed over workers) |",
+		"| --- | --- | --- |",
+		...files.map((file) => `| \`${file.file}\` | ${file.count} | ${seconds(file.ms)} |`),
+		"",
+	);
 	return { markdown: lines.join("\n"), flaky, over };
 }
 

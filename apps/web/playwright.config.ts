@@ -12,6 +12,11 @@ export default defineConfig({
 	// A missing baseline fails under CI instead of being written and passing (#477).
 	updateSnapshots: process.env.CI ? "none" : "missing",
 	retries: process.env.CI ? 1 : 0,
+	// Playwright's default is half the logical CPUs: 2 on the 4 vCPUs of a GitHub runner, which left them idle (#869). On the
+	// runner 4 workers took the suite (1229 tests) from 535 s to 422 s, no flaky test; the same suite took 535 to 725 s
+	// with 2, from one runner to the next, so 2 had no headroom under the step's 12 minutes. Beyond the vCPUs a worker only
+	// waits for a core. Locally Playwright's default is kept: a laptop has more cores and other work to do.
+	workers: process.env.CI ? 4 : "50%",
 	// CI also writes the JSON report that scripts/flaky-report.mjs (`make e2e-flaky`) reads: a test that passed on retry
 	// is otherwise a green run (#473).
 	reporter: process.env.CI
