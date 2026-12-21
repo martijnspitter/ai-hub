@@ -142,7 +142,10 @@ test("`@` suggests people and agents: the arrows move, `↵` completes, `Esc` cl
 	await expect(composer(page)).toHaveAttribute("aria-expanded", "true");
 	await expect(suggestions(page)).toHaveText([/^@bob\s*Bob$/, /^@bob\/agent\s*Bob's agent$/]);
 	await page.keyboard.press("ArrowDown");
-	await expect(suggestions(page).nth(1)).toHaveAttribute("aria-selected", "true");
+	await expect(suggestions(page).filter({ hasText: "@bob/agent" })).toHaveAttribute(
+		"aria-selected",
+		"true",
+	);
 	await page.keyboard.press("Enter");
 	await expect(composer(page)).toHaveText("ping @bob/agent ");
 	await expect(suggestions(page)).toHaveCount(0);
@@ -392,6 +395,33 @@ test("Mention someone (⌘K) starts a mention in the field and puts the caret th
 	]);
 });
 
+test("? lists the format keys of the composer, with the keys each one has", async ({ page }) => {
+	await setup(page);
+	await open(page);
+
+	// Out of the field, `?` is the help (typing it in the field is a `?`).
+	await expect(composer(page)).not.toBeFocused();
+	await page.keyboard.press("?");
+	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+	await expect(help).toBeVisible();
+	const section = help.getByRole("region", { name: "Composer" });
+	for (const [name, keys] of [
+		["Bold", ["B"]],
+		["Italic", ["I"]],
+		["Inline code", ["E"]],
+		["Strikethrough", ["X"]],
+		["Link", ["K"]],
+		["Bulleted list", ["L"]],
+		["Numbered list", ["O"]],
+		["Block quote", ["Q"]],
+		["Code block", ["C"]],
+	] as const) {
+		const row = section.getByRole("listitem").filter({ hasText: new RegExp(`^${name}`) });
+		await expect(row).toBeVisible();
+		await expect(row.locator("kbd").last()).toHaveText(new RegExp(`${keys[0]}$`));
+	}
+});
+
 test("the field grows with what is written to about twelve lines, then scrolls", async ({
 	page,
 }) => {
@@ -413,6 +443,37 @@ test("the field grows with what is written to about twelve lines, then scrolls",
 	await page.keyboard.type("last");
 	await expect(composer(page)).toBeInViewport();
 	expect(await height()).toBe(full);
+});
+
+// The textarea is what the composer is first, and what it stays when the chunk does not load: the same keys, the same actions.
+test.describe("on the textarea (the chunk did not load)", () => {
+	test.use({ richEditor: false });
+
+	test("the format keys insert the syntax, `⌘⌥L` makes a list and `⌘⇧↵` is Send later, not send", async ({
+		page,
+	}) => {
+		const { posts } = await setup(page);
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(frame(page)).toHaveAttribute("data-implementation", "textarea");
+
+		await composer(page).fill("word");
+		await composer(page).press(`${mod}+a`);
+		await composer(page).press(`${mod}+b`);
+		await expect(composer(page)).toHaveValue("**word**");
+		await composer(page).press(`${mod}+a`);
+		await composer(page).press("Backspace");
+		await composer(page).fill("item");
+		await composer(page).press(`${mod}+Alt+l`);
+		await expect(composer(page)).toHaveValue("- item");
+
+		await composer(page).press(`${mod}+Shift+Enter`);
+		await expect(page.getByRole("dialog", { name: "Send later" })).toBeVisible();
+		expect(posts).toHaveLength(0);
+		await page.keyboard.press("Escape");
+		await composer(page).press("Enter");
+		await expect.poll(() => posts.length).toBe(1);
+		expect(bodyOf(posts)).toBe("- item");
+	});
 });
 
 for (const theme of ["light", "dark", "high-contrast"] as const) {
