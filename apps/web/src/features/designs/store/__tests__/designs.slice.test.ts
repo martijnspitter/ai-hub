@@ -3,8 +3,8 @@ import { eventsReceived, type HubEvent } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import type { Artifact } from "../../types/design.types";
 import {
-	artifactLoaded,
 	artifactReadFailed,
+	artifactsLoaded,
 	designsReducer,
 	selectArtifactFailures,
 	selectArtifacts,
@@ -21,6 +21,8 @@ const art = (extra: Partial<Artifact> = {}): Artifact => ({
 	size: 1,
 	sha256: "x",
 	supersedes: null,
+	revision: null,
+	compare: null,
 	versions: ["art_a"],
 	withdrawnAt: null,
 	createdAt: "2026-12-16T09:41:00Z",
@@ -56,16 +58,29 @@ const posted = (id: string, supersedes?: string) =>
 	});
 
 describe("designs slice", () => {
+	it("keeps every member of a chain a read gave, with its commit (#849)", () => {
+		const chain = ["art_a", "art_b"];
+		const state = designsReducer(
+			undefined,
+			artifactsLoaded([
+				art({ id: "art_b", versions: chain, revision: "bbbbbbb" }),
+				art({ id: "art_a", versions: chain, revision: "aaaaaaa" }),
+			]),
+		);
+		expect(Object.keys(selectArtifacts({ designs: state }))).toEqual(["art_b", "art_a"]);
+		expect(selectArtifacts({ designs: state }).art_a?.revision).toBe("aaaaaaa");
+	});
+
 	it("keeps the artifacts it read, by id", () => {
-		const state = designsReducer(undefined, artifactLoaded(art()));
+		const state = designsReducer(undefined, artifactsLoaded([art()]));
 		expect(selectArtifacts({ designs: state }).art_a?.name).toBe("A");
 	});
 
 	it("takes a read that found the design withdrawn, and never un-withdraws it", () => {
-		let state = designsReducer(undefined, artifactLoaded(art()));
-		state = designsReducer(state, artifactLoaded(art({ withdrawnAt: "2026-12-16T11:00:00Z" })));
+		let state = designsReducer(undefined, artifactsLoaded([art()]));
+		state = designsReducer(state, artifactsLoaded([art({ withdrawnAt: "2026-12-16T11:00:00Z" })]));
 		expect(state.byId.art_a?.withdrawnAt).not.toBeNull();
-		state = designsReducer(state, artifactLoaded(art()));
+		state = designsReducer(state, artifactsLoaded([art()]));
 		expect(state.byId.art_a?.withdrawnAt).not.toBeNull();
 	});
 
@@ -75,13 +90,13 @@ describe("designs slice", () => {
 			artifactReadFailed({ id: "art_a", code: "artifact_not_found" }),
 		);
 		expect(selectArtifactFailures({ designs: state })).toEqual({ art_a: "artifact_not_found" });
-		state = designsReducer(state, artifactLoaded(art()));
+		state = designsReducer(state, artifactsLoaded([art()]));
 		expect(state.failures).toEqual({});
 	});
 
 	describe("artifact.withdrawn", () => {
 		it("withdraws a known artifact, at the event's time", () => {
-			let state = designsReducer(undefined, artifactLoaded(art()));
+			let state = designsReducer(undefined, artifactsLoaded([art()]));
 			state = designsReducer(
 				state,
 				eventsReceived([
@@ -104,10 +119,13 @@ describe("designs slice", () => {
 
 	describe("artifact.posted", () => {
 		it("adds a new version to the chain of every version we know", () => {
-			let state = designsReducer(undefined, artifactLoaded(art({ versions: ["art_a", "art_b"] })));
+			let state = designsReducer(
+				undefined,
+				artifactsLoaded([art({ versions: ["art_a", "art_b"] })]),
+			);
 			state = designsReducer(
 				state,
-				artifactLoaded(art({ id: "art_b", supersedes: "art_a", versions: ["art_a", "art_b"] })),
+				artifactsLoaded([art({ id: "art_b", supersedes: "art_a", versions: ["art_a", "art_b"] })]),
 			);
 			state = designsReducer(state, eventsReceived([posted("art_c", "art_b")]));
 			expect(state.byId.art_a?.versions).toEqual(["art_a", "art_b", "art_c"]);
@@ -125,15 +143,15 @@ describe("designs slice", () => {
 		});
 
 		it("never shortens a chain: an older read does not undo a version an event added", () => {
-			let state = designsReducer(undefined, artifactLoaded(art()));
+			let state = designsReducer(undefined, artifactsLoaded([art()]));
 			state = designsReducer(state, eventsReceived([posted("art_b", "art_a")]));
-			state = designsReducer(state, artifactLoaded(art()));
+			state = designsReducer(state, artifactsLoaded([art()]));
 			expect(state.byId.art_a?.versions).toEqual(["art_a", "art_b"]);
 		});
 	});
 
 	it("forgets everything on sign-out", () => {
-		const state = designsReducer(designsReducer(undefined, artifactLoaded(art())), signedOut());
+		const state = designsReducer(designsReducer(undefined, artifactsLoaded([art()])), signedOut());
 		expect(state).toEqual({ byId: {}, failures: {} });
 	});
 });

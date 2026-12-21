@@ -22,6 +22,7 @@ import { en as designs } from "@/features/designs/i18n/en";
 import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
 import { en as diffCard } from "@/features/diff-card/i18n/en";
 import { en as diffCode } from "@/features/diff-code/i18n/en";
+import { en as diffComparisons } from "@/features/diff-comparisons/i18n/en";
 import { en as diffs } from "@/features/diffs/i18n/en";
 import { en as diffsSpecimens } from "@/features/diffs-specimens/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
@@ -96,6 +97,7 @@ export const translations = mergeTranslations(
 	scheduledList,
 	designs,
 	diffs,
+	diffComparisons,
 	pullRequestDiffs,
 	anchoredComments,
 	diffCard,

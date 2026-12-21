@@ -7,6 +7,7 @@ import { useUiPrefsRepository } from "@/core/repositories/use-ui-prefs.repositor
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { toVersionLinks, useDiffComments } from "@/features/anchored-comments";
 import { useArtifactsRepository } from "@/features/designs";
+import { useDiffComparison } from "@/features/diff-comparisons";
 import {
 	useDiffDocumentsRepository,
 	useDiffFailuresRepository,
@@ -24,7 +25,8 @@ import { useDiffKeys } from "./use-diff-keys.use-case";
  * stream keeps current, and its content), then draws its header, tree, stream and notes of
  * collapsed files over one view model (the file in `?file=`, the mode unified or split). What the person did to it
  * (viewed marks) is a slice by diff; the keys are actions published with the links they lead to. The comments on its
- * lines and the box for a new one are the anchored-comments feature's (#444), drawn under the lines.
+ * lines and the box for a new one are the anchored-comments feature's (#444), drawn under the lines. Comparing with an
+ * earlier version is the diff-comparisons feature's (#849).
  */
 export function useDiff(input: DiffInput) {
 	const service = useInjected(DiffsServiceToken);
@@ -64,6 +66,15 @@ export function useDiff(input: DiffInput) {
 			diffHref(links, { file, ...(line ? { line } : {}) }, id),
 		),
 	});
+	// Comparing with an earlier version (#849): a comparison is a diff of its own, whose lines take no comments.
+	const comparison = useDiffComparison({
+		diffId: input.diffId,
+		threadId: input.threadId,
+		threadPath: input.threadPath,
+		surface: input.surface,
+		mode: input.search.mode,
+		hrefOf: (id) => diffHref(links, {}, id),
+	});
 	const viewModel = toDiffViewModel({
 		record,
 		failed: load === "failed",
@@ -73,9 +84,13 @@ export function useDiff(input: DiffInput) {
 		search: input.search,
 		selection: comments.selection,
 		comments: comments.viewModel,
+		comparison: comparison.viewModel,
 		preferredMode: prefs.folded.includes(diffSplitPref) ? "split" : "unified",
 		narrow,
 	});
 	const handlers = useDiffKeys({ scope, input, links, record, view, viewModel, narrow });
-	return { viewModel, handlers: { ...handlers, ...comments.handlers } };
+	return {
+		viewModel,
+		handlers: { ...handlers, ...comments.handlers, ...comparison.handlers },
+	};
 }

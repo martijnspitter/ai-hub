@@ -253,9 +253,15 @@ const fromGithub = (files: WireFile[], sha: string) =>
 		omitted: { files: 20, url: "https://github.com/acme/web-app/pull/812/files" },
 	});
 
+const pushedFrom = "b7c1e09d4a3f6258e1d0c9b4a7f35e82d6c1a094";
+const pushedTo = "0e5a7c93d1b8f2460a9e3c7d5b1f48a6c20d9e71";
+const pushedAgain = "5d2f8a61c7e04b93a1d6f0e8b2c47a59e3d1f860";
+
 /** A fixture: the artifact's id and chain (`get_artifact`) and its content (`get_artifact_content`). */
 export interface FixtureDiff {
 	readonly id: string;
+	/** Set on a comparison of two versions of another diff (#849): the versions, as `Artifact.compare` says. */
+	readonly compare?: { readonly from: string; readonly to: string };
 	/** Who posted it: the author's agent (`hub diff post`), or the hub itself (a diff fetched from GitHub, #445). */
 	readonly author?: "agent" | "hub";
 	/** The ids of its chain, oldest first, itself included. */
@@ -286,18 +292,32 @@ export const fixtureDiffs: readonly FixtureDiff[] = [
 		id: "art_fixture_pr_1",
 		author: "hub",
 		versions: ["art_fixture_pr_1", "art_fixture_pr_2"],
-		content: fromGithub(
-			[exportJob, retry, withheld, largeOnGithub],
-			"b7c1e09d4a3f6258e1d0c9b4a7f35e82d6c1a094",
-		),
+		content: fromGithub([exportJob, retry, withheld, largeOnGithub], pushedFrom),
 	},
 	{
 		id: "art_fixture_pr_2",
 		author: "hub",
 		versions: ["art_fixture_pr_1", "art_fixture_pr_2"],
-		content: fromGithub(
-			[exportJob, retry, retryTest, withheld, largeOnGithub],
-			"0e5a7c93d1b8f2460a9e3c7d5b1f48a6c20d9e71",
-		),
+		content: fromGithub([exportJob, retry, retryTest, withheld, largeOnGithub], pushedTo),
+	},
+	// A second push to the same pull request (#849): the e2e's hub adds it while a comparison is open.
+	{
+		id: "art_fixture_pr_3",
+		author: "hub",
+		versions: ["art_fixture_pr_1", "art_fixture_pr_2", "art_fixture_pr_3"],
+		content: fromGithub([exportJob, retry, retryTest, withheld, largeOnGithub], pushedAgain),
+	},
+	// What the push changed (#849): GitHub's compare of the two heads, which the hub keeps as a diff in no chain. Only the
+	// test the push added; the files it left alone are not in it.
+	{
+		id: "art_fixture_cmp",
+		author: "hub",
+		compare: { from: "art_fixture_pr_1", to: "art_fixture_pr_2" },
+		versions: ["art_fixture_cmp"],
+		content: document("Retry with capped backoff · changes since b7c1e09", [retryTest], {
+			source: { kind: "compare", repo: "acme/web-app" },
+			base: { ref: "agent/export-retry", sha: pushedFrom },
+			head: { ref: "agent/export-retry", sha: pushedTo },
+		}),
 	},
 ];

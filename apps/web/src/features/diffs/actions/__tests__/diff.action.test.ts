@@ -80,6 +80,14 @@ describe("the diff's actions", () => {
 		expect(action("diff.close").command(contextOf({}))).toBeNull();
 	});
 
+	it("escape closes the list of earlier versions while it is open, and leaves the diff alone (#849)", () => {
+		expect(
+			action("diff.close").command(
+				contextOf({ closeHref: "/channels/dev/threads/t", comparePickerOpen: "true" }),
+			),
+		).toBeNull();
+	});
+
 	it("full width and open lead to the link they are given", () => {
 		expect(
 			action("diff.fullWidth").command(contextOf({ fullWidthHref: "/threads/t/diff/d" })),

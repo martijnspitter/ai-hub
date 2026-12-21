@@ -513,7 +513,7 @@ escape notice shows.
 `get_artifact` (metadata and the chain of versions) and `get_artifact_content` (`application/vnd.ai-hub.diff+json`, `DiffContentV1`). No gate:
 the panel, the route, the keys and the `diff@1` card are always there.
 
-**Six features, one view** (the budget is 2000 lines per feature; `anchored-comments` and `pull-request-diffs` are below): `diffs` (the use case, the views of the page and the panel, the actions,
+**Seven features, one view** (the budget is 2000 lines per feature; `anchored-comments`, `pull-request-diffs` and `diff-comparisons` are below): `diffs` (the use case, the views of the page and the panel, the actions,
 the slices, the content adapter and its command), `diff-code` (the document model and the one place that reads the hub's JSON into it, `toDiffDocument`
 with the words for statuses, reasons and sources; a hunk's rows, unified or split, highlighted, and the height they take), `diff-card` (the `diff@1`
 card), `diffs-specimens` (the workshop, and the fixtures: the hub's own JSON, which `e2e/diffs-mocks.ts` serves too), `pull-request-diffs` ("View diff" on a pull
@@ -578,6 +578,23 @@ adds a version live**: the new `diff` artifact arrives as `artifact.posted` (sup
 ("A newer version of this diff is here: v2", a link; the view never jumps by itself). The banners and their view are `diff-code`'s (`DiffBannerView`). Tests:
 `e2e/pull-request-diffs.spec.ts` (the first open, the busy state, each refusal, `⌘K`, withheld, large, omitted, a push, a phone), the workshop's `diffs: github` and
 `reference-tags: diff` shots.
+
+**Comparing a diff with an earlier version** (#849, docs/design/diff-view.md §4; the server and CLI are PR #855; the web is `features/diff-comparisons`, split out of `diffs`, which is at its budget).
+*The picker:* **Compare with** sits beside the version switcher (the page's bar and the panel's header; a sheet on a phone, 44px items): the versions before the one on screen, from the chain the
+designs slice keeps. `get_artifact` now stores **every** member of the chain (`artifactsLoaded`, each with its `revision`, the head commit the hub keeps for any diff that has one) and
+`Artifact.compare` says a diff is a comparison, so a version with no commit (a worktree diff, or one posted before the hub kept it) is listed **disabled with "no commit"**, and when the
+version on screen has none, every one says "v2 has no commit". The first version has no picker. `⇧V` (`diff.compareWith`, in `⌘K` and `?`) opens it (the slice `diffComparisons`, by the
+diff on screen, keeps whether it is open; `Esc` closes the list and `diff.close` leaves the diff alone while it is open). *Picking:* the item runs `diff.compare`, tracked as a request (the
+picker is busy and disabled while the hub asks GitHub), which is `get_diff_comparison` (`{ threadId, threadPath, to, from, surface, mode }`, `to` the later version, quiet failure) with
+`withThenOpen`: it resolves to the comparison's artifact id and the same surface (panel or page, `diff-comparison-href.mapper`) opens it, so the comparison has its own address and survives a reload.
+*Reading it:* the diff view draws it like any diff (`source.kind: compare`, "comparison"); a header says **"Changes since v1"** with "Show v2 in full" and one line: comments stay on their
+versions. **Its lines take no comments**: `commentable` is false, so no line number or `@@` line picks anything and no box or thread is drawn (`CommentedHunkView` without handlers). The version
+switcher shows the chain of the later version ("v1 → v2", v1, v2): **a push adds a version live** (`artifact.posted` grows that chain) and the "newer version" banner offers it, while the
+comparison stays until the person picks again. *Refusals* are kept (`change_diff_comparison`, until the next attempt) and said in place, under the header, with the hub's hint under our words
+(`problem.comparison_history_rewritten|comparison_needs_commits|comparison_not_available|invalid_comparison`): `comparison_not_available` also shows the `hub diff post --range …` command the hint
+hands over, with a copy button; `github_not_connected` has "Open connections"; `github_unavailable` has "Try again". No notice is raised and the version stays on screen, never an empty diff.
+Tests: Vitest (the mapper: which versions are comparable and the labels, the slice, the actions, the commands), `e2e/diff-comparison.spec.ts` (the push's change only, the disabled worktree
+version, each refusal with its hint, no comments, a live push, the key and `⌘K`/`?`, a phone) and the workshop's `diffs: compare`, `compare-problem`, `compare-phone` shots.
 
 ## scheduled-messages
 **Send later** (#309): a message written now and posted by the hub later, as you. **In the composer** (`chat`'s `ComposerView`, the

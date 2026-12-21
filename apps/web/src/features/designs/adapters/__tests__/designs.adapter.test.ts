@@ -39,6 +39,8 @@ describe("toArtifact", () => {
 			size: 2048,
 			sha256: "abc",
 			supersedes: null,
+			revision: null,
+			compare: null,
 			versions: ["art_b"],
 			withdrawnAt: null,
 			createdAt: "2026-12-16T09:41:00Z",
@@ -53,6 +55,16 @@ describe("toArtifact", () => {
 				"art_b2",
 			]),
 		).toMatchObject({ rationale: "Dense", supersedes: "art_b1", versions: ["art_b1", "art_b2"] });
+	});
+
+	it("keeps a diff's head commit and what a comparison compares (#849)", () => {
+		expect(toArtifact(apiArtifact("art_d", { revision: "4e1c9d2" }), ["art_d"])).toMatchObject({
+			revision: "4e1c9d2",
+			compare: null,
+		});
+		expect(
+			toArtifact(apiArtifact("art_c", { compare: { from: "art_d1", to: "art_d2" } }), ["art_c"]),
+		).toMatchObject({ revision: null, compare: { from: "art_d1", to: "art_d2" } });
 	});
 
 	it("turns `withdrawn` into the time it happened", () => {
@@ -86,8 +98,13 @@ describe("the designs adapter", () => {
 				};
 			},
 		} as unknown as Parameters<typeof createDesignsAdapter>[0];
-		const artifact = await createDesignsAdapter(client).get("art_b2");
-		expect(artifact.versions).toEqual(["art_b1", "art_b2"]);
+		const read = await createDesignsAdapter(client).get("art_b2");
+		// The artifact asked for first, then the other members of its chain, each with the whole chain.
+		expect(read.map((artifact) => artifact.id)).toEqual(["art_b2", "art_b1"]);
+		expect(read.map((artifact) => artifact.versions)).toEqual([
+			["art_b1", "art_b2"],
+			["art_b1", "art_b2"],
+		]);
 		expect(calls).toEqual([
 			["/artifacts/{artifact_id}", { params: { path: { artifact_id: "art_b2" } } }],
 		]);

@@ -6,7 +6,7 @@ import { ScrollArea } from "@/shared/ui/scroll-area";
 import { ScrollIntoViewWhen } from "@/shared/ui/scroll-into-view";
 import type { DiffFileViewModel, DiffViewHandlers, DiffViewModel } from "../types/diff.types";
 
-type FileHandlers = Omit<DiffViewHandlers, "onToggleMode">;
+type FileHandlers = Omit<DiffViewHandlers, "onToggleMode" | "onOpenPicker" | "onCompare">;
 
 /**
  * One file of the stream: a header that sticks while its rows scroll (path, status, counts, the viewed mark), then its
@@ -16,10 +16,13 @@ type FileHandlers = Omit<DiffViewHandlers, "onToggleMode">;
 export function DiffFileView({
 	file,
 	comments,
+	commentable,
 	handlers,
 }: {
 	file: DiffFileViewModel;
 	comments: DiffViewModel["comments"];
+	/** False on a comparison (#849): its lines are no version's, so nothing is picked to comment on. */
+	commentable: boolean;
 	handlers: FileHandlers;
 }) {
 	return (
@@ -96,7 +99,7 @@ export function DiffFileView({
 											language={file.language}
 											path={file.path}
 											comments={comments}
-											handlers={handlers}
+											handlers={commentable ? handlers : null}
 										/>
 									))}
 								</div>

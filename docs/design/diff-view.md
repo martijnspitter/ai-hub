@@ -280,7 +280,9 @@ only, code scrolls sideways inside its block, the page never does (the narrow ru
   removed rows use tokens (`--color-diff-*`), generated for light, dark and high contrast.
 - **Without colour** (high contrast, colour blindness): `+`/`−` signs in a gutter column and, in high contrast, a solid left bar for added
   and a dashed one for removed. The prototypes' high-contrast screenshots show it.
-- **Versions:** "v2 of 2" and "Compare with v1" in the header.
+- **Versions:** "v2 of 2" and **"Compare with"** in the header (#849): a picker of the versions before the one on screen, `⇧V`, a version with no commit shown
+  disabled ("no commit"). Picking one opens the comparison (a diff of its own, `source.kind: compare`) in the same view, headed "Changes since v1" with the way back
+  to the whole version; **it takes no comments** (they stay on their versions: no line to pick, no box, no threads). The hub's refusals are said in place with its hint.
 - **Viewed** marks (per person, per diff, local first, a command later): optional in slice 1.
 
 ### Keyboard and actions (ADR-0033)
@@ -296,7 +298,7 @@ the same thing. Proposed:
 | `diff.toggleMode` | `v` | `set_diff_mode` | 1 |
 | `diff.markViewed` | `x` | `mark_diff_file_viewed` | 1 |
 | `diff.fullWidth` | `⌘↵` in the panel | `navigate` | 1 |
-| `diff.compare` | | `select_diff_version` | 1 |
+| `diff.compareWith` / `diff.compare` | `⇧V` / (a picker item) | `change_diff_comparison` / `get_diff_comparison` | #849 |
 | `panel.toggle` | `]` (exists) | | |
 | `diff.comment` | `c` on the selected line | `open_diff_comment` | 2 |
 | `diff.askAgent` | `⌘↵` in the comment box | `ask_agent_about` (§6) | 2 |

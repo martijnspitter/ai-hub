@@ -21,6 +21,10 @@ export interface Artifact {
 	readonly size: number;
 	readonly sha256: string;
 	readonly supersedes: string | null;
+	/** A diff's head commit (#849), when it has one: what a comparison with another version is asked of the source with. */
+	readonly revision: string | null;
+	/** Set on a diff that is the comparison of two versions of another (#849): the versions it compares. In no chain. */
+	readonly compare: { readonly from: string; readonly to: string } | null;
 	readonly versions: readonly string[];
 	readonly withdrawnAt: string | null;
 	readonly createdAt: string;
