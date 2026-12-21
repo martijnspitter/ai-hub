@@ -33,7 +33,8 @@ function belowOf(
 
 /**
  * A hunk of a file you can comment on (#444): a line number picks its line (shift extends a range), the `@@` line picks
- * the hunk, and the comments and the box sit under what they are about.
+ * the hunk, and the comments and the box sit under what they are about. Without `handlers` (a comparison, #849) it is
+ * only code: nothing to pick, nothing under the rows.
  */
 export function CommentedHunkView({
 	hunk,
@@ -46,8 +47,11 @@ export function CommentedHunkView({
 	language: string | null;
 	path: string;
 	comments: DiffCommentsViewModel;
-	handlers: DiffCommentHandlers;
+	handlers: DiffCommentHandlers | null;
 }) {
+	if (!handlers) {
+		return <DiffHunkView hunk={hunk} language={language} />;
+	}
 	return (
 		<DiffHunkView
 			hunk={hunk}

@@ -20,6 +20,7 @@ export const en = {
 	"diffs.source.commit": "commit",
 	"diffs.source.worktree": "worktree",
 	"diffs.source.range": "range",
+	"diffs.source.compare": "comparison",
 	"diffs.source.other": "diff",
 	"diffs.uncommitted": "(uncommitted)",
 

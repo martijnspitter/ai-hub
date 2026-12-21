@@ -30,6 +30,8 @@ function sample(
 		size: 1024,
 		sha256: `sha-${id}`,
 		supersedes: null,
+		revision: null,
+		compare: null,
 		versions: [id],
 		withdrawnAt: null,
 		createdAt: "2026-12-16T09:41:00Z",

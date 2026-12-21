@@ -37,8 +37,8 @@ export interface DiffFile {
 	readonly hunks: readonly DiffHunk[];
 }
 
-/** Where a diff was computed from (`other`: a kind a newer hub adds, which this one can't name). */
-export type DiffSourceKind = "pr" | "commit" | "worktree" | "range" | "other";
+/** Where a diff was computed from (`compare`: what changed between two versions of another diff, #849; `other`: a kind a newer hub adds, which this one can't name). */
+export type DiffSourceKind = "pr" | "commit" | "worktree" | "range" | "compare" | "other";
 
 /** The content of a diff artifact: what the author posted, never what the artifact's metadata says. */
 export interface DiffDocument {

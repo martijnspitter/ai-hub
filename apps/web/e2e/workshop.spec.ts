@@ -912,6 +912,26 @@ for (const theme of themes) {
 				await expect(
 					onPhone.getByRole("region", { name: "Line 11 of src/jobs/retry.ts" }),
 				).toBeVisible();
+
+				// Comparing (#849): what the push changed, the way back and the line on comments; the hub's refusal in place.
+				const comparing = specimens(page).locator('[data-specimen-part="compare"]');
+				const notice = comparing.locator('[data-diff-comparison="header"]');
+				await expect(notice).toContainText("Changes since v1");
+				await expect(notice.getByRole("link", { name: "Show v2 in full" })).toBeVisible();
+				await expect(notice).toContainText("Comments stay on their versions");
+				await expect(comparing.getByRole("navigation", { name: "Versions" })).toContainText(
+					"v1 → v2",
+				);
+				await expect(comparing.getByRole("button", { name: "Compare with v1" })).toBeVisible();
+				await expect(comparing.locator("[data-diff-select]")).toHaveCount(0);
+				const refused = specimens(page).locator('[data-specimen-part="compare-problem"]');
+				await expect(refused.locator('[data-diff-comparison="problem"]')).toContainText(
+					"The hub can't compare these versions.",
+				);
+				await expect(refused.locator("code")).toHaveText("hub diff post --range b7c1e09..0e5a7c9");
+				await expect(refused.getByRole("button", { name: "Copy the command" })).toBeVisible();
+				const comparingOnPhone = specimens(page).locator('[data-specimen-part="compare-phone"]');
+				await expect(comparingOnPhone.getByRole("button", { name: "Try again" })).toBeVisible();
 			});
 
 			for (const part of [
@@ -924,6 +944,9 @@ for (const theme of themes) {
 				"comment-box",
 				"inline-thread",
 				"phone-comments",
+				"compare",
+				"compare-problem",
+				"compare-phone",
 			]) {
 				test(`diffs: the ${part} as they look`, async ({ page }, info) => {
 					await open(page, theme, "diffs", part);

@@ -163,6 +163,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `diff.askAgent` | Ask my agent about this | In a diff | `mod+enter` |  |
 | `diff.postComment` | Send the comment, without asking an agent | In a diff |  |  |
 | `diff.cancelComment` | Give up the comment | In a diff | `escape` |  |
+| `diff.compareWith` | Compare with an earlier version | In a diff | `shift+v` | `change_diff_comparison` |
+| `diff.compare` | Compare with this earlier version | In a diff |  | `get_diff_comparison` |
 | `diff.nextFile` | Go to the next file | In a diff | `j` | `navigate` |
 | `diff.previousFile` | Go to the previous file | In a diff | `k` | `navigate` |
 | `diff.nextHunk` | Go to the next change | In a diff | `n` | `navigate` |

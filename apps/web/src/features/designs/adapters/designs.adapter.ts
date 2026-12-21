@@ -9,8 +9,11 @@ import type { Artifact } from "../types/design.types";
  * `GET /v1/artifacts/{artifact_id}/content`, with the sandbox's CSP).
  */
 export interface IDesignsAdapter {
-	/** An artifact with its version chain (`get_artifact`); its `contentUrl` is only ever the `src` of a sandboxed frame. */
-	get(id: string): Promise<Artifact>;
+	/**
+	 * An artifact with its version chain (`get_artifact`): the artifact asked for first, then every member of the chain
+	 * (itself included, so each version's commit is known, #849). Its `contentUrl` is only ever the `src` of a sandboxed frame.
+	 */
+	get(id: string): Promise<readonly Artifact[]>;
 }
 
 export const DesignsAdapterToken = createToken<IDesignsAdapter>("DesignsAdapter");
@@ -35,6 +38,8 @@ export function toArtifact(artifact: ApiArtifact, versions: readonly string[]): 
 		size: artifact.size,
 		sha256: artifact.sha256,
 		supersedes: artifact.supersedes ?? null,
+		revision: artifact.revision ?? null,
+		compare: artifact.compare ?? null,
 		versions,
 		// `withdrawn` is the fact; the time is there when the hub said it.
 		withdrawnAt: artifact.withdrawn ? (artifact.withdrawn_at ?? artifact.created_at) : null,
@@ -49,10 +54,13 @@ export function createDesignsAdapter(client: HubApiClient): IDesignsAdapter {
 			const detail = await unwrap(
 				client.GET("/artifacts/{artifact_id}", { params: { path: { artifact_id: id } } }),
 			);
-			return toArtifact(
-				detail.artifact,
-				detail.versions.map((version) => version.id),
-			);
+			const chain = detail.versions.map((version) => version.id);
+			return [
+				toArtifact(detail.artifact, chain),
+				...detail.versions
+					.filter((version) => version.id !== detail.artifact.id)
+					.map((version) => toArtifact(version, chain)),
+			];
 		},
 	};
 }

@@ -35,6 +35,7 @@ const sources: Readonly<Record<string, DiffSourceKind>> = {
 	commit: "commit",
 	pr: "pr",
 	range: "range",
+	compare: "compare",
 };
 
 /** A file's status from its letter; null for one this app can't draw (the set is closed: A, M, D, R). */

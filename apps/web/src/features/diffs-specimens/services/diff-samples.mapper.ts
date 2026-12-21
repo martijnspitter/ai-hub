@@ -7,8 +7,10 @@ import {
 	toVersionLinks,
 } from "@/features/anchored-comments";
 import type { Message } from "@/features/channels";
+import type { Artifact } from "@/features/designs";
 import { type DiffCardViewModel, toDiffCardData, toDiffCardViewModel } from "@/features/diff-card";
 import { toDiffDocument } from "@/features/diff-code";
+import { type ComparisonFailure, toDiffComparisonViewModel } from "@/features/diff-comparisons";
 import { type DiffRecord, type DiffViewModel, toDiffViewModel } from "@/features/diffs";
 import { fixtureDiffs } from "../types/diff-fixtures";
 
@@ -22,7 +24,10 @@ interface DiffSpecimen {
 		| "phone"
 		| "comment-box"
 		| "inline-thread"
-		| "phone-comments";
+		| "phone-comments"
+		| "compare"
+		| "compare-problem"
+		| "compare-phone";
 	readonly caption: string;
 	readonly surface: "page" | "panel";
 	readonly frame: string;
@@ -93,6 +98,53 @@ function comment(
 	};
 }
 
+/** The artifacts of a pull request's two pushes and what changed between them (#849), as `get_artifact` gives them. */
+const pushedChain = ["art_fixture_pr_1", "art_fixture_pr_2"];
+function artifactOf(id: string, extra: Partial<Artifact> = {}): Artifact {
+	return {
+		id,
+		kind: "diff",
+		threadId: thread.threadId,
+		author: { id: "sys_hub", displayName: "Hub" },
+		name: "Retry with capped backoff",
+		rationale: null,
+		mediaType: "application/vnd.ai-hub.diff+json",
+		size: 1,
+		sha256: id,
+		supersedes: null,
+		revision: `sha-${id}`,
+		compare: null,
+		versions: pushedChain,
+		withdrawnAt: null,
+		createdAt: "2026-12-18T10:41:00Z",
+		contentUrl: `/v1/artifacts/${id}/content`,
+		...extra,
+	};
+}
+
+/** Comparing with an earlier version: the diff on screen, and what the hub last refused. */
+interface ComparisonSample {
+	readonly on: "full" | "comparison";
+	readonly failure?: ComparisonFailure;
+}
+
+function comparisonOf(sample: ComparisonSample, narrow: boolean) {
+	const comparison = artifactOf("art_fixture_cmp", {
+		versions: ["art_fixture_cmp"],
+		compare: { from: pushedChain[0] ?? "", to: pushedChain[1] ?? "" },
+	});
+	const known = [artifactOf(pushedChain[0] ?? ""), artifactOf(pushedChain[1] ?? ""), comparison];
+	const artifacts = Object.fromEntries(known.map((artifact) => [artifact.id, artifact]));
+	return toDiffComparisonViewModel({
+		artifact: sample.on === "comparison" ? comparison : artifacts[pushedChain[1] ?? ""],
+		artifacts,
+		state: { open: false, failure: sample.failure ?? null },
+		pending: false,
+		narrow,
+		hrefOf: (id) => `/threads/${thread.threadId}/diff/${id}`,
+	});
+}
+
 /** What is on screen under the lines: the comments of the thread and the box being written. */
 interface CommentSample {
 	readonly messages: readonly Message[];
@@ -109,6 +161,7 @@ function view(
 		narrow?: boolean;
 		mode?: "unified" | "split";
 		comments?: CommentSample;
+		comparison?: ComparisonSample;
 	} = {},
 ): DiffViewModel {
 	const sample = over.comments;
@@ -142,6 +195,7 @@ function view(
 		search: over.file ? { file: over.file } : {},
 		preferredMode: over.mode ?? "unified",
 		narrow: over.narrow ?? false,
+		...(over.comparison ? { comparison: comparisonOf(over.comparison, over.narrow ?? false) } : {}),
 	});
 }
 
@@ -214,6 +268,9 @@ export function diffSpecimens(): DiffSpecimens {
 			),
 		},
 	};
+	// What the push changed: a diff of its own, in no chain, whose lines take no comments.
+	const changes = recordOf("art_fixture_cmp");
+	const pushed = recordOf("art_fixture_pr_2");
 	const collapsedOnly: DiffRecord = {
 		...large,
 		document: {
@@ -314,6 +371,48 @@ export function diffSpecimens(): DiffSpecimens {
 							to: 11,
 						},
 						draft: "",
+					},
+				}),
+			},
+			{
+				key: "compare",
+				caption: translate("diffs.specimens.compare"),
+				surface: "page",
+				frame: "h-[30rem] w-full max-w-6xl",
+				viewModel: view(changes, "page", { comparison: { on: "comparison" } }),
+			},
+			{
+				key: "compare-problem",
+				caption: translate("diffs.specimens.compareProblem"),
+				surface: "page",
+				frame: "h-[30rem] w-full max-w-6xl",
+				viewModel: view(pushed, "page", {
+					comparison: {
+						on: "full",
+						failure: {
+							from: "art_fixture_pr_1",
+							code: "comparison_not_available",
+							title: "Can't compare",
+							hint: "Post the change by hand from a checkout: `hub diff post --range b7c1e09..0e5a7c9` (a diff of the two heads).",
+						},
+					},
+				}),
+			},
+			{
+				key: "compare-phone",
+				caption: translate("diffs.specimens.comparePhone"),
+				surface: "page",
+				frame: "h-[40rem] w-[390px]",
+				viewModel: view(changes, "page", {
+					narrow: true,
+					comparison: {
+						on: "comparison",
+						failure: {
+							from: "art_fixture_pr_1",
+							code: "github_unavailable",
+							title: "GitHub unavailable",
+							hint: "GitHub didn't answer. Try again in a moment.",
+						},
 					},
 				}),
 			},

@@ -13,10 +13,16 @@ export function DiffStreamView({
 	handlers,
 }: {
 	viewModel: DiffViewModel;
-	handlers: Omit<DiffViewHandlers, "onToggleMode">;
+	handlers: Omit<DiffViewHandlers, "onToggleMode" | "onOpenPicker" | "onCompare">;
 }) {
 	const drawn = (file: DiffFileViewModel) => (
-		<DiffFileView key={file.key} file={file} comments={viewModel.comments} handlers={handlers} />
+		<DiffFileView
+			key={file.key}
+			file={file}
+			comments={viewModel.comments}
+			commentable={viewModel.commentable}
+			handlers={handlers}
+		/>
 	);
 	return (
 		<ScrollArea

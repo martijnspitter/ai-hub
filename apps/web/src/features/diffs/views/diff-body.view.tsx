@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { DiffBannerView } from "@/features/diff-code";
+import { DiffComparisonNoticeView, DiffComparisonPickerView } from "@/features/diff-comparisons";
 import { cx } from "@/shared/lib/cx";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -49,7 +50,16 @@ function ModeToggle({
 	);
 }
 
-function Versions({ viewModel }: { viewModel: DiffViewModel }) {
+function Versions({
+	viewModel,
+	handlers,
+}: {
+	viewModel: DiffViewModel;
+	handlers: Pick<DiffViewHandlers, "onOpenPicker" | "onCompare">;
+}) {
+	const picker = viewModel.comparison.picker && (
+		<DiffComparisonPickerView picker={viewModel.comparison.picker} handlers={handlers} />
+	);
 	if (viewModel.versions.length === 0) {
 		return <Badge>{viewModel.versionLabel}</Badge>;
 	}
@@ -70,6 +80,7 @@ function Versions({ viewModel }: { viewModel: DiffViewModel }) {
 					{version.label}
 				</CommandLink>
 			))}
+			{picker}
 		</nav>
 	);
 }
@@ -80,7 +91,7 @@ function PageHeader({
 	handlers,
 }: {
 	viewModel: DiffViewModel;
-	handlers: Pick<DiffViewHandlers, "onToggleMode">;
+	handlers: Pick<DiffViewHandlers, "onToggleMode" | "onOpenPicker" | "onCompare">;
 }) {
 	return (
 		<header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-line border-b px-3 py-2">
@@ -96,7 +107,7 @@ function PageHeader({
 			<span className="text-ink-muted text-xs max-md:hidden" data-diff-author>
 				{viewModel.author}
 			</span>
-			<Versions viewModel={viewModel} />
+			<Versions viewModel={viewModel} handlers={handlers} />
 			<span className="text-ink-muted text-xs max-md:hidden">{viewModel.range}</span>
 			<span className="ml-auto flex items-center gap-3">
 				{viewModel.canSplit && <ModeToggle viewModel={viewModel} handlers={handlers} />}
@@ -110,13 +121,19 @@ function PageHeader({
 }
 
 /** The panel's header: "Diff · worktree · v1", full width and close; then the counts and the mode. */
-function PanelHeader({ viewModel }: { viewModel: DiffViewModel }) {
+function PanelHeader({
+	viewModel,
+	handlers,
+}: {
+	viewModel: DiffViewModel;
+	handlers: Pick<DiffViewHandlers, "onOpenPicker" | "onCompare">;
+}) {
 	return (
 		<header className="flex flex-col gap-1 border-line border-b px-3 py-2">
-			<div className="flex items-center gap-2">
+			<div className="flex flex-wrap items-center gap-2">
 				<h2 className="font-semibold">{translate("diffs.panel.title")}</h2>
 				<Badge>{viewModel.source}</Badge>
-				<Versions viewModel={viewModel} />
+				<Versions viewModel={viewModel} handlers={handlers} />
 				<span className="ml-auto flex items-center gap-1">
 					{viewModel.fullWidthHref && (
 						<CommandLink href={viewModel.fullWidthHref} className={link}>
@@ -180,8 +197,9 @@ export function DiffBodyView({
 			{surface === "page" ? (
 				<PageHeader viewModel={viewModel} handlers={handlers} />
 			) : (
-				<PanelHeader viewModel={viewModel} />
+				<PanelHeader viewModel={viewModel} handlers={handlers} />
 			)}
+			<DiffComparisonNoticeView comparison={viewModel.comparison} handlers={handlers} />
 			{viewModel.newer && <DiffBannerView banner={viewModel.newer} name="newer" />}
 			{viewModel.omitted && <DiffBannerView banner={viewModel.omitted} name="omitted" />}
 			{(surface === "panel" || viewModel.narrow) && <DiffSwitcherView viewModel={viewModel} />}

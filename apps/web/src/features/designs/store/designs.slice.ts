@@ -13,6 +13,20 @@ interface DesignsState {
 
 const initialState: DesignsState = { byId: {}, failures: {} };
 
+/** What a read adds to what is known: never takes a withdrawal back or shortens a chain. */
+function withRead(state: DesignsState, read: Artifact): DesignsState {
+	const known = state.byId[read.id];
+	const { [read.id]: _failed, ...failures } = state.failures;
+	const kept: Artifact = known
+		? {
+				...read,
+				withdrawnAt: known.withdrawnAt ?? read.withdrawnAt,
+				versions: known.versions.length > read.versions.length ? known.versions : read.versions,
+			}
+		: read;
+	return { byId: { ...state.byId, [read.id]: kept }, failures };
+}
+
 // The artifacts this client has read (`get_artifact`), by id. Artifacts are immutable, so what can change is that one is
 // withdrawn (`artifact.withdrawn`, or a read that finds it so: a withdrawn design is never un-withdrawn) and that a chain
 // of versions grows (`artifact.posted` with `supersedes` in a chain we know). Snapshots only seed it and may be older than
@@ -21,19 +35,9 @@ const designsSlice = createSlice({
 	name: "designs",
 	initialState,
 	reducers: {
-		artifactLoaded(state, action: PayloadAction<Artifact>) {
-			const read = action.payload;
-			const known = state.byId[read.id];
-			const { [read.id]: _failed, ...failures } = state.failures;
-			const kept: Artifact = known
-				? {
-						...read,
-						withdrawnAt: known.withdrawnAt ?? read.withdrawnAt,
-						versions: known.versions.length > read.versions.length ? known.versions : read.versions,
-					}
-				: read;
-			return { byId: { ...state.byId, [read.id]: kept }, failures };
-		},
+		// A read gives the artifact and every member of its chain (#849): each version's commit is what a comparison needs.
+		artifactsLoaded: (state, action: PayloadAction<readonly Artifact[]>) =>
+			action.payload.reduce(withRead, state),
 		artifactReadFailed(state, action: PayloadAction<ArtifactReadFailure>) {
 			state.failures[action.payload.id] = action.payload.code;
 		},
@@ -73,7 +77,7 @@ const designsSlice = createSlice({
 	},
 });
 
-export const { artifactLoaded, artifactReadFailed } = designsSlice.actions;
+export const { artifactsLoaded, artifactReadFailed } = designsSlice.actions;
 export const designsReducer = designsSlice.reducer;
 
 export interface DesignsRootState {

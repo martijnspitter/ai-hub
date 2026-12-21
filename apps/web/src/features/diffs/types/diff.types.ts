@@ -10,6 +10,7 @@ import type {
 	DiffNoteViewModel,
 	DiffTreeRowViewModel,
 } from "@/features/diff-code";
+import type { DiffComparisonHandlers, DiffComparisonViewModel } from "@/features/diff-comparisons";
 import type { DiffSearch } from "@/shared/lib/panel";
 /** A diff as the view draws it: its artifact (`get_artifact`) and its document (`get_artifact_content`). */
 export interface DiffRecord {
@@ -115,6 +116,10 @@ export interface DiffViewModel {
 	readonly versions: readonly DiffLinkViewModel[];
 	/** A version newer than the one on screen exists (a push, #445): its link, no polling; null on the newest. */
 	readonly newer: DiffBannerViewModel | null;
+	/** Comparing with an earlier version (#849): the picker, what an open comparison says, the hub's refusal in place. */
+	readonly comparison: DiffComparisonViewModel;
+	/** Whether a line can be picked to comment on: not on a comparison, whose lines are no version's (#849). */
+	readonly commentable: boolean;
 	/** "Viewed 2/6". */
 	readonly viewedLabel: string;
 	/** The mode drawn: what was asked for, unless the width forces unified. */
@@ -154,7 +159,7 @@ export interface DiffViewModel {
 }
 
 /** What the view's controls call. */
-export interface DiffViewHandlers extends DiffCommentHandlers {
+export interface DiffViewHandlers extends DiffCommentHandlers, DiffComparisonHandlers {
 	readonly onToggleMode: () => void;
 	readonly onToggleViewed: (path: string) => void;
 }

@@ -27,8 +27,10 @@ function problem(status: number, code: string, title: string) {
 	};
 }
 
-function artifact(diff: FixtureDiff): Artifact {
+function artifact(diff: FixtureDiff, withoutCommit: readonly string[] = []): Artifact {
 	const index = diff.versions.indexOf(diff.id);
+	// The commit a diff's head is (#849): none for a worktree diff, which the hub can't compare.
+	const revision = diff.content.head.sha;
 	return {
 		id: diff.id,
 		kind: "diff",
@@ -38,7 +40,9 @@ function artifact(diff: FixtureDiff): Artifact {
 		media_type: mediaType,
 		size: JSON.stringify(diff.content).length,
 		sha256: `sha-${diff.id}`,
-		...(index > 0 ? { supersedes: diff.versions[index - 1] } : {}),
+		...(index > 0 && !diff.compare ? { supersedes: diff.versions[index - 1] } : {}),
+		...(revision && !withoutCommit.includes(diff.id) ? { revision } : {}),
+		...(diff.compare ? { compare: diff.compare } : {}),
 		withdrawn: false,
 		created_at: `2026-12-18T10:4${index + 1}:00Z`,
 	};
@@ -52,14 +56,23 @@ interface DiffsMock {
 	addSmallVersion(): void;
 	/** A push to the pull request: the hub now has its second version (`artifact.posted` is the test's to publish). */
 	pushPullRequest(): void;
+	/** A second push: the hub now has its third version. */
+	pushPullRequestAgain(): void;
+}
+
+interface MockDiffsOptions {
+	/** Versions the hub kept no commit for (a worktree diff, #849): a comparison can't use them. */
+	readonly withoutCommit?: readonly string[];
 }
 
 /** Answers the two artifact reads for the fixture diffs, a withdrawn diff (`art_withdrawn`) and a design (`art_design`). */
-export async function mockDiffs(page: Page): Promise<DiffsMock> {
+export async function mockDiffs(page: Page, options: MockDiffsOptions = {}): Promise<DiffsMock> {
 	const diffs = new Map(fixtureDiffs.map((diff) => [diff.id, diff]));
 	// The pull request fetched from GitHub starts with its first version only; `pushPullRequest` adds the second (#445).
 	const pullRequest = ["art_fixture_pr_1", "art_fixture_pr_2"];
-	for (const id of pullRequest) {
+	const pushedAgain = [...pullRequest, "art_fixture_pr_3"];
+	const withoutCommit = options.withoutCommit ?? [];
+	for (const id of pushedAgain) {
 		const held = diffs.get(id) as FixtureDiff;
 		diffs.set(id, { ...held, versions: pullRequest.slice(0, 1) });
 	}
@@ -84,8 +97,10 @@ export async function mockDiffs(page: Page): Promise<DiffsMock> {
 			}
 			return route.fulfill({
 				json: {
-					artifact: artifact(diff),
-					versions: diff.versions.flatMap((member) => diffs.get(member) ?? []).map(artifact),
+					artifact: artifact(diff, withoutCommit),
+					versions: diff.versions
+						.flatMap((member) => diffs.get(member) ?? [])
+						.map((member) => artifact(member, withoutCommit)),
 				},
 			});
 		},
@@ -124,6 +139,11 @@ export async function mockDiffs(page: Page): Promise<DiffsMock> {
 		pushPullRequest() {
 			for (const id of pullRequest) {
 				diffs.set(id, { ...(diffs.get(id) as FixtureDiff), versions: pullRequest });
+			}
+		},
+		pushPullRequestAgain() {
+			for (const id of pushedAgain) {
+				diffs.set(id, { ...(diffs.get(id) as FixtureDiff), versions: pushedAgain });
 			}
 		},
 		addSmallVersion() {

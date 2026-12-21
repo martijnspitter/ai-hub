@@ -77,6 +77,7 @@ const sourceText = {
 	commit: "diffs.source.commit",
 	worktree: "diffs.source.worktree",
 	range: "diffs.source.range",
+	compare: "diffs.source.compare",
 	other: "diffs.source.other",
 } as const;
 
