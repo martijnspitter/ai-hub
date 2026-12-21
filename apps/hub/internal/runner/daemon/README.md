@@ -450,8 +450,15 @@ next to another turn of that thread, and it takes a slot of `--max-parallel`.
   says what to do instead: ``pi's sign-in to anthropic failed; run `/login anthropic` in pi`` / ``Claude Code's sign-in failed; run `/login` in Claude Code``.
   The hub's secret guard reads both (ADR-0012): what it refuses is replaced by `the turn failed` (the thread adds a pointer to the daemon's log).
 - **Not built:** a token scoped to the one run and the operations the manifest declares (ADR-0038 decision 4), a work-mode turn for a command,
-  a command without a thread, and finishing a `running` invocation whose daemon crashed (it stays `running`; a daemon that is stopped says
-  `failed`).
+  a command without a thread, and a runner removed for good (the runs it took stay `running`: only that runner may end them, #848).
+- **A daemon that stopped mid-run leaves no run `running`** (#848): a daemon that is stopped says `failed` itself (`the daemon stopped before the
+  command finished`); one that crashed, was killed or lost its machine can't. So when a daemon starts (`endStoppedCommands`, before it takes
+  anything) it lists its agent's `running` invocations, ends each one **this runner** took (`CommandInvocation.runner_id`, recorded by
+  `start_command_invocation`) that this process isn't running as `failed` with `the daemon stopped during the run; run it again`, and says so in the
+  thread. The result card of a failed run offers **Run again**. A run whose thread's session another process still holds (hold not expired) is left and
+  looked at again at the next poll, so a restart that overlaps the old process's last seconds ends nothing alive. The hub lets a runner end only the
+  runs it took (`403 invocation_of_another_runner`), so a second machine's runs are never touched; a run taken with a token of no runner belongs to a
+  daemon with no runner.
 
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |

@@ -324,7 +324,7 @@ says the grip is back.
     web feature, `features/extensions`. An argument refusal names its argument in the problem's `errors` (`/args/<id>`, #680, **done**;
     API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
-    and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
+    and a command without a thread; a runner removed for good still leaves its runs `running`. A daemon that crashed mid-run no longer does (#848, API 0.4.44): the next daemon of that runner ends it `failed`, and the card offers Run again.
   - **Default commands for everyone (#737, ADR-0038 amendment 1 slice 1, **done**; API 0.4.25, migration 00076):** `hub-server`
     embeds the hub extension `hub` (`packages/hub-commands`, copied by `make assets`): nine read-only prompt commands (`gate`, `standup`,
     `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`; since, a tenth, `show-me-branch`, for a branch with
