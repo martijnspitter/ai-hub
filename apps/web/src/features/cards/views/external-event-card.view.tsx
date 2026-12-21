@@ -68,7 +68,7 @@ export function ExternalEventCardView({
 			{tag ? (
 				<>
 					<span>{line}</span>
-					<ReferenceTag tag={tag.view} pullRequest={tag.reference?.key}>
+					<ReferenceTag tag={tag.view} diffLink={tag.reference?.key}>
 						{(label) => <TagLink tag={tag}>{label}</TagLink>}
 					</ReferenceTag>
 				</>

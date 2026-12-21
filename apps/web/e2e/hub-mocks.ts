@@ -1274,6 +1274,88 @@ export async function mockMembersAdmin(page: Page, users: User[]) {
 	return hub;
 }
 
+type OrgSettings = components["schemas"]["OrgSettings"];
+
+/** The Org's settings as a hub that names the Org, with one domain and one address, would answer them. */
+export function orgSettings(overrides: Partial<OrgSettings> = {}): OrgSettings {
+	return {
+		name: "Acme",
+		name_source: "database",
+		domains: ["acme.test"],
+		emails: ["carol@partner.test"],
+		allow_list_source: "database",
+		unmatched_people: 0,
+		version: 2,
+		...overrides,
+	};
+}
+
+/**
+ * Settings → Hub → Org (ADR-0035) as a stateful hub: `GET /v1/org` (get_org) answers the name, `GET /v1/admin/org`
+ * (get_org_settings) `hub.settings`, and `PATCH /v1/admin/org` (set_org) is recorded in `hub.saved` (the body, the
+ * `If-Match` and the idempotency key) and changes `hub.settings` the way the hub would (a list sent replaces it; the
+ * version counts one per changed setting), unless `hub.problem` fails it (once). Like the real hub, it changes nothing the
+ * page shows: a spec publishes `org.named` and `org.allow_list_changed`, as the event stream would. `hub.reads` counts the
+ * reads of the settings.
+ */
+export async function mockOrgAdmin(page: Page, initial: OrgSettings = orgSettings()) {
+	const hub = {
+		settings: { ...initial },
+		saved: [] as { body: Record<string, unknown>; ifMatch: string | null; key: string | null }[],
+		problem: null as Problem | null,
+		reads: 0,
+	};
+	await page.route(
+		(url) => url.pathname === "/v1/org",
+		(route) => route.fulfill({ json: { name: hub.settings.name } }),
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/admin/org",
+		(route) => {
+			const request = route.request();
+			if (request.method() === "GET") {
+				hub.reads++;
+				return route.fulfill({ json: hub.settings });
+			}
+			const body = request.postDataJSON() as {
+				name?: string;
+				domains?: string[];
+				emails?: string[];
+			};
+			hub.saved.push({
+				body,
+				ifMatch: request.headers()["if-match"] ?? null,
+				key: request.headers()["idempotency-key"] ?? null,
+			});
+			const problem = hub.problem;
+			hub.problem = null;
+			if (problem) {
+				return route.fulfill({
+					status: problem.status,
+					contentType: "application/problem+json",
+					json: problem,
+				});
+			}
+			const next = { ...hub.settings };
+			if (body.name !== undefined && body.name !== next.name) {
+				next.name = body.name;
+				next.name_source = "database";
+				next.version++;
+			}
+			if (body.domains !== undefined || body.emails !== undefined) {
+				next.domains = [...(body.domains ?? next.domains)].sort();
+				next.emails = [...(body.emails ?? next.emails)].sort();
+				next.allow_list_source =
+					next.domains.length + next.emails.length > 0 ? "database" : "default";
+				next.version++;
+			}
+			hub.settings = next;
+			return route.fulfill({ json: { ...next, seq: 1 } });
+		},
+	);
+	return hub;
+}
+
 type HubExtension = components["schemas"]["HubExtension"];
 
 /**
@@ -1843,6 +1925,11 @@ export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
  */
 export async function mockQuietReads(page: Page) {
 	await mockEventStream(page);
+	// The login page, the sidebar and Settings say the Org's name (ADR-0035): not named, unless a spec mocks it (`mockOrgAdmin`).
+	await page.route(
+		(url) => url.pathname === "/v1/org",
+		(route) => route.fulfill({ json: { name: "" } }),
+	);
 	// The command centre and the composer read your extensions' commands (#668): none, unless a spec mocks them.
 	await mockCommands(page, []);
 	await mockRunners(page, []);

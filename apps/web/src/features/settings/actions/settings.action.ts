@@ -67,6 +67,14 @@ export const settingsActions = [
 		command: () => withThenOpen(OpenSettingsCommand({ section: "commands" })),
 	}),
 	defineAction({
+		id: "settings.org",
+		group: "navigation",
+		label: "actions.settings.org",
+		where: "global",
+		keybinding: "g j",
+		command: () => withThenOpen(OpenSettingsCommand({ section: "org" })),
+	}),
+	defineAction({
 		id: "settings.members",
 		group: "navigation",
 		label: "actions.settings.members",

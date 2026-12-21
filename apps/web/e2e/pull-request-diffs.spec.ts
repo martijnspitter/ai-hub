@@ -208,7 +208,7 @@ const refusals = [
 		code: "github_item_not_found",
 		title: "Not found",
 		hint: "Check the link, and that the GitHub App can see the repo.",
-		says: "GitHub doesn't show that pull request to this hub.",
+		says: "GitHub doesn't show that pull request or commit to this hub.",
 	},
 	{
 		name: "GitHub unreachable",

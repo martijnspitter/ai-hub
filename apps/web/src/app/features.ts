@@ -45,6 +45,8 @@ import { notificationsFeature } from "@/features/notifications";
 import { onboardingFeature } from "@/features/onboarding";
 import { onboardingProofFeature } from "@/features/onboarding-proof";
 import { onboardingSpecimensFeature } from "@/features/onboarding-specimens";
+import { orgFeature } from "@/features/org";
+import { orgSpecimensFeature } from "@/features/org-specimens";
 import { placementsFeature } from "@/features/placements";
 import { profilesFeature } from "@/features/profiles";
 import { pullRequestDiffsFeature } from "@/features/pull-request-diffs";
@@ -118,6 +120,8 @@ export const features = [
 	reposFeature,
 	connectionsFeature,
 	membersFeature,
+	orgFeature,
+	orgSpecimensFeature,
 	placementsFeature,
 	searchFeature,
 	activityFeature,

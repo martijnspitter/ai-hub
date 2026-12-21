@@ -92,6 +92,27 @@ describe("thread overview slice", () => {
 		expect(selectOverviewRevision(root(s), "msg_3")).toBe(0);
 	});
 
+	it("counts a stored artifact for its thread: the diff of a commit the hub opened brings the commit's title (#850)", () => {
+		const s = threadOverviewReducer(
+			init,
+			eventsReceived([
+				event(1, "artifact.posted", {
+					artifact_id: "art_1",
+					kind: "diff",
+					thread_id: "msg_1",
+					name: "Retry with capped backoff",
+					media_type: "application/vnd.ai-hub.diff+json",
+					size: 10,
+					sha256: "sha-art_1",
+					source: "commit:acme/web-app@4e1c9d2a7b8f0123456789abcdef0123456789ab",
+				}),
+			]),
+		);
+
+		expect(selectOverviewRevision(root(s), "msg_1")).toBe(1);
+		expect(selectOverviewRevision(root(s), "msg_2")).toBe(0);
+	});
+
 	it("counts an event that names no thread (an ask answered) for every thread", () => {
 		const s = threadOverviewReducer(
 			init,

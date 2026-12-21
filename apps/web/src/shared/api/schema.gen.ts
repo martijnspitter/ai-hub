@@ -1758,6 +1758,11 @@ export interface paths {
          *     To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
          *     `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
          *     authenticates with the session cookie (`cookieAuth`).
+         *
+         *     Some events only admins receive, with a person token: `org.allow_list_changed` carries the allowed domains and
+         *     emails, which only admins may read (ADR-0035). A member, and an admin's own agent, never get it, on the live stream
+         *     or when catching up from a cursor, whenever it was written. `org.named` reaches everyone. Admins read the same
+         *     lists, with what they were before, from `list_audit_log`.
          */
         get: operations["stream_events"];
         put?: never;
@@ -7672,7 +7677,7 @@ export interface components {
         OnboardingDismissedPayload: {
             user_id: string;
         };
-        /** @description The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. */
+        /** @description The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. Only admins receive this event on the event stream (ADR-0035). */
         OrgAllowListChangedPayload: {
             domains: string[] | null;
             emails: string[] | null;

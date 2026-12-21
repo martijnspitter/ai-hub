@@ -1,3 +1,4 @@
+import type { ReferenceTagDiffTarget } from "@/shared/ui/reference-tag";
 import { ReferenceTagAction } from "@/shared/ui/reference-tag-action";
 import type {
 	PullRequestDiffActionHandlers,
@@ -24,14 +25,14 @@ export function PullRequestDiffActionBodyView({
 	);
 }
 
-/** "View diff" at the end of one pull request's tag. */
+/** "View diff" at the end of one pull request's or commit's tag. */
 export function PullRequestDiffActionView({
 	thread,
-	link,
+	target,
 }: {
 	thread: PullRequestDiffThread;
-	link: string;
+	target: ReferenceTagDiffTarget;
 }) {
-	const { viewModel, handlers } = usePullRequestDiffAction(thread, link);
+	const { viewModel, handlers } = usePullRequestDiffAction(thread, target);
 	return <PullRequestDiffActionBodyView viewModel={viewModel} handlers={handlers} />;
 }

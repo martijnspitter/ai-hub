@@ -253,6 +253,19 @@ const fromGithub = (files: WireFile[], sha: string) =>
 		omitted: { files: 20, url: "https://github.com/acme/web-app/pull/812/files" },
 	});
 
+/**
+ * A commit fetched from the GitHub connection (#850), as the hub stores it: `source.kind` is `commit`, the head is its full
+ * sha (`ref` the short one) and the base its first parent, and it has one version: a commit never changes. A file withheld
+ * by the secret guard and a large one with its link on GitHub, as for a pull request.
+ */
+const commitSha = "4e1c9d2a7b8f0123456789abcdef0123456789ab";
+const fromCommit = (files: WireFile[]) =>
+	document("Retry with capped backoff", files, {
+		source: { kind: "commit", repo: "acme/web-app" },
+		base: { sha: "b7c1e09d4a3f6258e1d0c9b4a7f35e82d6c1a094" },
+		head: { ref: commitSha.slice(0, 7), sha: commitSha },
+	});
+
 /** A fixture: the artifact's id and chain (`get_artifact`) and its content (`get_artifact_content`). */
 export interface FixtureDiff {
 	readonly id: string;
@@ -290,6 +303,24 @@ export const fixtureDiffs: readonly FixtureDiff[] = [
 			[exportJob, retry, withheld, largeOnGithub],
 			"b7c1e09d4a3f6258e1d0c9b4a7f35e82d6c1a094",
 		),
+	},
+	{
+		id: "art_fixture_commit_1",
+		author: "hub",
+		versions: ["art_fixture_commit_1"],
+		content: fromCommit([
+			exportJob,
+			retry,
+			withheld,
+			{
+				...largeOnGithub,
+				collapsed: {
+					reason: "large",
+					lines: 4812,
+					url: `https://github.com/acme/web-app/commit/${commitSha}#diff-3f9a1c`,
+				},
+			},
+		]),
 	},
 	{
 		id: "art_fixture_pr_2",

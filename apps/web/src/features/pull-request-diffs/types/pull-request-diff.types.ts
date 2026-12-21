@@ -1,4 +1,4 @@
-// The "View diff" of a pull request's tag (#445): where it is offered and what its button shows.
+// The "View diff" of a pull request's or commit's tag (#445, #850): where it is offered and what its button shows.
 
 /** The thread a pull request's tags are in: what "View diff" asks the hub about and where it opens. */
 export interface PullRequestDiffThread {

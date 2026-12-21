@@ -501,7 +501,7 @@ says **Problem** and **Why not simpler**.
   holds one (a reactor). The guard withholds a file (`collapsed.reason: withheld`, an `artifact.diff_withheld` event for the admin), GitHub's limits arrive `large` with `collapsed.url`, and a pull request
   of more than 500 files lists the first and says how many are `omitted`. A commit by link is not in it: commits are not indexed as thread references yet, and without that the thread's reference
   would not bound what the App can be asked to read.
-- **Built (#850, server and CLI; the web follows):** the commit half. A commit URL (`…/commit/<sha>`, `…/pull/12/commits/<sha>`; full or short sha) in a message is a **thread reference of kind `commit`**
+- **Built (#850, server and CLI in #858; the web in the PR after it: the tag, "View diff", `⌘K`):** the commit half. A commit URL (`…/commit/<sha>`, `…/pull/12/commits/<sha>`; full or short sha) in a message is a **thread reference of kind `commit`**
   (`thread_commit_references`, its own table: a commit has no number, and nothing is fetched when a message names one): the Overview lists it (`kind: commit`, `sha`, no state), and
   `get_commit_diff` (the sibling of `get_pull_request_diff`, same rules and errors) opens it only when a message of the thread names it (`commit_not_in_thread`, so it is no way to read every
   commit the App sees). The first open reads the commit through the App, stores **one** `diff` artifact authored by the hub (`source.kind: commit` with `repo`, base the first parent, head the commit) and
