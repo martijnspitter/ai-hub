@@ -14,6 +14,10 @@ const noHandlers: DiffViewHandlers = {
 	onAsk: () => undefined,
 	onComment: () => undefined,
 	onCancel: () => undefined,
+	onOpenPicker: () => undefined,
+	onCompare: () => undefined,
+	onOpenConnections: () => undefined,
+	onCopyCommand: async () => true,
 };
 
 /**

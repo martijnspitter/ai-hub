@@ -18,4 +18,9 @@ export const en = {
 		"A thread under a line: the question and the agent's answer, and a comment made on v1 of the diff where the line is the same",
 	"diffs.specimens.phoneComments":
 		"On a phone: a thread under a line and the box open under another",
+	"diffs.specimens.compare":
+		"Comparing (#849): what the push changed since v1, with the picker, the way back to v2 in full and a line on comments",
+	"diffs.specimens.compareProblem":
+		"The hub can't compare: the versions came from a local range, so it hands over the command that sends the change by hand",
+	"diffs.specimens.comparePhone": "On a phone: the comparison, and GitHub unreachable with a retry",
 } as const;

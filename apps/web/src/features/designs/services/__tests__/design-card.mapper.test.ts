@@ -14,6 +14,8 @@ const artifact: Artifact = {
 	size: 10,
 	sha256: "x",
 	supersedes: null,
+	revision: null,
+	compare: null,
 	versions: ["art_b"],
 	withdrawnAt: null,
 	createdAt: "2026-12-16T09:41:00Z",

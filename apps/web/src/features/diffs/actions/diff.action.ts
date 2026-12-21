@@ -96,7 +96,11 @@ export const diffActions = [
 		label: "actions.diff.close",
 		where: "diff",
 		keybinding: "escape",
-		command: ({ data }) => (data.closeHref ? NavigateCommand({ path: data.closeHref }) : null),
+		// Not while the picker of earlier versions is open (#849): `Esc` closes that list, the diff stays.
+		command: ({ data }) =>
+			data.closeHref && data.comparePickerOpen !== "true"
+				? NavigateCommand({ path: data.closeHref })
+				: null,
 	}),
 	// The card's button, and a link to a diff anywhere: opens `href` (the panel, or the page on a phone).
 	defineAction({

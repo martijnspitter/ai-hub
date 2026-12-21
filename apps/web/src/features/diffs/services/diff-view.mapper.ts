@@ -21,6 +21,7 @@ import {
 	toStatus,
 	toTreeRows,
 } from "@/features/diff-code";
+import { type DiffComparisonViewModel, noComparison } from "@/features/diff-comparisons";
 import { languageOfPath } from "@/shared/lib/code-languages";
 import type { DiffSearch } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
@@ -43,6 +44,8 @@ export interface DiffViewInput {
 	/** The line or hunk picked to comment on, and the comments (#444); none by default. */
 	readonly selection?: DiffSelection | null;
 	readonly comments?: DiffCommentsViewModel;
+	/** Comparing with an earlier version (#849); none by default. */
+	readonly comparison?: DiffComparisonViewModel;
 	/** The mode this browser remembers. */
 	readonly preferredMode: DiffMode;
 	/** A phone: one column of code. */
@@ -85,6 +88,7 @@ const sourceText: Readonly<Record<DiffDocument["source"]["kind"], TranslationKey
 	commit: "diffs.source.commit",
 	worktree: "diffs.source.worktree",
 	range: "diffs.source.range",
+	compare: "diffs.source.compare",
 	other: "diffs.source.other",
 };
 
@@ -163,6 +167,35 @@ function toFileViewModel(
 	};
 }
 
+/** The version switcher: the diff's chain, or (while a comparison is open) the chain of the version it is up to (#849). */
+function toVersions(
+	record: DiffRecord,
+	links: DiffLinkContext,
+	comparison: DiffComparisonViewModel,
+) {
+	if (comparison.chain) {
+		return comparison.chain;
+	}
+	const position = record.versions.indexOf(record.id) + 1;
+	const count = record.versions.length;
+	return {
+		versionLabel:
+			count > 1
+				? translate("diffs.versionOf", { number: String(position), count: String(count) })
+				: translate("diffs.version", { number: "1" }),
+		versions:
+			count > 1
+				? record.versions.map((id, index) => ({
+						id,
+						label: translate("diffs.version", { number: String(index + 1) }),
+						href: diffHref(links, {}, id),
+						current: id === record.id,
+					}))
+				: [],
+		newer: toNewerVersionBanner(record.versions, record.id, (id) => diffHref(links, {}, id)),
+	};
+}
+
 const failureText: Readonly<Record<string, TranslationKey>> = {
 	artifact_not_found: "diffs.failed.notFound",
 	artifact_content_missing: "diffs.failed.contentMissing",
@@ -180,6 +213,8 @@ const emptyView = {
 	versionLabel: "",
 	versions: [],
 	newer: null,
+	comparison: noComparison,
+	commentable: true,
 	viewedLabel: "",
 	current: null,
 	threadHref: null,
@@ -245,7 +280,7 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 		viewed: input.view.viewed.includes(file.path),
 		href: diffHref(links, { file: file.path }),
 	});
-	const position = record.versions.indexOf(record.id) + 1;
+	const comparison = input.comparison ?? noComparison;
 	const total = document.files.length;
 	const panel = links.surface === "panel";
 	const fileSearch = current === null ? {} : { file: current };
@@ -265,23 +300,9 @@ export function toDiffViewModel(input: DiffViewInput): DiffViewModel {
 			additions: String(document.stats.additions),
 			deletions: String(document.stats.deletions),
 		}),
-		versionLabel:
-			record.versions.length > 1
-				? translate("diffs.versionOf", {
-						number: String(position),
-						count: String(record.versions.length),
-					})
-				: translate("diffs.version", { number: "1" }),
-		versions:
-			record.versions.length > 1
-				? record.versions.map((id, index) => ({
-						id,
-						label: translate("diffs.version", { number: String(index + 1) }),
-						href: diffHref(links, {}, id),
-						current: id === record.id,
-					}))
-				: [],
-		newer: toNewerVersionBanner(record.versions, record.id, (id) => diffHref(links, {}, id)),
+		...toVersions(record, links, comparison),
+		comparison,
+		commentable: comparison.header === null,
 		omitted: toOmittedBanner(document.omitted),
 		viewedLabel: translate("diffs.viewed.count", {
 			done: String(
