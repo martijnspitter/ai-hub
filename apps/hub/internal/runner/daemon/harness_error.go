@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os/exec"
 	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
@@ -15,6 +16,7 @@ type harnessError struct {
 	bin  string
 	err  error  // the exit status; nil when the harness exited 0 with an error of its own
 	text string // what the harness itself says went wrong (its error event), "" when it says nothing
+	hint string // what to do when text is a sign-in failure (Recipe.SignIn), "" when it isn't one
 	size int
 	tail string
 }
@@ -25,7 +27,7 @@ func (e *harnessError) Error() string {
 		status = e.err.Error()
 	}
 	if e.text != "" {
-		return fmt.Sprintf("%s: %s: %s (%d bytes of output)", e.bin, status, e.reported(), e.size)
+		return fmt.Sprintf("%s: %s: %s (%d bytes of output)", e.bin, status, e.cleaned(), e.size)
 	}
 	return fmt.Sprintf("%s: %s (%d bytes of output)", e.bin, status, e.size)
 }
@@ -34,13 +36,43 @@ func (e *harnessError) Unwrap() error { return e.err }
 // maxReported caps the harness's message in a log line or a thread.
 const maxReported = 500
 
-// reported is the harness's message, cleaned of terminal control sequences, on one line and cut short.
+// reported is what a thread and an invocation's reason say: what to do about a sign-in failure (#847), else the harness's
+// own message.
 func (e *harnessError) reported() string {
+	if e.hint != "" {
+		return e.hint
+	}
+	return e.cleaned()
+}
+
+// cleaned is the harness's message, cleaned of terminal control sequences, on one line and cut short.
+func (e *harnessError) cleaned() string {
 	text := strings.Join(strings.Fields(termsafe.Sanitize(e.text)), " ")
 	if r := []rune(text); len(r) > maxReported {
 		text = string(r[:maxReported]) + "…"
 	}
 	return text
+}
+
+// commandFailure is the reason a command's failed turn ends its invocation with, and the thread hears (#847): one sentence,
+// from what the harness said (a sign-in failure says what to do), else its exit status. Never a path or the output's tail.
+func commandFailure(err error) string {
+	const plain = "the turn failed"
+	var he *harnessError
+	if !errors.As(err, &he) {
+		return plain
+	}
+	switch {
+	case he.hint != "":
+		return he.hint
+	case he.text != "":
+		return plain + ": " + he.cleaned()
+	}
+	var exit *exec.ExitError
+	if errors.As(he.err, &exit) {
+		return fmt.Sprintf("%s (%s)", plain, exit)
+	}
+	return plain
 }
 
 // tellTurnFailed says in the thread why the turn failed, when the harness said (#710). The hub's secret guard reads
