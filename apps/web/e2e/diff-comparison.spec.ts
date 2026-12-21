@@ -446,7 +446,8 @@ test("beside a thread the comparison opens in the panel, and a key, ⌘K and ? h
 	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
 	const row = help.getByRole("listitem").filter({ hasText: "Compare with an earlier version" });
 	await expect(help).toBeVisible();
-	await expect(row.locator("kbd")).toHaveText(["⇧V"]);
+	// The key reads ⇧V on a Mac and Shift V elsewhere (CI renders on Linux), as scheduled-messages.spec.ts allows.
+	await expect(row.locator("kbd")).toHaveText([/^(⇧|Shift )V$/]);
 	await page.keyboard.press("Escape");
 
 	await pick(page, "v1", panel(page));
