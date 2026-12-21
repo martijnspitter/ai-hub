@@ -7,6 +7,7 @@ import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
+import { OrgLogoView } from "@/features/org";
 import { MentionDirectoryView } from "@/features/profiles";
 import { ScheduledNavView } from "@/features/scheduled-messages";
 import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
@@ -20,7 +21,6 @@ import { CommandLink } from "@/shared/ui/command-link";
 import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
-import { Logo } from "@/shared/ui/logo";
 import { type NavLevel, NavRow, navRowControl } from "@/shared/ui/nav-row";
 import { ScrollArea, scrollSurfaceClass } from "@/shared/ui/scroll-area";
 import type { NavPlaceViewModel } from "../types/shell.types";
@@ -65,7 +65,7 @@ function SidebarContent({
 					<div className="flex shrink-0 flex-col gap-5">
 						<header className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2">
 							<span className="flex items-center gap-2">
-								<Logo name={translate("app.name")} />
+								<OrgLogoView />
 								<DevBadgeView />
 							</span>
 							<Badge
@@ -213,7 +213,7 @@ function NarrowTopBar({
 				)}
 			</button>
 			<span className="flex min-w-0 flex-1 items-center gap-2 px-1">
-				<Logo name={translate("app.name")} />
+				<OrgLogoView />
 				<DevBadgeView />
 			</span>
 			<button
