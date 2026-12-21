@@ -23,4 +23,6 @@ type Artifact struct {
 	CreatedAt   time.Time
 	Source      string
 	Revision    string
+	CompareFrom *string
+	CompareTo   *string
 }
