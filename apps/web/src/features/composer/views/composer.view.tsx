@@ -4,8 +4,8 @@ import { ScheduledLineView, ScheduleLaterView } from "@/features/scheduled-messa
 import { Button } from "@/shared/ui/button";
 import { SplitButton } from "@/shared/ui/split-button";
 import { SuggestionsList } from "@/shared/ui/suggestions-list";
-import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
+import { ComposerInputView } from "./composer-input.view";
 
 /**
  * The always-visible composer, full width: enter sends, shift+enter adds a line, @ suggests people and agents. It grows
@@ -22,24 +22,7 @@ export function ComposerView(props: ComposerProps) {
 				onPick={handlers.onPick}
 			/>
 			<AddressedChipsView viewModel={viewModel.addressed} onRemove={handlers.onRemoveAddressed} />
-			<Textarea
-				caret={viewModel.caretAfterRender}
-				aria-label={viewModel.label}
-				placeholder={viewModel.label}
-				role="combobox"
-				aria-expanded={viewModel.suggestions.length > 0}
-				aria-controls={viewModel.listboxId}
-				aria-autocomplete="list"
-				aria-activedescendant={viewModel.activeId}
-				rows={2}
-				grow
-				disabled={viewModel.disabled}
-				value={viewModel.text}
-				onChange={handlers.onChange}
-				onSelect={handlers.onSelect}
-				onKeyDown={handlers.onKeyDown}
-				className="max-h-72 min-h-12 flex-1 resize-none rounded-control border border-line bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-focus"
-			/>
+			<ComposerInputView viewModel={viewModel} handlers={handlers} />
 			<ScheduleLaterView
 				scope={viewModel.later.scope}
 				where={viewModel.later.where}

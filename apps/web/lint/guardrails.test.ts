@@ -33,9 +33,9 @@ const FEATURE_BUDGET = 2000;
  */
 const FEATURE_EXCEPTIONS: Record<string, { max: number; reason: string }> = {
 	chat: {
-		max: 5872,
+		max: 4977,
 		reason:
-			"channels, threads, composer and message rendering in one feature; split by concern (#496)",
+			"channels, direct conversations, the sidebar, threads and message rendering in one feature; the composer moved out (#846), next split by concern (#854)",
 	},
 };
 

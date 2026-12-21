@@ -5,8 +5,9 @@ import type {
 } from "@/core/actions/command-view";
 import { translate } from "@/core/i18n/translate";
 import type { Message } from "@/features/channels";
+import type { Person } from "@/features/composer";
 import { paths } from "@/shared/lib/paths";
-import type { Actor, ChatMe, DirectConversation, Person } from "../types/chat.types";
+import type { Actor, ChatMe, DirectConversation } from "../types/chat.types";
 
 /** The accessory options of the direct view: everyone, or people only, or agents only. */
 export const directWhereAll = "all";

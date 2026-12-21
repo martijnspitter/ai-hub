@@ -2,25 +2,9 @@ import type { CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import { GetThreadCommand, ListChannelsCommand, ListThreadsCommand } from "@/features/channels";
-import { ChangeDraftCommand } from "../commands/change-draft.command";
+import { ListUsersCommand } from "@/features/composer";
 import { ListDirectConversationThreadsCommand } from "../commands/list-direct-conversation-threads.command";
 import { ListDirectConversationsCommand } from "../commands/list-direct-conversations.command";
-import { ListUsersCommand } from "../commands/list-users.command";
-import { RestoreDraftCommand } from "../commands/restore-draft.command";
-import type { Draft } from "../types/chat.types";
-
-/**
- * Where a message goes: a channel (by id), a direct conversation, or the conversation with your own agent, which is
- * started (with `partnerHandle`) by its first message.
- */
-export type SendTarget =
-	| { readonly kind: "channel"; readonly channelId: string }
-	| { readonly kind: "direct"; readonly conversationId: string }
-	| {
-			readonly kind: "self";
-			readonly conversationId: string | null;
-			readonly partnerHandle: string;
-	  };
 
 /** A space to page back through: a channel or a direct conversation (the one with your agent included), by id. */
 export type OlderThreadsSpace =
@@ -41,10 +25,6 @@ export interface IChatService {
 		archived?: boolean,
 	): Promise<CommandResult<void>>;
 	loadThread(threadId: string): Promise<CommandResult<void>>;
-	/** The person typed into the composer of a view scope, moved its caret or picked a suggestion. */
-	changeDraft(scope: string, change: Partial<Draft>, persistKey?: string): Promise<void>;
-	/** A composer opened: brings back the text kept for its key before a reload. */
-	loadSavedDraft(scope: string, persistKey: string): Promise<void>;
 }
 
 export const ChatServiceToken = createToken<IChatService>("ChatService");
@@ -93,15 +73,5 @@ export class ChatService implements IChatService {
 
 	loadThread(threadId: string): Promise<CommandResult<void>> {
 		return this.#bus.execute(GetThreadCommand({ threadId }));
-	}
-
-	async changeDraft(scope: string, change: Partial<Draft>, persistKey?: string): Promise<void> {
-		await this.#bus.execute(
-			ChangeDraftCommand(persistKey ? { scope, change, persistKey } : { scope, change }),
-		);
-	}
-
-	async loadSavedDraft(scope: string, persistKey: string): Promise<void> {
-		await this.#bus.execute(RestoreDraftCommand({ scope, persistKey }));
 	}
 }
