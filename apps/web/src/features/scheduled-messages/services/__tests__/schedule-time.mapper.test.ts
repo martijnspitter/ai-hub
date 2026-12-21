@@ -46,6 +46,16 @@ describe("quickChoices", () => {
 		]);
 	});
 
+	it("lands the hour choices on a whole minute, so 13:30 is sent at 13:30:00 however far into the minute it is", () => {
+		const secondsIn = wednesday + 42_137;
+		const at = (id: string) => quickChoices(secondsIn).find((choice) => choice.id === id)?.at;
+		expect(at("inOneHour")).toBe(wednesday + HOUR);
+		expect(at("inThreeHours")).toBe(wednesday + 3 * HOUR);
+		expect(sendAtOf({ choice: "inThreeHours", date: "", time: "" }, secondsIn)).toBe(
+			wednesday + 3 * HOUR,
+		);
+	});
+
 	it("leaves Monday out when it is tomorrow (a Sunday), and means the next one on a Monday", () => {
 		const sunday = local(20, 18);
 		expect(quickChoices(sunday).map((choice) => choice.id)).toEqual([
