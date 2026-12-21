@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.44
+  version: 0.4.45
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -4717,6 +4717,10 @@ paths:
         A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
         this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
         Reporting again changes nothing. Agent tokens only, never a session token.
+
+        Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+        another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+        starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
       parameters:
         - $ref: "#/components/parameters/InvocationId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -11130,6 +11134,11 @@ components:
         result_message_id:
           type: string
           description: "The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one."
+        runner_id:
+          type: string
+          description: |
+            The runner (`run_…`) whose daemon took it (`start_command_invocation`), and the only one that may end it
+            (`finish_command_invocation`). Absent while it is `queued`, and when it was taken with a token of no runner.
     CommandInvocationState:
       type: string
       enum: [queued, running, done, failed]

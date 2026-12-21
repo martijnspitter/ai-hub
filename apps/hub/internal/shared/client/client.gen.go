@@ -3678,6 +3678,10 @@ type CommandInvocation struct {
 	// ResultMessageId The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one.
 	ResultMessageId *string `json:"result_message_id,omitempty"`
 
+	// RunnerId The runner (`run_…`) whose daemon took it (`start_command_invocation`), and the only one that may end it
+	// (`finish_command_invocation`). Absent while it is `queued`, and when it was taken with a token of no runner.
+	RunnerId *string `json:"runner_id,omitempty"`
+
 	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
 	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
 	// machine (its prompts stay there).
@@ -13104,6 +13108,10 @@ type ClientInterface interface {
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
 	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -13115,6 +13123,10 @@ type ClientInterface interface {
 	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -17433,6 +17445,10 @@ func (c *Client) ListCommandInvocations(ctx context.Context, params *ListCommand
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
 //
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+//
 // Takes any type of body and a specified content type.
 //
 // Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -17454,6 +17470,10 @@ func (c *Client) FinishCommandInvocationWithBody(ctx context.Context, invocation
 // A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -34596,6 +34616,10 @@ type ClientWithResponsesInterface interface {
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
 	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -34607,6 +34631,10 @@ type ClientWithResponsesInterface interface {
 	// A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 	// this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 	// Reporting again changes nothing. Agent tokens only, never a session token.
+	//
+	// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+	// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+	// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -47102,6 +47130,10 @@ func (c *ClientWithResponses) ListCommandInvocationsWithResponse(ctx context.Con
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
 //
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
+//
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
 // Corresponds with POST /command-invocations/{invocation_id}/finish (the `FinishCommandInvocation` operationId).
@@ -47119,6 +47151,10 @@ func (c *ClientWithResponses) FinishCommandInvocationWithBodyWithResponse(ctx co
 // A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
 // this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
 // Reporting again changes nothing. Agent tokens only, never a session token.
+//
+// Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+// another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+// starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
