@@ -154,6 +154,8 @@ var (
 		"Take it first (start_command_invocation); only a running one is finished.")
 	ErrInvalidFinish = kernel.Invalid("invalid_finish_state", "an invocation ends done or failed",
 		"Send state done, or failed with a short reason.")
+	ErrInvocationOfAnotherRunner = kernel.Forbidden("invocation_of_another_runner", "another runner took this invocation, and only that runner ends it",
+		"Each daemon ends the invocations it took itself; see CommandInvocation.runner_id.")
 	ErrTooManyExtensions = kernel.Conflict("too_many_extensions", "you have linked 20 extensions already",
 		"Unlink one you don't use (hub extension unlink <id>) before linking another.")
 	ErrExtensionNotFound = kernel.NotFound("extension_not_found", "no such extension linked by you",
@@ -323,6 +325,8 @@ type Invocation struct {
 	// Source and ExtensionVersion as the invocation recorded them (SourceHub and a version for a hub command).
 	Source           string
 	ExtensionVersion string
+	// RunnerID is the runner that took it (command.started), "" while queued and when the token had no runner.
+	RunnerID string
 	// Output is what its answer must hold, as recorded (nil: a message); ResultMessageID the message with its result, once posted.
 	Output          *Output
 	ResultMessageID string
@@ -348,11 +352,15 @@ func Start(inv Invocation, runnerID string, hub HubNow) ([]kernel.Event, error) 
 	return []kernel.Event{started}, nil
 }
 
-// Finish decides ending a running invocation as done, or failed with a reason. Reporting the state it already has changes nothing
+// Finish decides ending a running invocation as done, or failed with a reason, by the daemon of runnerID ("" for a token of no
+// runner): only the runner that took it (when one did) ends it (#848), so a daemon that starts again ends its own runs and no other machine's. Reporting the state it already has changes nothing
 // (a retry is safe); a queued invocation isn't finished, it is taken first, and one that ended differently stays as it ended. A
 // run of a command that declares an output, in a thread, that ends done without a result ends failed (ReasonNoResult), so
 // "required" holds (ADR-0038 amendment 2, point 5).
-func Finish(inv Invocation, state, reason string) ([]kernel.Event, error) {
+func Finish(inv Invocation, runnerID, state, reason string) ([]kernel.Event, error) {
+	if inv.RunnerID != "" && inv.RunnerID != runnerID {
+		return nil, ErrInvocationOfAnotherRunner
+	}
 	if state != StateDone && state != StateFailed {
 		return nil, ErrInvalidFinish
 	}

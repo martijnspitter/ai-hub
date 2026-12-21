@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { ThreadActivityView } from "@/features/activity";
 import type { ApprovalHandlers } from "@/features/cards";
 import { EventRunView } from "@/features/cards";
+import { type ComposerProps, ComposerView } from "@/features/composer";
 import { HandoffRequestView } from "@/features/handoffs";
 import { NotifyMenuView } from "@/features/notifications";
 import { LinkIssueButtonView } from "@/features/references";
@@ -18,8 +19,6 @@ import { IconButton } from "@/shared/ui/icon-button";
 import type { SpaceLink } from "../types/chat.types";
 import type { ReactionHandlers } from "../types/message.types";
 import type { OpenThreadViewModel } from "../types/thread.types";
-import type { ComposerProps } from "../use-cases/use-composer.use-case";
-import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
@@ -37,6 +36,7 @@ export function ThreadView({
 	onRetry,
 	onTryAgain,
 	onRetrySend,
+	onStartConversation,
 	onDiscard,
 	onToggleList,
 	onTogglePanel,
@@ -54,6 +54,7 @@ export function ThreadView({
 	onRetry: () => void;
 	onTryAgain: (agentHandle: string) => void;
 	onRetrySend: (clientId: string) => void;
+	onStartConversation: ComposerProps["startConversation"];
 	onDiscard: (clientId: string) => void;
 	onToggleList: () => void;
 	onTogglePanel: () => void;
@@ -220,6 +221,7 @@ export function ThreadView({
 					threadId={thread.id}
 					label={translate("thread.composer.label")}
 					where={thread.spaceTitle}
+					startConversation={onStartConversation}
 				/>
 			</div>
 		</section>

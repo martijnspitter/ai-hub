@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
+import { ComposerView } from "@/features/composer";
 import { DiffPanelView } from "@/features/diffs";
 import { NewThreadDialogView, NewThreadHeaderButtonView } from "@/features/new-thread";
 import { NotifyMenuView } from "@/features/notifications";
@@ -19,7 +20,6 @@ import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
 import { ChannelActionsView } from "./channel-actions.view";
 import { ChannelMenuView } from "./channel-menu.view";
-import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
@@ -86,6 +86,7 @@ export function ChatView({
 					onRetry={handlers.onRetryThread}
 					onTryAgain={handlers.onTryAgain}
 					onRetrySend={handlers.onRetrySend}
+					onStartConversation={handlers.onStartConversation}
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}
 					onTogglePanel={handlers.onToggleThreadPanel}
@@ -279,6 +280,7 @@ export function ChatView({
 					threadId={null}
 					label={viewModel.composerLabel}
 					where={viewModel.title}
+					startConversation={handlers.onStartConversation}
 				/>
 			)}
 		</section>

@@ -21,13 +21,6 @@ export interface DirectConversationSnapshot {
 	readonly starred: boolean;
 }
 
-/** Someone in the org (`list_users`); their agent is `@<handle>/agent`. */
-export interface Person {
-	readonly id: string;
-	readonly handle: string;
-	readonly displayName: string;
-}
-
 /** Who the web acts as (always the signed-in person) and the other half of their unit, their agent. */
 export interface ChatMe {
 	readonly actor: Actor;
@@ -85,17 +78,3 @@ export type SpaceLink =
 	| { readonly kind: "channel"; readonly channel: string }
 	| { readonly kind: "direct"; readonly conversationId: string }
 	| { readonly kind: "self" };
-
-/** What is typed into a composer (or the new conversation's handles), and where its caret and suggestions are. */
-export interface Draft {
-	readonly text: string;
-	readonly caret: number;
-	/** The highlighted suggestion. */
-	readonly active: number;
-	/** Where the mention whose suggestions were dismissed (escape) starts; null when none were. */
-	readonly dismissedAt: number | null;
-	/** Where to put the caret once a completed mention has rendered; null otherwise. */
-	readonly caretAfterRender: number | null;
-	/** "Reply without answering" (#271): the reply doesn't answer the open text ask it would. */
-	readonly withoutAnswer: boolean;
-}

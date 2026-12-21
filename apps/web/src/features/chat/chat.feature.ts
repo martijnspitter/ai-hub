@@ -7,16 +7,9 @@ import type { Container } from "@/core/di/container";
 import { defineFeature } from "@/core/di/feature";
 import { paths } from "@/shared/lib/paths";
 import { channelListActions } from "./actions/channel-list.action";
-import { composerActions } from "./actions/composer.action";
 import { messageActions } from "./actions/message.action";
 import { threadActions } from "./actions/thread.action";
 import { ChatAdapterToken, createChatAdapter } from "./adapters/chat.adapter";
-import {
-	createDraftStorageAdapter,
-	DraftStorageAdapterToken,
-} from "./adapters/draft-storage.adapter";
-import { AppendToDraftCommand, appendToDraftHandler } from "./commands/append-to-draft.command";
-import { ChangeDraftCommand, createChangeDraftHandler } from "./commands/change-draft.command";
 import {
 	CreateDirectConversationCommand,
 	createCreateDirectConversationHandler,
@@ -27,7 +20,6 @@ import {
 } from "./commands/discard-pending-message.command";
 import { ListDirectConversationThreadsCommand } from "./commands/list-direct-conversation-threads.command";
 import { ListDirectConversationsCommand } from "./commands/list-direct-conversations.command";
-import { ListUsersCommand } from "./commands/list-users.command";
 import {
 	createPostDirectMessageHandler,
 	PostDirectMessageCommand,
@@ -37,7 +29,6 @@ import {
 	createReplyToThreadHandler,
 	ReplyToThreadCommand,
 } from "./commands/reply-to-thread.command";
-import { createRestoreDraftHandler, RestoreDraftCommand } from "./commands/restore-draft.command";
 import {
 	ToggleThreadListCommand,
 	toggleThreadListHandler,
@@ -47,11 +38,9 @@ import { ChatService, ChatServiceToken } from "./services/chat.service";
 import { directWhereAll } from "./services/direct-view.mapper";
 import { chatEventTypes } from "./store/chat-events";
 import { conversationsReducer } from "./store/conversations.slice";
-import { draftsReducer } from "./store/drafts.slice";
 import { hiddenThreadListsReducer } from "./store/hidden-thread-lists.slice";
 import { pendingMessageSettlers } from "./store/pending-message-settlers";
 import { pendingMessagesReducer } from "./store/pending-messages.slice";
-import { peopleReducer } from "./store/people.slice";
 import { useChannelsCommandView } from "./use-cases/use-channels-command-view.use-case";
 import { useDirectCommandView } from "./use-cases/use-direct-command-view.use-case";
 import { ChannelDetailView } from "./views/channel-detail.view";
@@ -104,13 +93,11 @@ const channelsCommandView = defineCommandView({
 function registerChatFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ChatAdapterToken, (c) => createChatAdapter(c.resolve(HubApiClientToken)))
-		.register(DraftStorageAdapterToken, () => createDraftStorageAdapter())
 		.register(ChatServiceToken, (c) => new ChatService(c.resolve(CommandBusToken)));
 	container
 		.resolve(ThenOpenRegistryToken)
 		.register(CreateDirectConversationCommand, (_, id) => paths.conversation(id));
 	const adapter = container.resolve(ChatAdapterToken);
-	const drafts = container.resolve(DraftStorageAdapterToken);
 	bus
 		.register(ListDirectConversationsCommand, ListDirectConversationsCommand.handler(adapter))
 		.register(CreateDirectConversationCommand, createCreateDirectConversationHandler(adapter))
@@ -121,11 +108,7 @@ function registerChatFeature(container: Container, bus: CommandBus): void {
 		.register(PostMessageCommand, createPostMessageHandler(adapter))
 		.register(PostDirectMessageCommand, createPostDirectMessageHandler(adapter))
 		.register(ReplyToThreadCommand, createReplyToThreadHandler(adapter))
-		.register(ListUsersCommand, ListUsersCommand.handler(adapter))
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
-		.register(ChangeDraftCommand, createChangeDraftHandler(drafts))
-		.register(AppendToDraftCommand, appendToDraftHandler)
-		.register(RestoreDraftCommand, createRestoreDraftHandler(drafts))
 		.register(ToggleThreadListCommand, toggleThreadListHandler);
 }
 
@@ -134,13 +117,11 @@ export const chatFeature = defineFeature({
 	name: "chat",
 	reducers: {
 		conversations: conversationsReducer,
-		people: peopleReducer,
 		pendingMessages: pendingMessagesReducer,
-		drafts: draftsReducer,
 		hiddenThreadLists: hiddenThreadListsReducer,
 	},
 	eventTypes: chatEventTypes,
-	actions: [...composerActions, ...messageActions, ...threadActions, ...channelListActions],
+	actions: [...messageActions, ...threadActions, ...channelListActions],
 	commandViews: [channelsCommandView, directCommandView],
 	settlers: pendingMessageSettlers,
 	register: ({ container, bus }) => registerChatFeature(container, bus),

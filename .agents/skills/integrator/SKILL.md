@@ -43,7 +43,9 @@ split over several briefs you set it yourself before the first one, and the brie
 the branch name; a free `E2E_PORT` and lane database if it needs a hub of its own (never :8080, never `make dev`),
 removed again before it reports;
 for UI work, "the reviewer looks with `make preview PR=<n>` (a seeded hub) and the `screenshots` artifact of the PR's CI run
-(linked in a PR comment); don't commit PNGs";
+(linked in a PR comment); don't commit PNGs, except the Linux baselines: "a PR that adds or changes a workshop specimen runs
+`make e2e-baselines-linux` (Docker, the Playwright image CI runs in, ~2 min) and commits only the `*-chromium-linux.png` it writes
+before its first push, so its first CI run passes (#845); never a refresh of shots it didn't touch";
 `make check` with `HUB_*` env unset; the next free migration number on main right before it pushes; "open a PR with CI
 green, don't merge, reply in your brief thread with the link and review notes"; "ask in your thread before choosing on
 security, new domain terms, new dependencies or ADR changes"; "keep your thread's Overview current with `hub overview set`

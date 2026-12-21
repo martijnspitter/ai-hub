@@ -189,3 +189,129 @@ func TestTheLinksAndTheOmittedFilesOfADiffAreChecked(t *testing.T) {
 		t.Fatalf("a withheld file and an omitted count are valid: %v", err)
 	}
 }
+
+// A commit's diff (#850): GitHub's `GET /repos/{repo}/commits/{sha}`, one commit against its first parent.
+
+const (
+	commitSHA    = "4e1c9d2a7b8f0123456789abcdef0123456789ab"
+	commitParent = "9f8e7d6c5b4a39281706f5e4d3c2b1a098765432"
+)
+
+func commitJSON(message string, parents ...string) []byte {
+	ps := make([]map[string]string, len(parents))
+	for i, p := range parents {
+		ps[i] = map[string]string{"sha": p}
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"sha": strings.ToUpper(commitSHA), "html_url": "https://github.com/acme/web-app/commit/" + commitSHA,
+		"commit": map[string]any{"message": message}, "parents": ps, "files": []any{},
+	})
+	return raw
+}
+
+func TestACommitIsReadFromGitHubsAnswer(t *testing.T) {
+	t.Parallel()
+	c, err := ParseGitHubCommit("Acme/Web-App", commitJSON("Retry with capped backoff\n\nThe body is not the title.", commitParent, strings.Repeat("a", 40)), 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Repo != "Acme/Web-App" || c.SHA != commitSHA || c.ParentSHA != commitParent || c.Title != "Retry with capped backoff" || c.ChangedFiles != 3 {
+		t.Fatalf("%+v", c)
+	}
+	root, err := ParseGitHubCommit("acme/web-app", commitJSON("Initial commit"), 1)
+	if err != nil || root.ParentSHA != "" {
+		t.Fatalf("a root commit has no parent: %+v %v", root, err)
+	}
+	for name, body := range map[string][]byte{
+		"not json":     []byte("<html>"),
+		"no sha":       []byte(`{"commit":{"message":"x"},"parents":[]}`),
+		"a short sha":  []byte(`{"sha":"4e1c9d2","commit":{"message":"x"},"parents":[]}`),
+		"a bad parent": []byte(`{"sha":"` + commitSHA + `","commit":{"message":"x"},"parents":[{"sha":"zz"}]}`),
+	} {
+		if _, err := ParseGitHubCommit("acme/web-app", body, 1); err == nil {
+			t.Errorf("%s was accepted", name)
+		}
+	}
+	if _, err := ParseGitHubCommit("git.example/acme/web-app", commitJSON("x"), 1); err == nil {
+		t.Error("a repo that is no GitHub name was accepted")
+	}
+}
+
+func TestACommitsDiffPassesTheChecksOfAnyDiffAndIsOneCommitAgainstItsParent(t *testing.T) {
+	t.Parallel()
+	c, _ := ParseGitHubCommit("acme/web-app", commitJSON("Retry with capped backoff", commitParent), 3)
+	files := []GitHubFile{
+		{Filename: "src/retry.go", Status: "modified", Additions: 2, Deletions: 1, Patch: patchOf("@@ -1,3 +1,4 @@\n a\n-b\n+c\n+d\n e")},
+		{Filename: "pnpm-lock.yaml", Status: "modified", Additions: 3, Deletions: 3, Patch: patchOf("@@ -1 +1 @@\n-a\n+b")},
+		{Filename: "big.csv", Status: "modified", Additions: 9, Deletions: 9, BlobURL: "https://github.com/acme/web-app/blob/" + commitSHA + "/big.csv"},
+	}
+	gd := BuildCommitDiff(c, files, fakeScan)
+	raw, _ := json.Marshal(gd.Content)
+	if _, err := CheckDiff(string(raw), fakeScan); err != nil {
+		t.Fatalf("CheckDiff: %v\n%s", err, raw)
+	}
+	d := gd.Content
+	if d.Source != (DiffSource{Kind: "commit", Repo: "acme/web-app"}) || d.Base.SHA != commitParent || d.Base.Ref != "" || d.Head.SHA != commitSHA || d.Head.Ref != "4e1c9d2" ||
+		d.Title != "Retry with capped backoff" || gd.Name != "Retry with capped backoff" || d.Omitted != nil || d.Stats.Files != 3 || d.Stats.Collapsed != 2 {
+		t.Fatalf("%+v %q", d, gd.Name)
+	}
+	if c := d.Files[2].Collapsed; c == nil || c.Reason != "large" || c.URL != "https://github.com/acme/web-app/blob/"+commitSHA+"/big.csv" {
+		t.Fatalf("a file GitHub gave no patch for links to GitHub: %+v", c)
+	}
+	// A file with no link of its own links to the commit.
+	if gd := BuildCommitDiff(c, []GitHubFile{{Filename: "big.csv", Status: "modified", Additions: 9, Deletions: 9}}, fakeScan); gd.Content.Files[0].Collapsed.URL != "https://github.com/acme/web-app/commit/"+commitSHA {
+		t.Fatalf("%+v", gd.Content.Files[0].Collapsed)
+	}
+}
+
+func TestARootCommitIsComparedWithTheEmptyTree(t *testing.T) {
+	t.Parallel()
+	c, _ := ParseGitHubCommit("acme/web-app", commitJSON("Initial commit"), 1)
+	gd := BuildCommitDiff(c, []GitHubFile{{Filename: "README.md", Status: "added", Additions: 1, Patch: patchOf("@@ -0,0 +1 @@\n+hi")}}, fakeScan)
+	raw, _ := json.Marshal(gd.Content)
+	if _, err := CheckDiff(string(raw), fakeScan); err != nil {
+		t.Fatalf("CheckDiff: %v", err)
+	}
+	if gd.Content.Base.SHA != EmptyTreeSHA || EmptyTreeSHA != "4b825dc642cb6eb9a060e54bf8d69288fbee4904" {
+		t.Fatalf("base %+v", gd.Content.Base)
+	}
+}
+
+func TestACommitMessageWithASecretIsLeftOutAndTheFileIsWithheld(t *testing.T) {
+	t.Parallel()
+	c, _ := ParseGitHubCommit("acme/web-app", commitJSON("Rotate "+fakeSecret, commitParent), 2)
+	gd := BuildCommitDiff(c, []GitHubFile{
+		{Filename: "ok.go", Status: "added", Additions: 1, Patch: patchOf("@@ -0,0 +1 @@\n+fine")},
+		{Filename: "leak.env", Status: "added", Additions: 2, Patch: patchOf("@@ -0,0 +1,2 @@\n+a\n+key = " + fakeSecret)},
+	}, fakeScan)
+	raw, _ := json.Marshal(gd.Content)
+	if strings.Contains(string(raw), fakeSecret) || strings.Contains(gd.Name, fakeSecret) {
+		t.Fatalf("the secret is in the content or the name: %s %q", raw, gd.Name)
+	}
+	if gd.Content.Title != "" || gd.Name != "acme/web-app@4e1c9d2" || len(gd.Withheld) != 1 || gd.Withheld[0].Path != "leak.env" {
+		t.Fatalf("%+v %q", gd.Withheld, gd.Name)
+	}
+}
+
+func TestACommitOfMoreFilesThanTheDiffListsLinksToTheCommit(t *testing.T) {
+	t.Parallel()
+	c, _ := ParseGitHubCommit("acme/web-app", commitJSON("Vendor everything", commitParent), 3+700)
+	files := []GitHubFile{{Filename: "a", Status: "added", Additions: 1, Patch: patchOf("@@ -0,0 +1 @@\n+x")}, {Filename: "b", Status: "added", Additions: 1, Patch: patchOf("@@ -0,0 +1 @@\n+x")}, {Filename: "c", Status: "added", Additions: 1, Patch: patchOf("@@ -0,0 +1 @@\n+x")}}
+	gd := BuildCommitDiff(c, files, fakeScan)
+	if gd.Content.Omitted == nil || gd.Content.Omitted.Files != 700 || gd.Content.Omitted.URL != "https://github.com/acme/web-app/commit/"+commitSHA {
+		t.Fatalf("%+v", gd.Content.Omitted)
+	}
+}
+
+func TestTheNameOfACommitsDiffIsItsFirstLineInEightyCharacters(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("é", 100)
+	c, _ := ParseGitHubCommit("acme/web-app", commitJSON(long, commitParent), 0)
+	gd := BuildCommitDiff(c, nil, fakeScan)
+	if n := len([]rune(gd.Name)); n != MaxNameRunes || !strings.HasSuffix(gd.Name, "…") {
+		t.Fatalf("%d runes: %q", n, gd.Name)
+	}
+	if got := CommitSourceKey("Acme/Web-App", strings.ToUpper(commitSHA)); got != "commit:acme/web-app@"+commitSHA {
+		t.Fatalf("source key %q", got)
+	}
+}

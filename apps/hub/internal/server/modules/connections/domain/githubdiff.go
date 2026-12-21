@@ -14,4 +14,14 @@ var (
 		"Check the number, and that the GitHub App is installed on the repo with read access to pull requests.")
 	ErrGitHubUnavailable = kernel.Unavailable("github_unavailable", "GitHub could not be reached, or its answer could not be read",
 		"Try again in a moment; the hub only reads from GitHub and has changed nothing.")
+
+	// A commit's (#850): the same codes, with words for a commit.
+	ErrNotConnectedForCommit = kernel.Conflict("github_not_connected", "this hub has no GitHub connection, so it can't fetch a commit's diff",
+		"An admin connects GitHub (hub admin connections create github …); everything else works without it. Meanwhile an agent can post the diff from a checkout: hub diff post --commit <sha>.")
+	ErrInvalidCommitLink = kernel.Invalid("invalid_commit_link", "that is not a commit",
+		"Name one by its GitHub URL (https://github.com/acme/web-app/commit/4e1c9d2), as acme/web-app@4e1c9d2, or as the sha alone in a thread whose repo is known (7 to 40 hex digits).")
+	ErrCommitNotInThread = kernel.Invalid("commit_not_in_thread", "this thread doesn't reference that commit",
+		"Only a commit a message of the thread names by its GitHub URL (https://github.com/acme/web-app/commit/4e1c9d2) can be opened here. Link it in the thread first.")
+	ErrGitHubCommitNotFound = kernel.NotFound("github_item_not_found", "GitHub shows no such commit to the hub's App",
+		"Check the sha (a short one must name a single commit), and that the GitHub App is installed on the repo with read access to its contents.")
 )

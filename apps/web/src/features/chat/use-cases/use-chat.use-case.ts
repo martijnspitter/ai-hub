@@ -27,6 +27,7 @@ import {
 } from "@/features/asks";
 import { approvalAskIds, type CardContext, toEventRuns } from "@/features/cards";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
+import { type SendTarget, toSendContext } from "@/features/composer";
 import { useAskDetailsRepository, useUnreadThreadsRepository } from "@/features/inbox";
 import { toNotifyViewModel } from "@/features/notifications";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
@@ -46,15 +47,10 @@ import {
 } from "../repositories/use-space-threads.repository";
 import { useThreadRepository } from "../repositories/use-thread.repository";
 import { useThreadListHiddenRepository } from "../repositories/use-thread-list-hidden.repository";
-import {
-	ChatServiceToken,
-	type OlderThreadsSpace,
-	type SendTarget,
-} from "../services/chat.service";
+import { ChatServiceToken, type OlderThreadsSpace } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
 import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import { toStateHint, toThreadListItemViewModels } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
@@ -316,6 +312,20 @@ export function useChat(
 		);
 	};
 
+	// The first message to your own agent starts that conversation, and the chat then has it in its list before the
+	// composer posts into it (the composer asks, through `startConversation`).
+	const startConversation = async (partnerHandle: string): Promise<string | null> => {
+		const started = await actions.runById(
+			"conversation.start",
+			contextOf({ handles: partnerHandle }),
+		);
+		if (!started?.ok) {
+			return null;
+		}
+		await service.loadConversations();
+		return started.value as string;
+	};
+
 	const retrySend = (clientId: string) => {
 		const message = pending.find((candidate) => candidate.clientId === clientId);
 		if (message) {
@@ -529,6 +539,7 @@ export function useChat(
 			onLoadOlder: loadOlder,
 			onRetryThread: loadThread,
 			onRetrySend: retrySend,
+			onStartConversation: startConversation,
 			onTryAgain: tryAgain,
 			onDiscard: (clientId: string) =>
 				void actions.runById("message.discard", contextOf({ clientId })),

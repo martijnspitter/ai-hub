@@ -263,6 +263,10 @@ says the grip is back.
     **Web (with #754 part 2):** one mapping for both: the label is `status`, the tone and glyph come from `state_type`, never
     the name (waiting quiet, started accent, completed success, not planned, duplicate or canceled quiet with the check); a
     status of a kind the web doesn't know keeps its word with the open or closed look, and no status says open or closed;
+  - **a commit link is a reference with its diff, from the connection** (#850; server and CLI, the web follows): a commit URL in a message (full or short sha, also `…/pull/12/commits/<sha>`) is a thread reference of kind `commit` (its own index,
+    `thread_commit_references`; the Overview lists it with `sha` and, once its diff is open, the commit's first line and `diff_artifact_id`; nothing is fetched when the message is posted). `get_commit_diff` opens it on
+    demand, only for a commit the thread references: the first open reads the commit through the App (read-only) and stores one `diff@1` artifact authored by the hub (`source.kind: commit`), later opens return it; a commit never changes, so no
+    versions. Withheld and large files, the omitted files and the typed errors are those of a pull request's diff. `hub diff open <thread> <link>` opens a commit or a pull request from the CLI; `hub read --overview` shows the commit.
   - **the diff view of a pull request, from the connection** (#445, server and spec in #837, the web in this slice: "View diff" on a pull request's tag and `⌘K`, withheld and large files, the omitted banner, a push as a version the open view offers): on demand, not a card per
     link: `get_pull_request_diff` takes a thread and a pull request it references (a URL, `owner/repo#12`, `#12`), and when the thread holds no
     diff of it the hub reads its files through the App (read-only), stores a `diff@1` artifact authored by the hub (`source.kind: pr`) and returns
@@ -324,7 +328,7 @@ says the grip is back.
     web feature, `features/extensions`. An argument refusal names its argument in the problem's `errors` (`/args/<id>`, #680, **done**;
     API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
-    and a command without a thread; a daemon that crashed mid-run leaves its invocation `running`.
+    and a command without a thread; a runner removed for good still leaves its runs `running`. A daemon that crashed mid-run no longer does (#848, API 0.4.44): the next daemon of that runner ends it `failed`, and the card offers Run again.
   - **Default commands for everyone (#737, ADR-0038 amendment 1 slice 1, **done**; API 0.4.25, migration 00076):** `hub-server`
     embeds the hub extension `hub` (`packages/hub-commands`, copied by `make assets`): nine read-only prompt commands (`gate`, `standup`,
     `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`; since, a tenth, `show-me-branch`, for a branch with
@@ -401,7 +405,7 @@ has added its own command without changing the hub.
   `DiffContentV1` and the `diff@1` card (PRs #824, #826), and the read-only view in the web (#825 and the wiring): the card
   in the thread, the panel beside it (`?panel=diff:<id>`) and the full page `/threads/<thread>/diff/<art_…>`, a file tree beside
   every file in one scroll, unified or split, viewed marks (this browser), versions ("v2 of 2", a new one arrives live).
-  Left in #443: comparing two versions (server and CLI in #849: `get_diff_comparison`, `hub diff compare`, on demand from the source and kept once per pair; the web's "Compare with" picker is in too: `features/diff-comparisons`, #849). From the GitHub connector: #445 (M3; server and web are in, see M3; a commit link is the follow-up).
+  Left in #443: comparing two versions (server and CLI in #849: `get_diff_comparison`, `hub diff compare`, on demand from the source and kept once per pair; the web's "Compare with" picker is in too: `features/diff-comparisons`, #849). From the GitHub connector: #445 (M3; server and web are in, see M3) and #850 (a commit link: server and CLI are in, the web follows).
 - **Diff view, slice 2: anchored comments and "ask my agent about this"** (#444). Server and CLI are in: a message carries an
   **anchor** (a line, a range or a hunk of a stored diff; `reply_to_thread` and `post_message` take `anchor`, `hub reply --anchor
   diff:<id>#path:R9`) and the **quote** the hub derives from the diff itself; one command, `ask_agent_about` (a diff line or a message,
@@ -565,6 +569,9 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
 - **Done:** answering asks moved out of `features/inbox` into `features/asks` (#785, round 15): the answer's undo window and
   toast, `answer_ask`, the confirmation and the note draft; `features/inbox` is back under the size budget and its exception
   is gone. No behaviour or copy changed.
+- **Done:** the composer moved out of `features/chat` into `features/composer` (#846, round 20), before #820's Markdown editor
+  replaces its textarea: views, use case, drafts, `@` and `/` suggestions, `people`, copy and tests; `features/chat` went from
+  5860 to 4977 lines (its size-budget exception is lowered to that, and the next split is #854). No behaviour or copy changed.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

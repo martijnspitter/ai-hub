@@ -213,11 +213,11 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
+| `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
+| `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
 | `composer.mention` | Mention someone in the reply | In the reply box |  | `append_to_draft` |
 | `composer.quote` | Quote in the reply | In the reply box |  | `append_to_draft` |
-| `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | When a reply answers an ask | `mod+alt+a` | `change_draft` |
-| `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
 | `composer.sendLater` | Send later… | In the reply box | `mod+shift+enter` |  |
 
 ## Preferences

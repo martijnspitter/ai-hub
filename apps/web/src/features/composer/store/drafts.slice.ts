@@ -1,6 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { viewScopeEnded } from "@/core/store/view-scope";
-import type { Draft } from "../types/chat.types";
+import type { Draft } from "../types/composer.types";
 
 export interface DraftChange {
 	readonly scope: string;

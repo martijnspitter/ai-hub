@@ -31,3 +31,19 @@ describe("composer.quote (#752)", () => {
 		expect(quote?.command(contextOf({ scope: "c1" }))).toBeNull();
 	});
 });
+
+describe("message.toggleAnswer", () => {
+	const toggle = composerActions.find((a) => a.id === "message.toggleAnswer");
+
+	it("flips the draft's 'reply without answering' (#271)", () => {
+		expect(toggle?.where).toBe("composer-ask");
+		expect(toggle?.command(contextOf({ scope: "c1", withoutAnswer: "false" }))).toMatchObject({
+			type: "change_draft",
+			payload: { scope: "c1", change: { withoutAnswer: true } },
+		});
+		expect(toggle?.command(contextOf({ scope: "c1", withoutAnswer: "true" }))).toMatchObject({
+			payload: { change: { withoutAnswer: false } },
+		});
+		expect(toggle?.command(contextOf({}))).toBeNull();
+	});
+});
