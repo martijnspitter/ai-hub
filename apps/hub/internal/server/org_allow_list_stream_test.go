@@ -50,8 +50,10 @@ func TestOnlyAdminsReceiveTheAllowListsEvent(t *testing.T) {
 	base, _ := startServerOn(t, true, databaseURL)
 	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false) // the first person is an admin
 	_, carolMe := signIn(t, base, "carol@acme.test", "Carol", false)
-	tokens := map[string]string{"anna": devToken(t, base, "anna@acme.test", "Anna"), "bob": devToken(t, base, "bob@acme.test", "Bob"),
-		"carol": devToken(t, base, "carol@acme.test", "Carol")}
+	tokens := map[string]string{
+		"anna": devToken(t, base, "anna@acme.test", "Anna"), "bob": devToken(t, base, "bob@acme.test", "Bob"),
+		"carol": devToken(t, base, "carol@acme.test", "Carol"),
+	}
 	tokens["anna's agent"] = agentToken(t, base, tokens["anna"])
 	tokens["bob's agent"] = agentToken(t, base, tokens["bob"])
 	if r, _ := anna.SetUserRoleWithResponse(ctx, carolMe.User.Id, &client.SetUserRoleParams{IdempotencyKey: key()},
