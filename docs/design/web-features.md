@@ -593,7 +593,7 @@ its state); a command's `reference` argument (#732) does not offer commits. *Vie
 so `⌘K` offers "View the diff of this commit" while the tag is under the pointer or has focus) runs `get_commit_diff` (`GetCommitDiffCommand`, `features/pull-request-diffs`: same payload,
 same then-open and same notices as a pull request's; the problems `commit_not_in_thread` and `invalid_commit_link` have their own words). The diff view needs nothing for a commit: one
 version, so no switcher and no "Compare with". Once the hub stores the diff, `artifact.posted` is one of `threadOverviewEventTypes`, so the Overview is read again and the tag gets its
-title (`useThreadReferenceStates` reads again, after a pause, for an event that can change the Overview, also when the panel is not shown). Tests: `e2e/commit-diffs.spec.ts` (the tag and
+title (`useThreadReferenceStates` reads again, after a pause, for an event that can change the Overview while a commit of the thread has no title, also when the panel is not shown). Tests: `e2e/commit-diffs.spec.ts` (the tag and
 its title, short and full sha, the panel with no switcher, each refusal, "Open connections", `⌘K`, a phone), the workshop's `reference-tags: commit` and `commit-phone` shots.
 
 ## scheduled-messages
