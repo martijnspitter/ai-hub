@@ -5,6 +5,7 @@ import { ConnectionsView } from "@/features/connections";
 import { HubCommandsSettingsView } from "@/features/hub-commands";
 import { MembersView } from "@/features/members";
 import { NotificationsToggleView, PushToggleView } from "@/features/notifications";
+import { OrgSettingsView } from "@/features/org";
 import { PlacementsView } from "@/features/placements";
 import { AgentProfileEditorView } from "@/features/profiles";
 import { ReposSettingsView } from "@/features/repos";
@@ -44,6 +45,7 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 			{viewModel.status === "ready" && viewModel.section === "commands" && (
 				<HubCommandsSettingsView />
 			)}
+			{viewModel.status === "ready" && viewModel.section === "org" && <OrgSettingsView />}
 			{viewModel.status === "ready" && viewModel.section === "members" && <MembersView />}
 			{viewModel.status === "ready" && viewModel.section === "connections" && <ConnectionsView />}
 			{viewModel.status === "ready" && viewModel.section === "about" && <ServerInfoView />}

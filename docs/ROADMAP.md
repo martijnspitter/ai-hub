@@ -480,11 +480,11 @@ from the `user.*` events, `g b`, admins only) are done, see M3):
 ### D3 · Onboarding (parked)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,
 the Get started checklist) done (#260). Left, each starting with an ADR:
-- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the web part (S2c, #372) is not built yet;
+- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited), and the web part (S2c, #372): Settings → Hub → **Org** (`/settings/org`, `g j`, admins) with the name, the two lists as chips, each setting's source, the read-only state when the environment sets the list, the people who no longer match and the hub's refusals with their hints; the Org's name on the login page, in the sidebar and as the Hub group's title in Settings, live from `org.*`;
 - S3: invite links (#262);
 - S4: the `/setup` wizard (#263).
 
-All three are parked by the owner (`priority/later`).
+S3 and S4 are parked by the owner (`priority/later`); S2 was taken up again once the shared instance ran (round 20).
 
 S5, one command and proof (#797, round 16 of #227, the owner's ask, Dec 16): **Done** (Dec 19: the owner confirmed it works
 end to end on `v0.1.1`, after the fixes a new developer's first runs turned up: #814 a thread whose repo the machine can't

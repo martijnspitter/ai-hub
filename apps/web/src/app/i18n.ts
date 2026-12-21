@@ -38,6 +38,8 @@ import { en as notifications } from "@/features/notifications/i18n/en";
 import { en as onboarding } from "@/features/onboarding/i18n/en";
 import { en as onboardingProof } from "@/features/onboarding-proof/i18n/en";
 import { en as onboardingSpecimens } from "@/features/onboarding-specimens/i18n/en";
+import { en as org } from "@/features/org/i18n/en";
+import { en as orgSpecimens } from "@/features/org-specimens/i18n/en";
 import { en as placements } from "@/features/placements/i18n/en";
 import { en as profiles } from "@/features/profiles/i18n/en";
 import { en as pullRequestDiffs } from "@/features/pull-request-diffs/i18n/en";
@@ -88,6 +90,8 @@ export const translations = mergeTranslations(
 	notices,
 	notifications,
 	onboarding,
+	org,
+	orgSpecimens,
 	profiles,
 	extensions,
 	hubCommands,
