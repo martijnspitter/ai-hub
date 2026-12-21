@@ -91,6 +91,9 @@ function continueCommand(listItem: NodeType) {
 /** The keys of decision 6 that are about `↵`, and the offer of a pasted log. */
 function keysAndPaste(callbacks: () => RichCallbacks) {
 	let plainUntil = 0;
+	// On iOS the view lets the browser handle `↵` first and, if nothing changed, hands `handleKeyDown` a synthetic `↵` with no
+	// modifiers 200 ms later: `⇧↵` of a hardware keyboard would send. The real key press is seen here.
+	let lastEnter = { shift: false, at: 0 };
 	const mac = isMacPlatform();
 
 	return $prose((ctx) => {
@@ -152,6 +155,12 @@ function keysAndPaste(callbacks: () => RichCallbacks) {
 				},
 			}),
 			props: {
+				handleDOMEvents: {
+					keydown: (_view, event) => {
+						if (event.key === "Enter") lastEnter = { shift: event.shiftKey, at: Date.now() };
+						return false;
+					},
+				},
 				handleKeyDown: (view, event) => {
 					if (callbacks().onKeyDownCapture(event)) {
 						event.preventDefault();
@@ -171,14 +180,17 @@ function keysAndPaste(callbacks: () => RichCallbacks) {
 						}
 					}
 					if (event.key !== "Enter" || event.altKey) return false;
+					const shift =
+						event.shiftKey ||
+						(event.shiftKey === undefined && lastEnter.shift && Date.now() - lastEnter.at < 1000);
 					// `⌘⇧↵` is the action of Send later: the key listener of the app takes it.
-					if (mod && event.shiftKey) return false;
+					if (mod && shift) return false;
 					if (mod) {
 						event.preventDefault();
 						callbacks().onSubmit();
 						return true;
 					}
-					if (event.shiftKey) {
+					if (shift) {
 						event.preventDefault();
 						return continueBlock(view.state, view.dispatch, view);
 					}

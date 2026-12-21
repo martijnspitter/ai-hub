@@ -372,7 +372,7 @@ test("keys and ⌘K format the selection through one command: bold, a list, and 
 	expect(bodyOf(posts)).toBe("- one");
 });
 
-test("Mention someone (⌘K) starts a mention in the field and puts the caret there; a quote lands as a quote", async ({
+test("Mention someone (⌘K) starts a mention in the field and puts the caret there", async ({
 	page,
 }) => {
 	await setup(page);

@@ -199,7 +199,7 @@ export function useComposer({
 	const sendMenu = useSendLaterMenu(later);
 
 	// The editor asks first on every key: the open suggestions take the arrows, `↵`, `Tab` and `Esc`. `↵` itself sends
-	// (`onSubmit`), the editor knows when it is a new line or composition instead.
+	// (`onSend`); the editor knows when it is a new line or a composition instead.
 	const onKeyDownCapture = (event: KeyboardEvent): boolean => {
 		if (event.isComposing || event.keyCode === 229) {
 			return false;
