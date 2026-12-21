@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { contextOf } from "@/core/actions/action";
 import { withThenOpen } from "@/core/commands/then-open";
+import { toSendContext } from "@/features/composer";
 import { CreateDirectConversationCommand } from "../../commands/create-direct-conversation.command";
 import { PostDirectMessageCommand } from "../../commands/post-direct-message.command";
 import { PostMessageCommand } from "../../commands/post-message.command";
 import { ReplyToThreadCommand } from "../../commands/reply-to-thread.command";
-import { toSendContext } from "../../services/send-context.mapper";
+
 import { messageActions } from "../message.action";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
@@ -180,19 +181,6 @@ describe("message.send answering an ask", () => {
 });
 
 describe("the other message actions", () => {
-	it("message.toggleAnswer flips the draft's 'reply without answering' (#271)", () => {
-		const toggle = action("message.toggleAnswer");
-		expect(toggle.where).toBe("composer-ask");
-		expect(toggle.command(contextOf({ scope: "c1", withoutAnswer: "false" }))).toMatchObject({
-			type: "change_draft",
-			payload: { scope: "c1", change: { withoutAnswer: true } },
-		});
-		expect(toggle.command(contextOf({ scope: "c1", withoutAnswer: "true" }))).toMatchObject({
-			payload: { change: { withoutAnswer: false } },
-		});
-		expect(toggle.command(contextOf({}))).toBeNull();
-	});
-
 	it("discard drops a pending message", () => {
 		expect(action("message.discard").command(contextOf({ clientId: "key-1" }))).toMatchObject({
 			type: "discard_pending_message",
