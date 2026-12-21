@@ -166,7 +166,13 @@ test("following a thread: m and f are keys, its replies arrive in the inbox", as
 
 	// A reply in a thread you follow arrives in the inbox as a "follow" item.
 	await page.getByRole("link", { name: "Leave" }).click();
+	// The inbox's first read comes before the events: one that lands while it is in flight is overwritten by it (it failed
+	// both attempts under four CI workers, #869).
+	const inboxRead = page.waitForResponse(
+		(response) => new URL(response.url()).pathname === "/v1/inbox",
+	);
 	await page.goto("/inbox");
+	await inboxRead;
 	stream.publish(
 		messagePosted(2, reply),
 		inboxEvent(3, "inbox.item_created", {

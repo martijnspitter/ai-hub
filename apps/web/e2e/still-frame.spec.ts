@@ -6,8 +6,10 @@ import { expect, type Locator, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
+	auditEvent,
 	channel,
 	message,
+	mockAuditLog,
 	mockChannels,
 	mockChannelThreads,
 	mockLiveEventStream,
@@ -205,9 +207,18 @@ test("the keys still scroll a pane: PageUp, PageDown and the arrows in the threa
 	expect(await restingTop(messages)).toBeGreaterThan(down);
 
 	// A page (not a thread) scrolls in the shell's own scroll area.
-	await page.goto("/workshop");
+	// One that renders fast (the workshop's 169 specimens took over 30 s under CI's four workers, #869): a long audit log.
+	await mockAuditLog(
+		page,
+		Array.from({ length: 40 }, (_, index) =>
+			auditEvent(index + 1, "user.role_changed", { user_id: "usr_bob", role: "admin" }),
+		),
+		{ pageSize: 40 },
+	);
+	await page.goto("/settings/audit");
 	const main = page.getByRole("main").locator(":scope > div > [data-scroll-viewport]");
-	await page.getByRole("heading", { level: 1, name: "Component workshop" }).click();
+	await expect(page.getByTestId("audit-entry")).toHaveCount(40);
+	await page.getByRole("heading", { level: 1, name: "Audit log" }).click();
 	await page.keyboard.press("PageDown");
 	const paged = await restingTop(main);
 	expect(paged).toBeGreaterThan(200);
