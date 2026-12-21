@@ -2261,6 +2261,10 @@ export interface paths {
          *     A `failed` one says why in `reason`: a short sentence of the daemon's own (the extension's folder isn't linked on
          *     this machine, the prompt file is missing, the turn failed). Never a path, a prompt's text or the turn's output.
          *     Reporting again changes nothing. Agent tokens only, never a session token.
+         *
+         *     Only the runner that took the invocation (`CommandInvocation.runner_id`, from `start_command_invocation`) ends it:
+         *     another runner's token, or a token of no runner, gets 403 `invocation_of_another_runner`. That is how a daemon that
+         *     starts again ends the runs its previous process left `running` (#848) without touching those of another machine.
          */
         post: operations["finish_command_invocation"];
         delete?: never;
@@ -5985,6 +5989,11 @@ export interface components {
             output?: components["schemas"]["CommandOutput"];
             /** @description The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one. */
             result_message_id?: string;
+            /**
+             * @description The runner (`run_…`) whose daemon took it (`start_command_invocation`), and the only one that may end it
+             *     (`finish_command_invocation`). Absent while it is `queued`, and when it was taken with a token of no runner.
+             */
+            runner_id?: string;
         };
         /**
          * @description `queued` until the daemon on the agent's runner takes it, `running` while its turn runs, then `done` or `failed`.
