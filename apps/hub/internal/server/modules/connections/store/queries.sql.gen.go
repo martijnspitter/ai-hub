@@ -321,6 +321,15 @@ func (q *Queries) DeleteLinearCommentsOfMessage(ctx context.Context, messageID s
 	return err
 }
 
+const deleteMessageCommitReferences = `-- name: DeleteMessageCommitReferences :exec
+DELETE FROM thread_commit_references WHERE message_id = $1
+`
+
+func (q *Queries) DeleteMessageCommitReferences(ctx context.Context, messageID string) error {
+	_, err := q.db.Exec(ctx, deleteMessageCommitReferences, messageID)
+	return err
+}
+
 const deleteMessageReferences = `-- name: DeleteMessageReferences :exec
 DELETE FROM thread_references WHERE message_id = $1
 `
@@ -503,6 +512,27 @@ type InsertLinearCommentParams struct {
 
 func (q *Queries) InsertLinearComment(ctx context.Context, arg InsertLinearCommentParams) error {
 	_, err := q.db.Exec(ctx, insertLinearComment, arg.CommentID, arg.ThreadID, arg.MessageID)
+	return err
+}
+
+const insertThreadCommitReference = `-- name: InsertThreadCommitReference :exec
+INSERT INTO thread_commit_references (thread_id, message_id, repo_key, sha) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING
+`
+
+type InsertThreadCommitReferenceParams struct {
+	ThreadID  string
+	MessageID string
+	RepoKey   string
+	Sha       string
+}
+
+func (q *Queries) InsertThreadCommitReference(ctx context.Context, arg InsertThreadCommitReferenceParams) error {
+	_, err := q.db.Exec(ctx, insertThreadCommitReference,
+		arg.ThreadID,
+		arg.MessageID,
+		arg.RepoKey,
+		arg.Sha,
+	)
 	return err
 }
 
@@ -1223,6 +1253,30 @@ func (q *Queries) ThreadMentionsLinear(ctx context.Context, arg ThreadMentionsLi
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const threadReferencesCommit = `-- name: ThreadReferencesCommit :one
+SELECT EXISTS (
+    SELECT 1 FROM thread_commit_references
+    WHERE thread_id = $1::text AND repo_key = $2::text
+      AND (starts_with(sha, $3::text) OR starts_with($3::text, sha))
+)::boolean AS referenced
+`
+
+type ThreadReferencesCommitParams struct {
+	Thread string
+	Key    string
+	Sha    string
+}
+
+// Whether a message of a thread names a commit by its URL (#850): the same commit when one sha is the start of the other (7 characters
+// at least, which the caller checked), so a short link opens what a message wrote in full and the other way round. Who may read the
+// thread is the caller's to check.
+func (q *Queries) ThreadReferencesCommit(ctx context.Context, arg ThreadReferencesCommitParams) (bool, error) {
+	row := q.db.QueryRow(ctx, threadReferencesCommit, arg.Thread, arg.Key, arg.Sha)
+	var referenced bool
+	err := row.Scan(&referenced)
+	return referenced, err
 }
 
 const threadReferencesPullRequest = `-- name: ThreadReferencesPullRequest :one

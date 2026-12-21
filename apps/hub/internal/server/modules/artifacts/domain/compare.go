@@ -90,7 +90,7 @@ func (c GitHubComparison) Followed() bool { return c.Status == "ahead" || c.Stat
 // the same secret guard per file). label is how the earlier version is called ("v1") in the name. It lists the first MaxGitHubFiles files; of more
 // the diff says that some are not listed (at least one more: GitHub's compare gives no total).
 func BuildComparisonDiff(pr GitHubPullRequest, plan ComparePlan, label string, files []GitHubFile, scan SecretScanner) GitHubDiff {
-	b := &ghBuilder{pr: pr, scan: scan}
+	b := &ghBuilder{scan: scan}
 	b.filesURL = "https://github.com/" + pr.Repo + "/compare/" + plan.FromSHA + "..." + plan.ToSHA
 	for _, f := range files[:min(len(files), MaxGitHubFiles)] {
 		b.add(f)
@@ -123,7 +123,7 @@ func BuildComparisonDiff(pr GitHubPullRequest, plan ComparePlan, label string, f
 	if omitted := len(files) - len(b.files); omitted > 0 {
 		d.Omitted = &DiffOmitted{Files: omitted, URL: b.filesURL}
 	}
-	return GitHubDiff{Content: d, Withheld: b.withheld, Name: comparisonName(label, pr)}
+	return GitHubDiff{Content: d, Withheld: b.withheld, Name: comparisonName(label, pr), Revision: plan.ToSHA}
 }
 
 // comparisonName is the artifact's name: "Changes since v1 (acme/web-app#812)", in 80 characters.

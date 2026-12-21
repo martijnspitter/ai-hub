@@ -17,11 +17,17 @@ func TestRenderOverviewGolden(t *testing.T) {
 	anna := client.Actor{Type: "user", Id: "usr_anna", Handle: "anna", DisplayName: "Anna"}
 	annas := client.Actor{Type: "agent", Id: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}
 	title, done, blocked := "agent CLI", "ready", "blocked"
+	commitTitle, commitDiff := "Retry with capped backoff", "art_01jd7k6n9fexbr5q2w8y3zt4hc"
 	o := client.ThreadOverview{
 		ThreadId: "msg_1", State: "open",
-		Agents:       []client.AgentActivity{{Agent: annas, State: client.AgentActivityStateWorking, Since: now.Add(-5 * time.Minute)}},
-		WaitingOn:    []client.ThreadWaitingOn{{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", State: "open", Who: []client.Actor{anna}, Since: now.Add(-3 * time.Hour)}, {Kind: "handoff", Id: "hnd_1", Title: "Add the column", State: "requested", Who: []client.Actor{}, Since: now.Add(-time.Hour)}},
-		References:   []client.ThreadReference{{Kind: "pull_request", Label: "acme/web-app#42", State: "merged", Title: &title}, {Kind: "either", Label: "acme/web-app#9", State: "unknown"}},
+		Agents:    []client.AgentActivity{{Agent: annas, State: client.AgentActivityStateWorking, Since: now.Add(-5 * time.Minute)}},
+		WaitingOn: []client.ThreadWaitingOn{{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", State: "open", Who: []client.Actor{anna}, Since: now.Add(-3 * time.Hour)}, {Kind: "handoff", Id: "hnd_1", Title: "Add the column", State: "requested", Who: []client.Actor{}, Since: now.Add(-time.Hour)}},
+		References: []client.ThreadReference{
+			{Kind: "pull_request", Label: "acme/web-app#42", State: "merged", Title: &title},
+			{Kind: "either", Label: "acme/web-app#9", State: "unknown"},
+			{Kind: "commit", Label: "acme/web-app@4e1c9d2", State: "unknown", Title: &commitTitle, DiffArtifactId: &commitDiff},
+			{Kind: "commit", Label: "acme/web-app@bbbbbbb", State: "unknown"},
+		},
 		Participants: []client.Actor{anna, annas},
 		Topics: client.ThreadTopics{
 			Counts: client.ThreadTopicCounts{Total: 4, Done: 1, InProgress: 1, NotStarted: 1, Waiting: 1},
@@ -80,6 +86,8 @@ Waiting on:
 Pull requests and issues:
   acme/web-app#42 merged agent CLI
   acme/web-app#9 state unknown
+  acme/web-app@4e1c9d2 commit, diff art_01jd7k6n9fexbr5q2w8y3zt4hc Retry with capped backoff
+  acme/web-app@bbbbbbb commit, diff not opened yet (hub diff open msg_1 acme/web-app@bbbbbbb)
 Participants: @anna @anna/agent
 Activity (newest first):
   30m ago  overview set blocked by @anna/agent: Show where a thread stands

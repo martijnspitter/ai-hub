@@ -448,12 +448,15 @@ func TestAHubThatHadMessagesBeforeLinkedItemsReplaysThemOnce(t *testing.T) {
 	ctx := context.Background()
 	w := newConnectionsWorld(t, true)
 	createChannel(t, w.anna, "dev")
-	post(t, w.anna, "dev", "Look at acme/web-app#812")
-	if w.count(t, `SELECT count(*) FROM thread_references`) != 1 {
+	post(t, w.anna, "dev", "Look at acme/web-app#812 and https://github.com/acme/web-app/commit/4e1c9d2")
+	if w.count(t, `SELECT count(*) FROM thread_references`) != 1 || w.count(t, `SELECT count(*) FROM thread_commit_references`) != 1 {
 		t.Fatal("the message was not indexed")
 	}
 	// What an upgrade finds: the log has the message, the new tables don't.
 	if _, err := w.pool.Exec(ctx, `DELETE FROM thread_references`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.pool.Exec(ctx, `DELETE FROM thread_commit_references`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.pool.Exec(ctx, `UPDATE linked_items_backfill SET done = false`); err != nil {
@@ -461,7 +464,8 @@ func TestAHubThatHadMessagesBeforeLinkedItemsReplaysThemOnce(t *testing.T) {
 	}
 	databaseURL := w.pool.Config().ConnString()
 	startServerOptions(t, true, databaseURL, func(*config.Config) {})
-	if w.count(t, `SELECT count(*) FROM thread_references`) != 1 || w.count(t, `SELECT count(*) FROM linked_items_backfill WHERE done`) != 1 {
+	if w.count(t, `SELECT count(*) FROM thread_references`) != 1 || w.count(t, `SELECT count(*) FROM thread_commit_references`) != 1 ||
+		w.count(t, `SELECT count(*) FROM linked_items_backfill WHERE done`) != 1 {
 		t.Fatal("the first start did not replay the log into the new read models")
 	}
 }

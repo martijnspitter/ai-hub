@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,5 +216,71 @@ func TestLiveStateBeatsACardAndABranchLinksItsPullRequest(t *testing.T) {
 	// A card's state keeps its source when the connection knows nothing.
 	if g := withLiveState(refs[1:2], nil)[0]; g.Source != SourceCard {
 		t.Errorf("a card's state: %+v", g)
+	}
+}
+
+// Commits (#850): a commit named by its GitHub URL is a reference of kind commit, with no state; once the hub opened its diff it has the
+// commit's first line and the artifact.
+
+const fullSHA = "4e1c9d2a7b8f0123456789abcdef0123456789ab"
+
+func TestACommitNamedByItsURLIsAReferenceWithoutAStateOrANumber(t *testing.T) {
+	o := Derive(Input{Thread: Thread{ID: "msg_1", State: "open", Repo: "github.com/acme/web-app", Messages: []Message{
+		{ID: "msg_1", Author: anna, Body: "fixed in https://github.com/acme/web-app/commit/4E1C9D2 and acme/web-app#42", CreatedAt: at(1)},
+		{ID: "msg_2", Author: annas, Body: "the same, in full: https://github.com/acme/web-app/commit/" + fullSHA + " and the PR's own https://github.com/acme/web-app/pull/42/commits/bbbbbbb", CreatedAt: at(2)},
+		{ID: "msg_3", Author: bob, Body: "a bare sha 1234567 and `https://github.com/acme/web-app/commit/ccccccc` are no references", CreatedAt: at(3)},
+		{ID: "msg_4", Author: bob, Body: "gone https://github.com/acme/web-app/commit/ddddddd", CreatedAt: at(4), Deleted: true},
+	}}}, 20)
+	var labels []string
+	for _, r := range o.References {
+		labels = append(labels, r.Label)
+	}
+	if len(o.References) != 3 || labels[0] != "acme/web-app#42" || labels[1] != "acme/web-app@4e1c9d2" || labels[2] != "acme/web-app@bbbbbbb" {
+		t.Fatalf("references (one commit written short and in full is one; in a message the commits follow the pull requests and issues): %v", labels)
+	}
+	c := o.References[1]
+	if c.Kind != KindCommit || c.Number != 0 || c.State != StateUnknown || c.Source != "" || c.SHA != "4e1c9d2" || c.MessageID != "msg_1" || c.LinkedBy != LinkedByMessage ||
+		c.URL != "https://github.com/acme/web-app/commit/4e1c9d2" || c.Title != "" || c.DiffArtifactID != "" {
+		t.Errorf("a commit: %+v", c)
+	}
+	for _, topic := range o.Topics.Items {
+		if topic.Kind == TopicReference && strings.Contains(topic.Title, "@") {
+			t.Errorf("a commit has no state to count: %+v", topic)
+		}
+	}
+	linked := 0
+	for _, e := range o.Activity {
+		if e.Type == EntryReferenceLinked {
+			linked++
+		}
+	}
+	if linked != 3 {
+		t.Errorf("each reference is linked once: %+v", o.Activity)
+	}
+	if keys := referenceKeys(Thread{Messages: []Message{{ID: "msg_1", Body: "https://github.com/acme/web-app/commit/4e1c9d2 acme/web-app#42"}}}); len(keys) != 1 || keys[0] != "acme/web-app#42" {
+		t.Errorf("the connection is asked for the keys of pull requests and issues only: %v", keys)
+	}
+}
+
+func TestAnOpenedCommitHasItsTitleItsFullShaAndItsDiff(t *testing.T) {
+	in := Input{Thread: Thread{ID: "msg_1", State: "open", Messages: []Message{
+		{ID: "msg_1", Author: anna, Body: "https://github.com/acme/web-app/commit/4e1c9d2 and https://github.com/Acme/Web-App/commit/bbbbbbb and https://github.com/acme/web-app/commit/ccccccc", CreatedAt: at(1)},
+	}}, Commits: []CommitInfo{
+		{ArtifactID: "art_1", RepoKey: "acme/web-app", SHA: fullSHA, Name: "Retry with capped backoff"},
+		{ArtifactID: "art_2", RepoKey: "acme/web-app", SHA: "bbbbbbb0000000000000000000000000000000bb", Name: "acme/web-app@bbbbbbb"}, // its first line was withheld
+		{ArtifactID: "art_3", RepoKey: "acme/other", SHA: "ccccccc0000000000000000000000000000000cc", Name: "Another repo's commit"},
+	}}
+	o := Derive(in, 20)
+	if len(o.References) != 3 {
+		t.Fatalf("%+v", o.References)
+	}
+	if r := o.References[0]; r.Title != "Retry with capped backoff" || r.SHA != fullSHA || r.DiffArtifactID != "art_1" || r.Label != "acme/web-app@4e1c9d2" {
+		t.Errorf("an opened commit: %+v", r)
+	}
+	if r := o.References[1]; r.Title != "" || r.SHA != "bbbbbbb0000000000000000000000000000000bb" || r.DiffArtifactID != "art_2" {
+		t.Errorf("a withheld first line is no title: %+v", r)
+	}
+	if r := o.References[2]; r.Title != "" || r.SHA != "ccccccc" || r.DiffArtifactID != "" {
+		t.Errorf("a commit of another repo is not this one: %+v", r)
 	}
 }

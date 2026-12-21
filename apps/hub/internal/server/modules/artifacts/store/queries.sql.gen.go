@@ -132,6 +132,43 @@ func (q *Queries) ArtifactsByIDs(ctx context.Context, ids []string) ([]Artifact,
 	return items, nil
 }
 
+const commitDiffsOfThread = `-- name: CommitDiffsOfThread :many
+SELECT id, name, source, revision FROM artifacts WHERE thread_id = $1 AND starts_with(source, 'commit:') AND withdrawn_at IS NULL ORDER BY id
+`
+
+type CommitDiffsOfThreadRow struct {
+	ID       string
+	Name     string
+	Source   string
+	Revision string
+}
+
+// The diffs of commits a thread holds that are not withdrawn (#850), oldest first: the Overview shows their title and links their diff.
+func (q *Queries) CommitDiffsOfThread(ctx context.Context, threadID string) ([]CommitDiffsOfThreadRow, error) {
+	rows, err := q.db.Query(ctx, commitDiffsOfThread, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CommitDiffsOfThreadRow
+	for rows.Next() {
+		var i CommitDiffsOfThreadRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Source,
+			&i.Revision,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const comparisonOf = `-- name: ComparisonOf :one
 SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at, source, revision, compare_from, compare_to FROM artifacts WHERE compare_from = $1 AND compare_to = $2 AND withdrawn_at IS NULL
 `
@@ -222,6 +259,40 @@ type LatestOfSourceParams struct {
 // The newest diff of a source (a pull request) a thread holds that is not withdrawn: what a thread opens again, and what a push supersedes.
 func (q *Queries) LatestOfSource(ctx context.Context, arg LatestOfSourceParams) (Artifact, error) {
 	row := q.db.QueryRow(ctx, latestOfSource, arg.ThreadID, arg.Source)
+	var i Artifact
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.ThreadID,
+		&i.AuthorID,
+		&i.Name,
+		&i.Rationale,
+		&i.MediaType,
+		&i.Size,
+		&i.Sha256,
+		&i.Supersedes,
+		&i.WithdrawnAt,
+		&i.CreatedAt,
+		&i.Source,
+		&i.Revision,
+		&i.CompareFrom,
+		&i.CompareTo,
+	)
+	return i, err
+}
+
+const latestOfSourcePrefix = `-- name: LatestOfSourcePrefix :one
+SELECT id, kind, thread_id, author_id, name, rationale, media_type, size, sha256, supersedes, withdrawn_at, created_at, source, revision, compare_from, compare_to FROM artifacts WHERE thread_id = $1 AND starts_with(source, $2::text) AND withdrawn_at IS NULL ORDER BY id DESC LIMIT 1
+`
+
+type LatestOfSourcePrefixParams struct {
+	ThreadID string
+	Prefix   string
+}
+
+// The newest diff a thread holds whose source starts with prefix and is not withdrawn: a commit's, by the sha a link wrote, short or full (#850).
+func (q *Queries) LatestOfSourcePrefix(ctx context.Context, arg LatestOfSourcePrefixParams) (Artifact, error) {
+	row := q.db.QueryRow(ctx, latestOfSourcePrefix, arg.ThreadID, arg.Prefix)
 	var i Artifact
 	err := row.Scan(
 		&i.ID,

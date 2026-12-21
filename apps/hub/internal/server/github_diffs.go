@@ -24,6 +24,16 @@ func (g githubDiffs) FetchPullRequest(ctx context.Context, ref artifactsapp.Pull
 	return artifactsapp.PullRequestFetch{PullRequest: pr, Files: files}, err
 }
 
+func (g githubDiffs) ResolveCommit(ctx context.Context, threadID, link string) (artifactsapp.CommitRef, error) {
+	repo, sha, err := g.connections.CommitOfLink(ctx, threadID, link)
+	return artifactsapp.CommitRef{Repo: repo, SHA: sha}, err
+}
+
+func (g githubDiffs) FetchCommit(ctx context.Context, ref artifactsapp.CommitRef) (artifactsapp.CommitFetch, error) {
+	commit, files, total, err := g.connections.CommitFiles(ctx, ref.Repo, ref.SHA)
+	return artifactsapp.CommitFetch{Commit: commit, Files: files, Total: total}, err
+}
+
 func (g githubDiffs) CompareCommits(ctx context.Context, ref artifactsapp.PullRequestRef, base, head string) (artifactsapp.ComparisonFetch, error) {
 	pr, comparison, err := g.connections.CompareCommits(ctx, ref.Repo, ref.Number, base, head)
 	return artifactsapp.ComparisonFetch{PullRequest: pr, Comparison: comparison}, err

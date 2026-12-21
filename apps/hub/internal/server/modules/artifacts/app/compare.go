@@ -64,7 +64,7 @@ func (s *Service) CompareVersions(ctx context.Context, a auth.Actor, toID, fromI
 	if err != nil {
 		return Detail{}, err
 	}
-	id, err := s.keepFetchedAs(ctx, gd, write{
+	id, err := s.keepFetchedAs(ctx, githubDiffCommand, gd, write{
 		threadID: to.ThreadID, scope: scope, compareFrom: from.ID, compareTo: to.ID, withheldSource: domain.SourceKey(pr.Repo, pr.Number),
 	})
 	if err != nil {
