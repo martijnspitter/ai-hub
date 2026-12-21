@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { OrgNameView } from "@/features/org";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
@@ -27,7 +28,7 @@ export function SettingsSidebarView() {
 						>
 							<NavRow level={0} className="py-1 text-xs">
 								<h2 id={`settings-group-${group.id}`} className="font-medium">
-									{group.title}
+									{group.id === "hub" ? <OrgNameView fallback={group.title} /> : group.title}
 								</h2>
 							</NavRow>
 							{group.items.map((item) => (

@@ -1,0 +1,55 @@
+// English copy of the org feature (Settings → Hub → Org, ADR-0035). Merged into the app bundle in app/i18n.ts.
+export const en = {
+	"org.settings.title": "Organisation",
+	"org.settings.description": "The name of this hub's organisation, and who may sign in to it.",
+	"org.loading": "Reading the organisation's settings…",
+	"org.failed": "Couldn't read the organisation's settings.",
+	"org.name.label": "Name",
+	"org.name.hint": "Shown on the sign-in page and in the sidebar. 1 to 60 characters.",
+	"org.name.placeholder": "Acme",
+	"org.name.empty": "A name needs at least one character.",
+	"org.name.tooLong": "A name is at most 60 characters.",
+	"org.source.env": "Set by the server's environment",
+	"org.source.database": "Set here",
+	"org.source.default": "Not set",
+	"org.joining.title": "Who may join",
+	"org.joining.description":
+		"A person signs in with an email address that matches a domain or an email below. Removing one signs nobody out: their next sign-in is refused.",
+	"org.domains.label": "Allowed email domains",
+	"org.domains.hint": "Everyone with an address at one of these domains may join.",
+	"org.domains.empty": "No domain",
+	"org.domains.inputLabel": "Add an allowed email domain",
+	"org.domains.placeholder": "acme.test",
+	"org.domains.add": "Add domain",
+	"org.domains.remove": "Remove the domain {value}",
+	"org.domains.invalid": "Use a domain such as acme.test, without the @.",
+	"org.emails.label": "Allowed email addresses",
+	"org.emails.hint": "These addresses may join, also when their domain isn't on the list.",
+	"org.emails.empty": "No address",
+	"org.emails.inputLabel": "Add an allowed email address",
+	"org.emails.placeholder": "carol@partner.test",
+	"org.emails.add": "Add address",
+	"org.emails.remove": "Remove the address {value}",
+	"org.emails.invalid": "Use an address such as carol@partner.test.",
+	"org.locked.note":
+		"Change HUB_ALLOWED_DOMAINS and HUB_ALLOWED_EMAILS and restart the hub to change this list, or unset them to manage it here.",
+	"org.open.notice":
+		"Nothing limits who may join yet: add a domain or an address to limit it. A hub outside dev mode keeps at least one.",
+	"org.unmatched.one": "1 active person no longer matches the list.",
+	"org.unmatched.other": "{count} active people no longer match the list.",
+	"org.unmatched.link": "Open the members",
+	"org.save": "Save",
+	"org.saving": "Saving…",
+	"org.problem.allow_list_empty":
+		"The list can't be empty: anyone with a Google account could join.",
+	"org.problem.allow_list_locks_you_out":
+		"This list would no longer admit your own email, so you couldn't sign in again.",
+	"org.problem.org_setting_env_locked":
+		"The server's environment sets the allow-list, so it can't be changed here.",
+	"org.problem.org_version_mismatch":
+		"The organisation's settings changed somewhere else, so they were read again. Check them and save again.",
+	"org.problem.invalid_org_name": "A name is 1 to 60 characters of plain text.",
+	"org.problem.invalid_allowed_domain": "A domain in the list isn't a domain.",
+	"org.problem.invalid_allowed_email": "An address in the list isn't an email address.",
+	"actions.org.save": "Save the organisation's settings",
+} as const;

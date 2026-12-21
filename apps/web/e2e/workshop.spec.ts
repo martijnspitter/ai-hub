@@ -2,8 +2,8 @@
 
 // The component workshop (#214): every shared component in every state, in light, dark and high contrast. Each theme
 // is checked for what is on the page and screenshotted: against the committed baseline of this platform
-// (`-darwin` from a Mac, `-linux` from CI's ubuntu runner), and into
-// docs/screenshots/214-workshop-*.png with DOC_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
+// (`-darwin` from a Mac, `-linux` from the Playwright image CI and `make e2e-baselines-linux` run in, #845), and into
+// docs/screenshots/214-workshop-*.png with DOC_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records this machine's baselines).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "./fixtures";
@@ -43,6 +43,7 @@ const groupRoots = {
 	onboarding: "#workshop-onboarding",
 	"settings-page": "#workshop-settings-page",
 	machines: "#workshop-machines",
+	org: "#workshop-org",
 	drilldown: "#workshop-drilldown",
 } as const;
 type Group = keyof typeof groupRoots;
@@ -81,9 +82,9 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 		writeFileSync(out, body);
 	}
 	if (process.env.UPDATE_WORKSHOP_BASELINES) {
-		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines. Linux ones come from CI's `screenshots`
-		// artifact: download the run's artifact and copy workshop-baselines/*.png to e2e/workshop.spec.ts-snapshots/*-chromium-linux.png;
-		// the runner's fonts differ from any local Docker image.
+		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this machine's (Darwin) baselines. The Linux ones are made by
+		// `make e2e-baselines-linux` (the Playwright image CI runs in, only the shots that are new or changed): don't
+		// copy them from here.
 		mkdirSync(dirname(info.snapshotPath(name)), { recursive: true });
 		writeFileSync(info.snapshotPath(name), body);
 	}
@@ -1052,6 +1053,66 @@ for (const theme of themes) {
 					await expect(target).toBeVisible();
 					await animationsDone(page);
 					await shoot(target, `workshop-machines-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
+		// Org settings (ADR-0035): the form named, with people who no longer match, with the lists set by the environment,
+		// with no name and no list, with a refused save, and at a phone's width. The hub decides every source and count.
+		test.describe("org", () => {
+			test("the form in each state: sources, read-only lists, the notice, the refusal and the phone's width", async ({
+				page,
+			}) => {
+				await open(page, theme, "org");
+				const specimens = page.locator("#workshop-org");
+				const frame = (name: string) => specimens.locator(`[data-frame="${name}"]`);
+
+				const named = frame("named");
+				await expect(named.getByRole("textbox", { name: "Name" })).toHaveValue("Acme");
+				await expect(named.locator('[data-source="database"]')).toHaveCount(3);
+				await expect(
+					named.getByRole("button", { name: "Remove the domain acme.test" }),
+				).toBeVisible();
+				await expect(named.getByRole("button", { name: "Save" })).toBeDisabled();
+				await expect(named.getByText("no longer match")).toHaveCount(0);
+
+				await expect(frame("unmatched")).toContainText("3 active people no longer match the list.");
+				await expect(
+					frame("unmatched").getByRole("link", { name: "Open the members" }),
+				).toBeVisible();
+
+				const locked = frame("locked");
+				await expect(locked.locator('[data-source="env"]')).toHaveCount(2);
+				await expect(locked).toContainText("Set by the server's environment");
+				await expect(locked.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+				await expect(locked.getByRole("textbox", { name: /^Add an allowed/ })).toHaveCount(0);
+				await expect(locked.getByRole("button", { name: "Save" })).toBeEnabled();
+
+				const unlimited = frame("open");
+				await expect(unlimited.locator('[data-source="default"]')).toHaveCount(3);
+				await expect(unlimited).toContainText("Nothing limits who may join yet");
+
+				const refused = frame("refused");
+				await expect(refused).toContainText("Use a domain such as acme.test, without the @.");
+				await expect(refused.getByRole("alert")).toContainText(
+					"would no longer admit your own email",
+				);
+				await expect(refused.getByRole("alert")).toContainText("Add your own email address");
+
+				const phone = frame("phone");
+				expect((await phone.boundingBox())?.width).toBeLessThanOrEqual(352);
+				await expect(phone.getByRole("textbox", { name: "Name" })).toBeVisible();
+			});
+
+			// One shot per part (the section is taller than the viewport).
+			for (const part of ["forms", "phone"]) {
+				test(`org: the ${part} specimens as they look`, async ({ page }, info) => {
+					await open(page, theme, "org", part);
+					const target = page.locator(`#workshop-org [data-specimen-part="${part}"]`);
+					await target.scrollIntoViewIfNeeded();
+					await expect(target).toBeVisible();
+					await animationsDone(page);
+					await shoot(target, `workshop-org-${part}-${theme}.png`, info);
 				});
 			}
 		});
