@@ -1,6 +1,6 @@
 # ADR-0040: One Markdown editor: rich text on a remark engine, Markdown in and out
 
-- **Status:** Proposed (owner's pick of the variant: Dec 19 2026, ask_01ma6vqxb4fcmaswyaagyqfxp5, "C · Rich text, Markdown in and out"; the engine and the rules below wait for the owner's accept, #820)
+- **Status:** Accepted (the owner approved it Dec 20 2026, ask_01mabz7qt5eagbecb50zrbffvs; the variant was the owner's pick Dec 19 2026, ask_01ma6vqxb4fcmaswyaagyqfxp5, "C · Rich text, Markdown in and out"; #820)
 - **Date:** 2026-12-20
 - **Design ids:** `art_01ma6vqmv0fn7t9m1ftktgzc2g` (C, chosen); A `art_01ma6vqmkjemtr4x9asbfh5rg8` and B `art_01ma6vqmq8es1as6jxf9axw8x1` (not chosen, B is the fallback)
 - **Relates to:** ADR-0001, ADR-0012, ADR-0016, ADR-0018, ADR-0019, ADR-0026, ADR-0033
