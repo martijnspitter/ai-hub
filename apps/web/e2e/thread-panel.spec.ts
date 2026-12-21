@@ -23,7 +23,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
-import { animationsDone, quietPeriod } from "./settle";
+import { animationsDone, quietPeriod, readsSettled } from "./settle";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -348,12 +348,21 @@ test("a failed read says so and tries again", async ({ page }) => {
 	await mockChannels(page, [dev]);
 	await mockChannelThreads(page, dev, [thread(root, 1, reply.created_at)]);
 	await mockThread(page, thread(root, 1, reply.created_at), [root, reply]);
-	await mockThreadOverview(page, "msg_root", () =>
+	const requests = await mockThreadOverview(page, "msg_root", () =>
 		state.failing ? "failed" : overviewOf("msg_root"),
 	);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
 
+	await expect(panel(page).getByText("Couldn't load where this thread stands.")).toBeVisible();
+	// Two reads, and then nothing: the panel's, and the one the thread's link tags make when the panel's has nothing to
+	// show after a pause (#864). Both fail. Wait for the second before the hub recovers: it would otherwise answer the
+	// second one, the panel would fill by itself and "Try again" be gone under a slow runner's click (#869). A read that
+	// repeats (the loop this guards against) is more than two.
+	await expect.poll(() => requests.length).toBe(2);
+	await readsSettled(page);
+	await quietPeriod(page);
+	expect(requests).toHaveLength(2);
 	await expect(panel(page).getByText("Couldn't load where this thread stands.")).toBeVisible();
 	state.failing = false;
 	await panel(page).getByRole("button", { name: "Try again" }).click();
