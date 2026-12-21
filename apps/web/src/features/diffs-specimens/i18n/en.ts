@@ -21,6 +21,6 @@ export const en = {
 	"diffs.specimens.compare":
 		"Comparing (#849): what the push changed since v1, with the picker, the way back to v2 in full and a line on comments",
 	"diffs.specimens.compareProblem":
-		"The hub can't compare: the versions came from a local range, so it hands over the command to post the change by hand",
+		"The hub can't compare: the versions came from a local range, so it hands over the command that sends the change by hand",
 	"diffs.specimens.comparePhone": "On a phone: the comparison, and GitHub unreachable with a retry",
 } as const;
