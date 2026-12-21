@@ -139,15 +139,8 @@ func (s *Service) SetOrg(ctx context.Context, a auth.Actor, idemKey string, ifMa
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
+			// The allow-list's change is scoped to the admins (identityEvents), the name's to everyone.
 			out := identityEvents(events)
-			for i := range out {
-				// The name is public (org-wide); the allow-list holds emails, which only admins see (ADR-0035
-				// decisions 7 and 9): scoped to the acting admin's unit, so no member's stream carries it. Admins
-				// read it from the audit log, which reads by type.
-				if _, ok := events[i].(domain.OrgAllowListChanged); ok {
-					out[i].Scope = auth.ActorScope(a.UserID)
-				}
-			}
 			return eventstore.Decision[string]{Events: out}, nil
 		})
 	if err != nil {

@@ -160,8 +160,13 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 			subject = "user:" + ev.UserID
 		case domain.AgentRegistered:
 			subject = "agent:" + ev.AgentID
-		case domain.OrgNamed, domain.OrgAllowListChanged:
+		case domain.OrgNamed:
 			subject = "org"
+		case domain.OrgAllowListChanged:
+			// The allow-list holds emails, which only admins read (ADR-0035 decisions 5, 7 and 9): no member's and no
+			// agent's stream carries it. The admin audit log reads by type, so it still lists it.
+			out[i] = eventstore.NewEvent{Subject: "org", Scope: domain.ScopeAdmins, Data: e}
+			continue
 		case domain.RepoAdded:
 			subject = "repo:" + ev.RepoID
 		case domain.RepoRemoved:
@@ -500,6 +505,20 @@ func (s *Service) IsAdmin(ctx context.Context, a auth.Actor) (bool, error) {
 	}
 	return u.Role == domain.RoleAdmin, nil
 }
+
+// CanSeeScope reports whether a may see events with the "admins" scope (domain.ScopeAdmins, #860): an admin with a
+// person token, exactly who may call get_org_settings (ADR-0035 decision 5). Their agent may not (ADR-0027). It says no
+// to every other scope; the event stream combines it with the other modules' hooks.
+func (s *Service) CanSeeScope(ctx context.Context, a auth.Actor, scope string) (bool, error) {
+	if scope != domain.ScopeAdmins {
+		return false, nil
+	}
+	return s.IsAdmin(ctx, a)
+}
+
+// ReadScope is the scope an identity event is read under (domain.ReadScope); the event stream asks it for every
+// event, so a stored event follows today's visibility rule, not the one in force when it was written.
+func ReadScope(eventType, stored string) string { return domain.ReadScope(eventType, stored) }
 
 // ListUsers returns a page of people after the cursor (a user id), oldest first.
 func (s *Service) ListUsers(ctx context.Context, after string, limit int) ([]store.User, string, error) {

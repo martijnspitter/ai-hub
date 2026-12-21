@@ -225,21 +225,25 @@ func (h *eventHandlers) frames(ctx context.Context, a auth.Actor, batch []events
 }
 
 // visible keeps the events the actor may see (ADR-0007): scope "org" for everyone, any other scope only when
-// the visibility hook says so.
+// the visibility hook says so. It is the one place every read of the log goes through (the live stream, a replay
+// from a cursor); the hub has no other way to read events as a caller.
 func (h *eventHandlers) visible(ctx context.Context, a auth.Actor, batch []eventstore.Recorded) ([]eventstore.Recorded, error) {
 	out := make([]eventstore.Recorded, 0, len(batch))
 	decided := map[string]bool{}
 	for _, e := range batch {
-		if e.Scope != scopeOrg {
-			ok, seen := decided[e.Scope]
+		// The scope an event is read under, not only the one it was stored with: a rule that hides an event from
+		// someone applies to the ones already in the log too (identity: the allow-list, #860).
+		scope := identityapp.ReadScope(e.Type, e.Scope)
+		if scope != scopeOrg {
+			ok, seen := decided[scope]
 			if !seen {
 				if h.visibility != nil {
 					var err error
-					if ok, err = h.visibility.Visible(ctx, a, e.Scope); err != nil {
-						return nil, fmt.Errorf("visibility of %s: %w", e.Scope, err)
+					if ok, err = h.visibility.Visible(ctx, a, scope); err != nil {
+						return nil, fmt.Errorf("visibility of %s: %w", scope, err)
 					}
 				}
-				decided[e.Scope] = ok
+				decided[scope] = ok
 			}
 			if !ok {
 				continue

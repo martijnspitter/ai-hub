@@ -4961,7 +4961,7 @@ type EventPayloads struct {
 	// OnboardingDismissed The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good.
 	OnboardingDismissed *OnboardingDismissedPayload `json:"onboarding.dismissed,omitempty"`
 
-	// OrgAllowListChanged The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join.
+	// OrgAllowListChanged The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. Only admins receive this event on the event stream (ADR-0035).
 	OrgAllowListChanged *OrgAllowListChangedPayload `json:"org.allow_list_changed,omitempty"`
 
 	// OrgNamed The payload of `org.named` (identity module): records that an admin named the Org.
@@ -6296,7 +6296,7 @@ type Org struct {
 	Name string `json:"name"`
 }
 
-// OrgAllowListChangedPayload The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join.
+// OrgAllowListChangedPayload The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. Only admins receive this event on the event stream (ADR-0035).
 type OrgAllowListChangedPayload struct {
 	BeforeDomains *[]string `json:"before_domains"`
 	BeforeEmails  *[]string `json:"before_emails"`

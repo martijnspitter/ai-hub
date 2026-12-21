@@ -4959,7 +4959,7 @@ type EventPayloads struct {
 	// OnboardingDismissed The payload of `onboarding.dismissed` (onboarding module): records that a person hid their checklist for good.
 	OnboardingDismissed *OnboardingDismissedPayload `json:"onboarding.dismissed,omitempty"`
 
-	// OrgAllowListChanged The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join.
+	// OrgAllowListChanged The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. Only admins receive this event on the event stream (ADR-0035).
 	OrgAllowListChanged *OrgAllowListChangedPayload `json:"org.allow_list_changed,omitempty"`
 
 	// OrgNamed The payload of `org.named` (identity module): records that an admin named the Org.
@@ -6294,7 +6294,7 @@ type Org struct {
 	Name string `json:"name"`
 }
 
-// OrgAllowListChangedPayload The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join.
+// OrgAllowListChangedPayload The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. Only admins receive this event on the event stream (ADR-0035).
 type OrgAllowListChangedPayload struct {
 	BeforeDomains *[]string `json:"before_domains"`
 	BeforeEmails  *[]string `json:"before_emails"`
@@ -13387,6 +13387,11 @@ type ClientInterface interface {
 	// `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
 	// authenticates with the session cookie (`cookieAuth`).
 	//
+	// Some events only admins receive, with a person token: `org.allow_list_changed` carries the allowed domains and
+	// emails, which only admins may read (ADR-0035). A member, and an admin's own agent, never get it, on the live stream
+	// or when catching up from a cursor, whenever it was written. `org.named` reaches everyone. Admins read the same
+	// lists, with what they were before, from `list_audit_log`.
+	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
@@ -17941,6 +17946,11 @@ func (c *Client) ListDirectConversationThreads(ctx context.Context, conversation
 // To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
 // `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
 // authenticates with the session cookie (`cookieAuth`).
+//
+// Some events only admins receive, with a person token: `org.allow_list_changed` carries the allowed domains and
+// emails, which only admins may read (ADR-0035). A member, and an admin's own agent, never get it, on the live stream
+// or when catching up from a cursor, whenever it was written. `org.named` reaches everyone. Admins read the same
+// lists, with what they were before, from `list_audit_log`.
 //
 // Corresponds with GET /events (the `StreamEvents` operationId).
 func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -35172,6 +35182,11 @@ type ClientWithResponsesInterface interface {
 	// `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
 	// authenticates with the session cookie (`cookieAuth`).
 	//
+	// Some events only admins receive, with a person token: `org.allow_list_changed` carries the allowed domains and
+	// emails, which only admins may read (ADR-0035). A member, and an admin's own agent, never get it, on the live stream
+	// or when catching up from a cursor, whenever it was written. `org.named` reaches everyone. Admins read the same
+	// lists, with what they were before, from `list_audit_log`.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
@@ -47895,6 +47910,11 @@ func (c *ClientWithResponses) ListDirectConversationThreadsWithResponse(ctx cont
 // To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
 // `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
 // authenticates with the session cookie (`cookieAuth`).
+//
+// Some events only admins receive, with a person token: `org.allow_list_changed` carries the allowed domains and
+// emails, which only admins may read (ADR-0035). A member, and an admin's own agent, never get it, on the live stream
+// or when catching up from a cursor, whenever it was written. `org.named` reaches everyone. Admins read the same
+// lists, with what they were before, from `list_audit_log`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
