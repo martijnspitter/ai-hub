@@ -46,6 +46,15 @@ type GitHub interface {
 	ResolveCommit(ctx context.Context, threadID, link string) (CommitRef, error)
 	// FetchCommit reads the commit and its files through the org's GitHub App.
 	FetchCommit(ctx context.Context, ref CommitRef) (CommitFetch, error)
+	// CompareCommits reads the pull request and GitHub's compare of two of its commits (#849). Comparison is nil when GitHub no longer has a commit.
+	CompareCommits(ctx context.Context, ref PullRequestRef, base, head string) (ComparisonFetch, error)
+}
+
+// ComparisonFetch is what GitHub answered for a compare of two commits of a pull request: the pull request as the API gives it and the comparison
+// (a JSON object with `status` and `files`); Comparison is nil when GitHub doesn't have a commit (a force-push dropped it).
+type ComparisonFetch struct {
+	PullRequest []byte
+	Comparison  []byte
 }
 
 // CommitRef is a commit of a repo, its sha as a link wrote it: 7 to 40 lower case hex digits.
@@ -121,6 +130,12 @@ func (s *Service) fetchPullRequestDiff(ctx context.Context, pr PullRequestRef) (
 // keepFetched checks a fetched diff like any other and keeps it, as the hub, recorded under operation. scope is empty for a thread the caller
 // didn't name (a push).
 func (s *Service) keepFetched(ctx context.Context, operation, threadID, scope string, gd domain.GitHubDiff, r rule) (string, error) {
+	return s.keepFetchedAs(ctx, operation, gd, write{threadID: threadID, scope: scope, rule: r})
+}
+
+// keepFetchedAs is keepFetched for a write that has more to say (the comparison of two versions, #849): w has where it goes (threadID, scope) and
+// how it relates to what the thread holds; the diff's name, content, source and withheld files are filled in here.
+func (s *Service) keepFetchedAs(ctx context.Context, operation string, gd domain.GitHubDiff, w write) (string, error) {
 	name, _, err := domain.CheckRequest(domain.KindDiff, gd.Name, "")
 	if err != nil {
 		return "", domain.ErrGitHubAnswer
@@ -131,10 +146,11 @@ func (s *Service) keepFetched(ctx context.Context, operation, threadID, scope st
 	}
 	content, err := checkContent(domain.KindDiff, raw, name, "")
 	if err != nil {
-		s.logger.Warn("a diff fetched from GitHub does not pass the checks of a diff", "thread", threadID, "source", gd.Content.Source.Repo, "error", err.Error())
+		s.logger.Warn("a diff fetched from GitHub does not pass the checks of a diff", "thread", w.threadID, "source", gd.Content.Source.Repo, "error", err.Error())
 		return "", domain.ErrGitHubAnswer
 	}
-	w := write{threadID: threadID, scope: scope, kind: domain.KindDiff, name: name, content: content, rule: r, withheld: gd.Withheld, source: gd.Source, revision: gd.Revision}
+	w.kind, w.name, w.content, w.withheld = domain.KindDiff, name, content, gd.Withheld
+	w.source, w.revision = gd.Source, gd.Revision
 	return s.keep(ctx, eventstore.Command{ActorID: eventstore.SystemActor, Operation: operation}, w)
 }
 

@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -159,6 +160,39 @@ type write struct {
 	source, revision      string
 	rule                  rule
 	withheld              []domain.WithheldFile
+	// compareFrom and compareTo make it the comparison of two versions (#849): kept once per pair, in no chain. withheldSource is the pull
+	// request its withheld files belong to.
+	compareFrom, compareTo, withheldSource string
+}
+
+// alreadyKept is what the write's transaction checks, under the thread's lock, before it adds anything: done says there is nothing to add, with the id of
+// what is kept instead ("" when a push has nothing to add); otherwise supersedes is what the new artifact replaces. A comparison of two versions is kept once
+// per pair (an earlier call, or one that raced this one, has kept it), and a pull request's diff once per thread (ruleOpen) or per head (ruleVersion).
+func alreadyKept(ctx context.Context, q *store.Queries, w write) (id, supersedes string, done bool, err error) {
+	if w.compareFrom != "" {
+		kept, err := q.ComparisonOf(ctx, store.ComparisonOfParams{CompareFrom: &w.compareFrom, CompareTo: &w.compareTo})
+		switch {
+		case err == nil:
+			return kept.ID, "", true, nil
+		case !errors.Is(err, pgx.ErrNoRows):
+			return "", "", false, err
+		}
+	}
+	if w.rule == ruleNone || w.source == "" {
+		return "", "", false, nil
+	}
+	latest, err := q.LatestOfSource(ctx, store.LatestOfSourceParams{ThreadID: w.threadID, Source: w.source})
+	switch {
+	case err != nil && !errors.Is(err, pgx.ErrNoRows):
+		return "", "", false, err
+	case err == nil && (w.rule == ruleOpen || latest.Revision == w.revision):
+		return latest.ID, "", true, nil // nothing to add: the stored one is what is asked for
+	case err != nil && w.rule == ruleVersion:
+		return "", "", true, nil // the thread holds none: a push gives it nothing
+	case err == nil:
+		return "", latest.ID, false, nil
+	}
+	return "", "", false, nil
 }
 
 // keep stores the blob and appends the artifact's event (and the withheld files') in one command; the result is the id of the artifact
@@ -176,6 +210,7 @@ func (s *Service) keep(ctx context.Context, cmd eventstore.Command, w write) (st
 	post := domain.Post{
 		ID: kernel.NewID("art"), ThreadID: w.threadID, Kind: w.kind, Name: w.name, Rationale: w.rationale,
 		Size: int64(len(w.content)), SHA256: hash, Supersedes: w.supersedes, Source: w.source, Revision: w.revision, Withheld: w.withheld,
+		CompareFrom: w.compareFrom, CompareTo: w.compareTo, WithheldSource: w.withheldSource,
 	}
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		q := store.New(tx)
@@ -183,19 +218,11 @@ func (s *Service) keep(ctx context.Context, cmd eventstore.Command, w write) (st
 		if err := q.LockThreadArtifacts(ctx, w.threadID); err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		if w.rule != ruleNone && w.source != "" {
-			latest, err := q.LatestOfSource(ctx, store.LatestOfSourceParams{ThreadID: w.threadID, Source: w.source})
-			switch {
-			case err != nil && !errors.Is(err, pgx.ErrNoRows):
-				return eventstore.Decision[string]{}, err
-			case err == nil && (w.rule == ruleOpen || latest.Revision == w.revision):
-				return eventstore.Decision[string]{Result: latest.ID}, nil // nothing to add: the stored one is what is asked for
-			case err != nil && w.rule == ruleVersion:
-				return eventstore.Decision[string]{}, nil // the thread holds none: a push gives it nothing
-			case err == nil:
-				post.Supersedes = latest.ID
-			}
+		id, supersedes, done, err := alreadyKept(ctx, q, w)
+		if err != nil || done {
+			return eventstore.Decision[string]{Result: id}, err
 		}
+		post.Supersedes = cmp.Or(supersedes, post.Supersedes)
 		scope := w.scope
 		if scope == "" {
 			var ok bool

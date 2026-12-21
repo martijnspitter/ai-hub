@@ -210,8 +210,10 @@ tree shows it; `binary`, `language` and `size` are left out, since `collapsed.re
 stands for "no commit"; the artifact's id, thread and `supersedes` are the artifact's, not the content's):
 - **Immutable.** Nothing in a diff changes after it is stored. A new push, or a re-run of `hub diff post`, is a **new diff in the
   same thread** with `supersedes` pointing at the previous one: they form a chain ("v2 of 2" in the prototype) and
-  "Compare with v1" shows what changed *between the two diffs* (a diff of diffs, computed in the client on the two stored line
-  lists; no server work).
+  "Compare with v1" shows what changed *between the two versions*. **Built (#849) not as a diff of diffs in the client** (wrong whenever the
+  base moved, a rebase), but by asking the **source** for the change between the two head commits (GitHub's compare for a pull request's
+  versions), on demand, once per pair, kept as a `diff` in no chain (`source.kind: compare`, `get_diff_comparison`). A version without a
+  commit (a worktree) or from a local range has none: the hub says why.
 - **Line types** `" "`, `"+"`, `"-"` with `o` (old line) and `n` (new line); short keys because a large diff is mostly lines.
 - **`head.dirty`**: a worktree head is the working tree, not a commit, so it has no `sha` and the diff says so ("uncommitted").
   The artifact is the proof of what the owner reviewed, so the CLI refuses a *dirty* `--pr` or `--commit` (those name commits).

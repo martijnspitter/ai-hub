@@ -57,6 +57,9 @@ type GitHubAuth interface {
 	// of them; they come in pages) and how many files GitHub lists in all (3000 at most: its own limit). sha is a full or short sha. found is
 	// false when the repo or the commit isn't there, the installation can't read it, or a short sha names no single commit.
 	CommitFiles(ctx context.Context, t InstallationToken, repo, sha string, max int) (commit, files []byte, total int, found bool, err error)
+	// Compare fetches GitHub's compare of two commits of a repo (#849, read-only): its answer as a JSON object (`status`, and `files`: the first max
+	// of them, paged through the API). found is false when the repo or a commit isn't there (a force-push dropped it) or the installation can't read it.
+	Compare(ctx context.Context, t InstallationToken, repo, base, head string, max int) (comparison []byte, found bool, err error)
 }
 
 // DefaultGitHubAPI is GitHub's API. A GitHub Enterprise Server hub would use its own base URL.
@@ -340,6 +343,57 @@ func splitCommitPage(body []byte) (commit []byte, files []json.RawMessage, err e
 	}
 	commit, err = json.Marshal(obj)
 	return commit, files, err
+}
+
+// Compare implements GitHubAuth: GET /repos/{repo}/compare/{base}...{head}, page by page until max files or the last page; the answer is the first
+// page's object with every file listed in `files`. repo, base and head are checked before they go into a URL.
+func (c *GitHubClient) Compare(ctx context.Context, t InstallationToken, repo, base, head string, max int) ([]byte, bool, error) {
+	if !validRepo(repo) || !validCommit(base) || !validCommit(head) {
+		return nil, false, nil
+	}
+	var first map[string]json.RawMessage
+	var all []json.RawMessage
+	for page := 1; len(all) < max; page++ {
+		body, found, err := c.getLimited(ctx, t, fmt.Sprintf("/repos/%s/compare/%s...%s?per_page=%d&page=%d", repo, base, head, filesPerPage, page), maxFilesPage)
+		if err != nil || !found {
+			return nil, false, err
+		}
+		var answer map[string]json.RawMessage
+		if err := json.Unmarshal(body, &answer); err != nil {
+			return nil, false, errors.New("GitHub's answer could not be read")
+		}
+		var batch []json.RawMessage
+		if raw := answer["files"]; len(raw) > 0 && string(raw) != "null" {
+			if err := json.Unmarshal(raw, &batch); err != nil {
+				return nil, false, errors.New("GitHub's answer could not be read")
+			}
+		}
+		if first == nil {
+			first = answer
+		}
+		all = append(all, batch...)
+		if len(batch) < filesPerPage {
+			break
+		}
+	}
+	if len(all) > max {
+		all = all[:max]
+	}
+	if all == nil {
+		all = []json.RawMessage{}
+	}
+	files, err := json.Marshal(all)
+	if err != nil {
+		return nil, false, err
+	}
+	first["files"] = files
+	out, err := json.Marshal(first)
+	return out, true, err
+}
+
+// validCommit accepts a commit as a diff keeps it: 7 to 64 hex digits.
+func validCommit(s string) bool {
+	return len(s) >= 7 && len(s) <= 64 && !strings.ContainsFunc(s, func(r rune) bool { return (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') })
 }
 
 func validRepo(repo string) bool {

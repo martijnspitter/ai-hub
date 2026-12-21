@@ -116,12 +116,21 @@ func SourceKey(repo string, number int) string {
 }
 
 // DiffSourceOf says what a diff content is a diff of, when it is of a pull request of a repo (a thread keeps one per pull request, and
-// a push adds a version): its key and the commit its head is. Empty when it is of something else.
+// a push adds a version): its key and the commit its head is. Without a source (a worktree, a commit, a range) the key is empty and the
+// revision is the head's commit, when it has one: it is what a comparison of two versions asks about (#849).
 func DiffSourceOf(d DiffContent) (source, revision string) {
 	if d.Source.Kind != SourceKindPR || d.Source.PR < 1 || !validRepoName(d.Source.Repo) {
-		return "", ""
+		return "", HeadCommit(d)
 	}
 	return SourceKey(d.Source.Repo, d.Source.PR), d.Head.SHA
+}
+
+// HeadCommit is the commit a diff's head is, or "" when it has none (a worktree's head is the working tree).
+func HeadCommit(d DiffContent) string {
+	if d.Head.Dirty {
+		return ""
+	}
+	return d.Head.SHA
 }
 
 // validRepoName accepts owner/name with the characters GitHub allows.
@@ -169,7 +178,7 @@ type ghSource struct {
 }
 
 func buildGitHubDiff(src ghSource, files []GitHubFile, scan SecretScanner) GitHubDiff {
-	b := &ghBuilder{src: src, scan: scan}
+	b := &ghBuilder{scan: scan, filesURL: src.filesURL}
 	for _, f := range files[:min(len(files), MaxGitHubFiles)] {
 		b.add(f)
 	}
@@ -215,7 +224,7 @@ func diffName(title string, pr GitHubPullRequest) string {
 }
 
 type ghBuilder struct {
-	src      ghSource
+	filesURL string // where to see what the hub could not keep, on GitHub: the source's files, or a comparison
 	scan     SecretScanner
 	files    []DiffFile
 	withheld []WithheldFile
@@ -250,7 +259,7 @@ func (b *ghBuilder) fileURL(f GitHubFile) string {
 	if strings.HasPrefix(f.BlobURL, "https://github.com/") && !strings.ContainsFunc(f.BlobURL, unicode.IsSpace) && len(f.BlobURL) <= maxDiffPath && len(b.scan(f.BlobURL)) == 0 {
 		return f.BlobURL
 	}
-	return b.src.filesURL
+	return b.filesURL
 }
 
 func (b *ghBuilder) add(f GitHubFile) {

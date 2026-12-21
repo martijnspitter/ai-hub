@@ -914,6 +914,7 @@ func (e DiffQuoteLineT) Valid() bool {
 // Defines values for DiffSourceKind.
 const (
 	DiffSourceKindCommit   DiffSourceKind = "commit"
+	DiffSourceKindCompare  DiffSourceKind = "compare"
 	DiffSourceKindPr       DiffSourceKind = "pr"
 	DiffSourceKindRange    DiffSourceKind = "range"
 	DiffSourceKindWorktree DiffSourceKind = "worktree"
@@ -923,6 +924,8 @@ const (
 func (e DiffSourceKind) Valid() bool {
 	switch e {
 	case DiffSourceKindCommit:
+		return true
+	case DiffSourceKindCompare:
 		return true
 	case DiffSourceKindPr:
 		return true
@@ -3061,8 +3064,12 @@ type ApprovalCardV1Option struct {
 // `get_artifact_content`.
 type Artifact struct {
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
-	Author    Actor     `json:"author"`
-	CreatedAt time.Time `json:"created_at"`
+	Author Actor `json:"author"`
+
+	// Compare Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+	// chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+	Compare   *ArtifactComparison `json:"compare,omitempty"`
+	CreatedAt time.Time           `json:"created_at"`
 
 	// Id `art_…`
 	Id string `json:"id"`
@@ -3080,6 +3087,9 @@ type Artifact struct {
 	// Rationale One line on why this variant, when the author said.
 	Rationale *string `json:"rationale,omitempty"`
 
+	// Revision For a `diff` whose head is a commit: that commit (the content's `head.sha`). Absent for a worktree diff (its head is the working tree), for another kind, and for a diff posted before the hub kept it. A version without one has nothing `get_diff_comparison` can compare (#849).
+	Revision *string `json:"revision,omitempty"`
+
 	// Sha256 The content's SHA-256, hex.
 	Sha256 string `json:"sha256"`
 
@@ -3095,6 +3105,16 @@ type Artifact struct {
 	// Withdrawn Its author or an admin took it back; its content is erased, its metadata stays.
 	Withdrawn   bool       `json:"withdrawn"`
 	WithdrawnAt *time.Time `json:"withdrawn_at,omitempty"`
+}
+
+// ArtifactComparison Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+// chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+type ArtifactComparison struct {
+	// From `art_…`: the earlier version.
+	From string `json:"from"`
+
+	// To `art_…`: the later version.
+	To string `json:"to"`
 }
 
 // ArtifactDetail defines model for ArtifactDetail.
@@ -3130,13 +3150,19 @@ type ArtifactKind string
 
 // ArtifactPostedPayload The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
 type ArtifactPostedPayload struct {
-	ArtifactId string  `json:"artifact_id"`
-	Kind       string  `json:"kind"`
-	MediaType  string  `json:"media_type"`
-	Name       string  `json:"name"`
-	Rationale  *string `json:"rationale,omitempty"`
+	ArtifactId string `json:"artifact_id"`
 
-	// Revision The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing.
+	// CompareFrom Set on the comparison of two versions of a diff (`get_diff_comparison`, #849): the earlier version (`art_…`). It is in no version chain, so `supersedes` is not set.
+	CompareFrom *string `json:"compare_from,omitempty"`
+
+	// CompareTo Set with `compare_from`: the later version.
+	CompareTo *string `json:"compare_to,omitempty"`
+	Kind      string  `json:"kind"`
+	MediaType string  `json:"media_type"`
+	Name      string  `json:"name"`
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Revision The commit the diff's head is (a diff's `head.sha`), when it has one: for a diff whose `source` is set, a push whose head is this one adds nothing; for any diff it is what `get_diff_comparison` compares.
 	Revision *string `json:"revision,omitempty"`
 	Sha256   string  `json:"sha256"`
 	Size     int     `json:"size"`
@@ -4460,7 +4486,7 @@ type DiffCardV1Revision struct {
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
-	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 	Pr   *int           `json:"pr,omitempty"`
@@ -4663,7 +4689,7 @@ type DiffRevision struct {
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
-	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 
@@ -4678,7 +4704,7 @@ type DiffSource struct {
 }
 
 // DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent, from a local checkout or fetched from the GitHub connection (`get_commit_diff`, with `repo`).
-// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
 
@@ -5297,6 +5323,12 @@ type FinishSubAgentRequest struct {
 type GetCommitDiffRequest struct {
 	// Link A commit the thread references: its GitHub URL (`https://github.com/acme/web-app/commit/4e1c9d2` or `…/pull/812/commits/4e1c9d2`, the sha full or short, 7 to 40 hex digits), `acme/web-app@4e1c9d2`, or the bare sha in a thread whose repo is known.
 	Link string `json:"link"`
+}
+
+// GetDiffComparisonRequest defines model for GetDiffComparisonRequest.
+type GetDiffComparisonRequest struct {
+	// From `art_…`: the earlier version to compare with. Same chain as the path's artifact (the later version), same thread.
+	From string `json:"from"`
 }
 
 // GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
@@ -9342,6 +9374,23 @@ type ListAgentsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetDiffComparisonParams defines parameters for GetDiffComparison.
+type GetDiffComparisonParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetArtifactContentParams defines parameters for GetArtifactContent.
 type GetArtifactContentParams struct {
 	// IfNoneMatch The `ETag` you have; the hub answers 304 when it is still the content.
@@ -11070,6 +11119,9 @@ type AddRepoJSONRequestBody = AddRepoRequest
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
 
+// GetDiffComparisonJSONRequestBody defines body for GetDiffComparison for application/json ContentType.
+type GetDiffComparisonJSONRequestBody = GetDiffComparisonRequest
+
 // AskAgentAboutJSONRequestBody defines body for AskAgentAbout for application/json ContentType.
 type AskAgentAboutJSONRequestBody = AskAgentAboutRequest
 
@@ -12421,6 +12473,72 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
 	GetArtifact(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDiffComparisonWithBody What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparisonWithBody(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDiffComparison What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparison(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetArtifactContent Get an artifact's content
 	//
@@ -16291,6 +16409,94 @@ func (c *Client) GetAgentProfile(ctx context.Context, agentId string, reqEditors
 // Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
 func (c *Client) GetArtifact(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetArtifactRequest(c.Server, artifactId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDiffComparisonWithBody What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *Client) GetDiffComparisonWithBody(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiffComparisonRequestWithBody(c.Server, artifactId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDiffComparison What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *Client) GetDiffComparison(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDiffComparisonRequest(c.Server, artifactId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -23062,6 +23268,99 @@ func NewGetArtifactRequest(server string, artifactId ArtifactId) (*http.Request,
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetDiffComparisonRequest calls the generic GetDiffComparison builder with application/json body
+func NewGetDiffComparisonRequest(server string, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewGetDiffComparisonRequestWithBody(server, artifactId, params, "application/json", bodyReader)
+}
+
+// NewGetDiffComparisonRequestWithBody constructs an http.Request for the GetDiffComparison method, with any body, and a specified content type
+func NewGetDiffComparisonRequestWithBody(server string, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "artifact_id", artifactId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/artifacts/" + pathParam0 + "/comparison"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -33900,6 +34199,72 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /artifacts/{artifact_id} (the `GetArtifact` operationId).
 	GetArtifactWithResponse(ctx context.Context, artifactId ArtifactId, reqEditors ...RequestEditorFn) (*GetArtifactResponse, error)
 
+	// GetDiffComparisonWithBodyWithResponse What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparisonWithBodyWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error)
+
+	// GetDiffComparisonWithResponse What changed in a diff since an earlier version ("compare with v1")
+	//
+	// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+	// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+	// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+	// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+	// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+	// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+	//
+	// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+	// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+	// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+	// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+	// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+	//
+	// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+	// - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+	// - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+	// - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+	//   about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+	// - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+	//   What the push changed cannot be told; open the later version whole.
+	// - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+	//   (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+	//   can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+	// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+	// Replays with the same `Idempotency-Key` return the same artifact.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+	GetDiffComparisonWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error)
+
 	// GetArtifactContentWithResponse Get an artifact's content
 	//
 	// The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
@@ -38390,6 +38755,54 @@ func (r GetArtifactResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetArtifactResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDiffComparisonResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ArtifactDetail
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDiffComparisonResponse) GetJSON200() *ArtifactDetail {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetDiffComparisonResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDiffComparisonResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDiffComparisonResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDiffComparisonResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDiffComparisonResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -46140,6 +46553,86 @@ func (c *ClientWithResponses) GetArtifactWithResponse(ctx context.Context, artif
 	return ParseGetArtifactResponse(rsp)
 }
 
+// GetDiffComparisonWithBodyWithResponse What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *ClientWithResponses) GetDiffComparisonWithBodyWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error) {
+	rsp, err := c.GetDiffComparisonWithBody(ctx, artifactId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiffComparisonResponse(rsp)
+}
+
+// GetDiffComparisonWithResponse What changed in a diff since an earlier version ("compare with v1")
+//
+// The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+// earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+// same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+// its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+// does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+// and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+//
+// **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+// for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+// first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+// the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+// GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+//
+// **When there is no comparison, a typed error says why and what to do** (never a half diff):
+//   - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+//   - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+//   - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+//     about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+//   - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+//     What the push changed cannot be told; open the later version whole.
+//   - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+//     (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+//     can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+//
+// A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+// Replays with the same `Idempotency-Key` return the same artifact.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /artifacts/{artifact_id}/comparison (the `GetDiffComparison` operationId).
+func (c *ClientWithResponses) GetDiffComparisonWithResponse(ctx context.Context, artifactId ArtifactId, params *GetDiffComparisonParams, body GetDiffComparisonJSONRequestBody, reqEditors ...RequestEditorFn) (*GetDiffComparisonResponse, error) {
+	rsp, err := c.GetDiffComparison(ctx, artifactId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDiffComparisonResponse(rsp)
+}
+
 // GetArtifactContentWithResponse Get an artifact's content
 //
 // The bytes of the artifact, authorized like reading its thread (ADR-0007), with a fixed set of headers (ADR-0039 decision 4).
@@ -51467,6 +51960,39 @@ func ParseGetArtifactResponse(rsp *http.Response) (*GetArtifactResponse, error) 
 	}
 
 	response := &GetArtifactResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ArtifactDetail
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDiffComparisonResponse parses an HTTP response from a GetDiffComparisonWithResponse call
+func ParseGetDiffComparisonResponse(rsp *http.Response) (*GetDiffComparisonResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDiffComparisonResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

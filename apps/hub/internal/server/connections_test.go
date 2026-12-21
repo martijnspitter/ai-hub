@@ -49,8 +49,9 @@ type fakeGitHub struct {
 	tokens atomic.Int32
 	reads  atomic.Int32 // reads of an item, with the installation token
 
-	fileReads   atomic.Int32 // reads of a page of a pull request's files (#445)
-	commitReads atomic.Int32 // reads of a page of a commit and its files (#850)
+	fileReads    atomic.Int32 // reads of a page of a pull request's files (#445)
+	commitReads  atomic.Int32 // reads of a page of a commit and its files (#850)
+	compareReads atomic.Int32 // reads of a page of a compare of two commits (#849)
 
 	mu    sync.Mutex
 	items map[string]string // API path (/repos/acme/web-app/pulls/812) → the JSON GitHub answers with
@@ -91,6 +92,9 @@ func (f *fakeGitHub) serve(w http.ResponseWriter, r *http.Request) {
 		if !ok {
 			http.Error(w, `{"message":"Not Found"}`, http.StatusNotFound)
 			return
+		}
+		if strings.Contains(r.URL.Path, "/compare/") {
+			f.compareReads.Add(1)
 		}
 		if strings.HasSuffix(r.URL.Path, "/files") { // a pull request's files come in pages, as GitHub's API gives them
 			f.fileReads.Add(1)
