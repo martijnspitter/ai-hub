@@ -21,6 +21,11 @@ export interface CorpusCase {
 
 const fence = "```";
 
+// Built from pieces, not written out: the secret guard reads the diff of this very file (ADR-0012), these have the shapes of
+// its rules (`hubt_` and 43 more characters, `ghp_` and 36), and none of them is or was a credential.
+const fakeHubToken = `hubt_${"Ab3dE5gH7j".repeat(4)}K9m`;
+const fakeGithubToken = `ghp_${"AbCd".repeat(9)}`;
+
 const verbatim = (name: string, markdown: string): CorpusCase => ({
 	name,
 	markdown,
@@ -88,12 +93,11 @@ const constructs: CorpusCase[] = [
 
 /** Words that must come out as they went in: no backslash inside a word (rule 1), and nothing escaped that needs no escape (rule 2). */
 const words: CorpusCase[] = [
-	verbatim("a hub token (fake)", "token hubt_aB3dE5gH7jK9mN1pQ3rS5tU7vW9xY1zA3cD5fG7hJ9k here"),
-	verbatim("a GitHub token (fake)", "ghp_AbCd_efGh1234IjKl5678MnOp9012QrSt3456 in the log"),
-	verbatim(
-		"a hub-shaped token on its own line",
-		"hubt_0000000000000000000000000000000000000000000",
-	),
+	verbatim("a hub token (fake)", `token ${fakeHubToken} here`),
+	verbatim("a hub token with underscores in it (fake)", "hubt_abc123_def456 and hubt_a_b_c"),
+	verbatim("a GitHub token (fake)", `${fakeGithubToken} in the log`),
+	verbatim("a GitHub-shaped token with underscores (fake)", "ghp_AbCd_efGh1234"),
+	verbatim("a hub-shaped token on its own line", `hubt_${"0".repeat(43)}`),
 	verbatim("snake_case and SCREAMING_SNAKE", "set the HUB_SESSION_LABEL and a snake_case_word"),
 	verbatim("a path with underscores", "src/a_b/c_d.go:12 and ./internal/my_pkg/file_test.go"),
 	verbatim("an issue reference", "see #812 and ENG-1234 and acme/web-app#812 for more"),

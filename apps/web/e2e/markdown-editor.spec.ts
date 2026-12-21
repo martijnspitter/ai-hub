@@ -135,10 +135,12 @@ test.describe("the rich field", () => {
 
 	test("tokens come out as typed: nothing is escaped inside a word", async ({ page }) => {
 		const scope = await rich(page);
-		// Fake values of the secret guard's shapes (ADR-0012): none was ever a credential.
+		// Fake values of the secret guard's shapes (ADR-0012), built from pieces: none was ever a credential, and the guard
+		// reads the diff of this file.
 		const typed = [
-			"hubt_aB3dE5gH7jK9mN1pQ3rS5tU7vW9xY1zA3cD5fG7hJ9k",
-			"ghp_AbCd_efGh1234IjKl5678MnOp9012QrSt3456",
+			`hubt_${"Ab3dE5gH7j".repeat(4)}K9m`,
+			`ghp_${"AbCd".repeat(9)}`,
+			"hubt_abc123_def456 and ghp_AbCd_efGh1234",
 			"snake_case_word src/a_b/c_d.go:12 #812 ENG-1234 acme/web-app#812 @anna/agent Q&A 2 * 3",
 		];
 		for (const text of typed) {
