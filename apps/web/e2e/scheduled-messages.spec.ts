@@ -89,10 +89,11 @@ test("Send later: pick a time, edit it under Scheduled, and the hub posts it at 
 	await expect(composer(page)).toHaveValue("");
 	expect(hub.scheduled).toHaveLength(1);
 	expect(hub.scheduled[0]?.url()).toMatch(/\/v1\/threads\/msg_root\/replies$/);
-	// "In 3 hours" from now: 13:30 in Amsterdam, a moment late by the clock that runs on.
+	// "In 3 hours" from now: 13:30 in Amsterdam, on the whole minute (the picker rounds the hour choices down), however
+	// far the clock that runs on has moved into the minute.
 	expect(hub.scheduled[0]?.postDataJSON()).toEqual({
 		body: "Restart the swarm once the limit resets.",
-		send_at: expect.stringMatching(/^2026-12-16T12:30:00(\.\d+)?Z$/),
+		send_at: "2026-12-16T12:30:00.000Z",
 	});
 	expect(hub.scheduled[0]?.headers()["idempotency-key"]).toBeTruthy();
 	await expect(line(page)).toContainText("Scheduled (1)");
@@ -367,10 +368,8 @@ test("the Scheduled list: reschedule and send now", async ({ page }) => {
 	await move.getByRole("button", { name: "In 1 hour" }).click();
 	await move.getByRole("button", { name: "Reschedule" }).click();
 	await expect(move).toBeHidden();
-	// "In 1 hour" from now (10:30 in Amsterdam, a moment later by the clock that runs on).
-	expect(hub.edits[0]?.postDataJSON()).toEqual({
-		send_at: expect.stringMatching(/^2026-12-16T10:30:/),
-	});
+	// "In 1 hour" from now (11:30 in Amsterdam), on the whole minute.
+	expect(hub.edits[0]?.postDataJSON()).toEqual({ send_at: "2026-12-16T10:30:00.000Z" });
 	await expect(rows.filter({ hasText: "Second: check" })).toContainText("Today at 11:30");
 
 	// Send now: the hub posts it, and it leaves the list with the message that carries its id.
