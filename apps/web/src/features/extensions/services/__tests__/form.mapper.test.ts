@@ -350,6 +350,23 @@ describe("a reference argument (#732)", () => {
 		expect(pr?.references.find((r) => r.selected)?.value).toBe("acme/web-app#77");
 	});
 
+	it("never offers a commit (#850): a command's reference is a pull request or an issue", () => {
+		const commit = item({
+			kind: "commit",
+			number: 0,
+			label: "acme/web-app@4e1c9d2",
+			url: "https://github.com/acme/web-app/commit/4e1c9d2",
+			sha: "4e1c9d2",
+			state: "unknown",
+			ci: null,
+		});
+		const withCommit = { items: [...threadRefs.items, commit], loading: false };
+		const anything = { ...review, args: [{ ...(review.args[0] ?? never()), kinds: [] }] };
+		expect(
+			toFormFields(anything, draft(), false, withCommit)[0]?.references.map((r) => r.value),
+		).toEqual(["acme/web-app#812", "acme/web-app#77", "acme/api#9"]);
+	});
+
 	it("says it is reading, then that the thread has none it takes", () => {
 		expect(
 			toFormFields(review, draft(), false, { items: [], loading: true })[0]?.referencesNote,

@@ -3,7 +3,7 @@
 // which runs the `link.open` action → `OpenLinkCommand` (ADR-0033). shared never imports core, so the app provides
 // what "open" means (`LinkOpenProvider`, core/adapters/navigation.adapter.tsx).
 import { createContext, type ReactNode, use } from "react";
-import type { Reference } from "../lib/references";
+import { type Reference, sameCommit } from "../lib/references";
 import { ReferenceTag, type ReferenceTagViewModel } from "./reference-tag";
 
 const LinkOpenContext = createContext<((url: string) => void) | null>(null);
@@ -18,7 +18,11 @@ export function LinkOpenContextProvider({
 	return <LinkOpenContext value={open}>{children}</LinkOpenContext>;
 }
 
-/** The pull requests and issues a thread's hub knows the state of, by `itemKey` (#636): each as its tag (#729). */
+/**
+ * The pull requests and issues a thread's hub knows the state of, by `itemKey` (#636): each as its tag (#729). A commit
+ * (#850) is there by `commitKey` (the repo and the sha the thread's hub holds: as written until it opened the diff, then
+ * in full); it has no state, its tag shows its title once the hub has it.
+ */
 export type ReferenceStates = Readonly<
 	Record<
 		string,
@@ -49,10 +53,31 @@ export function useReferenceStates(): ReferenceStates {
 	return use(ReferenceStatesContext) ?? {};
 }
 
+/** The tag the thread's hub has for a reference. A commit written short finds the one the hub holds in full, and the reverse. */
+function knownTag(
+	states: ReferenceStates | null,
+	reference: Reference,
+): ReferenceStates[string] | undefined {
+	if (!states || reference.comment) {
+		return undefined;
+	}
+	const exact = states[reference.key];
+	if (exact || reference.kind !== "commit") {
+		return exact;
+	}
+	const at = reference.key.lastIndexOf("@");
+	const repo = reference.key.slice(0, at + 1);
+	const sha = reference.key.slice(at + 1);
+	const found = Object.keys(states).find(
+		(key) => key.startsWith(repo) && sameCommit(key.slice(repo.length), sha),
+	);
+	return found === undefined ? undefined : states[found];
+}
+
 /**
  * A reference in a message: its link inside one reference tag with its state and CI (#729) when the thread's hub knows
- * its state, else the plain link. A comment or a commit is always the plain link. The tag shows its own short label
- * (#754), whatever way the reference was written.
+ * it, else the plain link. A comment is always the plain link. A commit (#850) is a tag with its title once the hub has
+ * it. The tag shows its own short label (#754), whatever way the reference was written.
  */
 export function ReferenceWithState({
 	reference,
@@ -62,9 +87,7 @@ export function ReferenceWithState({
 	/** What the link shows; defaults to the short form. */
 	text?: string | undefined;
 }) {
-	const states = use(ReferenceStatesContext);
-	const known =
-		reference.kind === "commit" || reference.comment ? undefined : states?.[reference.key];
+	const known = knownTag(use(ReferenceStatesContext), reference);
 	if (!known) {
 		return (
 			<ReferenceLink reference={reference} text={text} className="text-accent-strong underline" />
@@ -85,9 +108,7 @@ export function LinkedReferenceTag({
 		<ReferenceTag
 			tag={tag}
 			itemKey={reference.key}
-			pullRequest={
-				reference.kind === "linear" || reference.kind === "commit" ? undefined : reference.key
-			}
+			diffLink={reference.kind === "linear" ? undefined : reference.key}
 		>
 			{(label) => (
 				<ReferenceLink reference={reference} className="hover:underline">

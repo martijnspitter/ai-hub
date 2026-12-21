@@ -172,6 +172,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `diff.fullWidth` | Open the diff at full width | In a diff | `f` | `navigate` |
 | `diff.close` | Close the diff | In a diff | `escape` | `navigate` |
 | `diff.open` | Open the diff | Everywhere |  | `navigate` |
+| `commit.viewDiff` | View the diff of this commit | On a commit |  | `get_commit_diff` |
 | `pullRequest.viewDiff` | View the diff of this pull request | On a pull request |  | `get_pull_request_diff` |
 
 ## Agent

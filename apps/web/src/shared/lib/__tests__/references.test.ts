@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { extractReferences, githubRepo, referenceFromUrl, splitReferences } from "../references";
+import {
+	commitKey,
+	extractReferences,
+	githubRepo,
+	referenceFromUrl,
+	sameCommit,
+	splitReferences,
+} from "../references";
 
 const linked = (text: string, repo?: string | null) =>
 	splitReferences(text, { repo })
@@ -189,5 +196,89 @@ describe("splitReferences: Linear keys (#643)", () => {
 
 	it("is not a key inside a word, a path or a longer number", () => {
 		expect(links("xENG-1234 a/ENG-1234 ENG-12345 ENG-1234x")).toEqual([]);
+	});
+});
+
+// The cases of `TestCommitsAreReadFromTheirGitHubURLs` (apps/hub/internal/shared/references/references_test.go): the web reads
+// the commit forms as the hub does, or a tag would be drawn for a link the hub never indexed (#850).
+describe("extractReferences: commits (#850)", () => {
+	const full = "4e1c9d2a7b8f0123456789abcdef0123456789ab";
+	const commits = (text: string) =>
+		extractReferences(text)
+			.filter((reference) => reference.kind === "commit")
+			.map((reference) => reference.label);
+
+	it.each([
+		[
+			"a short sha",
+			"see https://github.com/acme/web-app/commit/4E1C9D2 for it",
+			["acme/web-app@4e1c9d2"],
+		],
+		["a full sha", `https://github.com/acme/web-app/commit/${full}`, ["acme/web-app@4e1c9d2"]],
+		[
+			"a commit of a pull request",
+			"https://github.com/acme/web-app/pull/12/commits/4e1c9d2.",
+			["acme/web-app@4e1c9d2"],
+		],
+		[
+			"a page of the commit",
+			"https://github.com/acme/web-app/commit/4e1c9d2#diff-abc and https://github.com/acme/web-app/commit/4e1c9d2/checks",
+			["acme/web-app@4e1c9d2"],
+		],
+		[
+			"the same sha written two ways is two (the thread merges a prefix)",
+			`https://github.com/acme/web-app/commit/4e1c9d2 https://github.com/acme/web-app/commit/${full}`,
+			["acme/web-app@4e1c9d2", "acme/web-app@4e1c9d2"],
+		],
+		["too short", "https://github.com/acme/web-app/commit/4e1c9d", []],
+		["longer than a sha", `https://github.com/acme/web-app/commit/${full}0`, []],
+		["not hex", "https://github.com/acme/web-app/commit/4e1c9dz", []],
+		["another host", "https://example.com/acme/web-app/commit/4e1c9d2", []],
+		["a bare sha is no reference", "fixed in 4e1c9d2, commit 4e1c9d2", []],
+		[
+			"code is skipped",
+			"`https://github.com/acme/web-app/commit/4e1c9d2`\n```\nhttps://github.com/acme/web-app/commit/aaaaaaa\n```",
+			[],
+		],
+		[
+			"part of a longer word",
+			"xhttps://github.com/acme/web-app/commit/4e1c9d2 and a@https://github.com/acme/web-app/commit/bbbbbbb",
+			[],
+		],
+	])("%s", (_name, text, labels) => {
+		expect(commits(text)).toEqual(labels);
+	});
+
+	it("keeps the repo as written, the sha in full as the key, and builds the link from the parts", () => {
+		const [reference] = extractReferences(`https://github.com/Acme/Web-App/commit/${full}`);
+		expect(reference).toMatchObject({
+			kind: "commit",
+			repo: "Acme/Web-App",
+			id: "4e1c9d2",
+			comment: false,
+			url: `https://github.com/Acme/Web-App/commit/${full}`,
+			label: "Acme/Web-App@4e1c9d2",
+			key: `acme/web-app@${full}`,
+		});
+	});
+
+	it("a commit is no pull request or issue, and a pull request's commits are no pull request", () => {
+		expect(
+			linked("https://github.com/acme/web-app/pull/12/commits/4e1c9d2 acme/web-app#12"),
+		).toEqual(["acme/web-app@4e1c9d2", "acme/web-app#12"]);
+		expect(
+			referenceFromUrl("https://github.com/acme/web-app/pull/12/commits/4e1c9d2"),
+		).toMatchObject({
+			kind: "commit",
+			url: "https://github.com/acme/web-app/commit/4e1c9d2",
+		});
+	});
+
+	it("names one commit by a prefix of its sha, as the hub does (SameCommit)", () => {
+		expect(sameCommit("4e1c9d2", "4e1c9d2a7b8f")).toBe(true);
+		expect(sameCommit("4E1C9D2A7B8F", "4e1c9d2")).toBe(true);
+		expect(sameCommit("4e1c9d2", "4e1c9d3a7b8f")).toBe(false);
+		expect(sameCommit("4e1c9d", "4e1c9d2")).toBe(false);
+		expect(commitKey("Acme/Web-App", "4E1C9D2")).toBe("acme/web-app@4e1c9d2");
 	});
 });

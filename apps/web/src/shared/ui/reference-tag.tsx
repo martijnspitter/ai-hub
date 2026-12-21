@@ -14,13 +14,15 @@
 // A tag without a title (the hub doesn't know it, or it held a secret) is the tag as it was, with no gap.
 // A pull request's tag can end in one more part, the action of the thread it is in (#445, "View diff"): the thread
 // provides what it draws (`ReferenceTagActionProvider`), the tag only gives it its place and its rule.
+// A commit (#850) is a split tag with no state and no CI: its label (`web-app@4e1c9d2`) and its first line once the hub
+// knows it, then the same "View diff".
 import { createContext, type FocusEvent, type PointerEvent, type ReactNode, use } from "react";
 import { cx } from "../lib/cx";
 import type { BadgeTone } from "./badge";
 import { Icon, type IconName } from "./icon";
 
-/** What the tag points at: a pull request, an issue (GitHub or Linear), or a GitHub item of unknown kind. */
-export type ReferenceTagKind = "pull" | "issue" | "either";
+/** What the tag points at: a pull request, an issue (GitHub or Linear), a commit, or a GitHub item of unknown kind. */
+export type ReferenceTagKind = "pull" | "issue" | "either" | "commit";
 
 /** Where the item lives: its mark before the label. */
 type ReferenceTagProvider = "github" | "linear";
@@ -29,7 +31,7 @@ type ReferenceTagProvider = "github" | "linear";
 interface ReferenceTagLabel {
 	/** The repo without its owner (`web-app`), cut first where the tag doesn't fit; empty when the label has none. */
 	readonly repo: string;
-	/** `#812`, `ENG-1235`: always shown in full. */
+	/** `#812`, `@4e1c9d2`, `ENG-1235`: always shown in full. */
 	readonly number: string;
 }
 
@@ -77,6 +79,7 @@ const kindIcons: Record<ReferenceTagKind, IconName> = {
 	pull: "pullRequest",
 	issue: "issue",
 	either: "link",
+	commit: "link",
 };
 
 const ciLooks: Record<ReferenceTagCIStatus, { icon: IconName; tone: BadgeTone }> = {
@@ -109,17 +112,23 @@ const toneRail: Record<BadgeTone, string> = {
 	danger: "border-l-danger",
 };
 
-/** What a thread offers on its pull requests' tags (#445): the part at the end of a tag, and which tag the keys apply to. */
+/** What "View diff" is for: a pull request (`acme/web-app#812`) or a commit (`acme/web-app@4e1c9d2`, #850), by its link. */
+export interface ReferenceTagDiffTarget {
+	readonly kind: "pull" | "commit";
+	readonly link: string;
+}
+
+/** What a thread offers on its pull requests' and commits' tags (#445, #850): the part at the end of a tag, and which tag the keys apply to. */
 interface ReferenceTagActions {
-	/** What the thread draws at the end of a pull request's tag, for the link it is given (`acme/web-app#812`). */
-	readonly render: (pullRequest: string) => ReactNode;
+	/** What the thread draws at the end of the tag of the pull request or commit it is given. */
+	readonly render: (target: ReferenceTagDiffTarget) => ReactNode;
 	/** The tag under the pointer or with focus is the one `⌘K` offers the action for; `null` when none is. */
-	readonly select: (pullRequest: string | null) => void;
+	readonly select: (target: ReferenceTagDiffTarget | null) => void;
 }
 
 const ReferenceTagActionContext = createContext<ReferenceTagActions | null>(null);
 
-/** The pull request tags below it end in what `actions.render` draws, and tell `actions.select` which one is current. */
+/** The pull request and commit tags below it end in what `actions.render` draws, and tell `actions.select` which one is current. */
 export function ReferenceTagActionProvider({
 	actions,
 	children,
@@ -140,15 +149,15 @@ export interface ReferenceTagProps {
 	readonly tag: ReferenceTagViewModel;
 	/** The item's key (`acme/web-app#12`, `linear:ENG-1234`): marks the state and CI parts for tests and styles. */
 	readonly itemKey?: string | undefined;
-	/** A pull request's link (`acme/web-app#812`): its tag ends in the thread's action, when the thread offers one. */
-	readonly pullRequest?: string | undefined;
+	/** The link "View diff" is for (`acme/web-app#812`, `acme/web-app@4e1c9d2`): a pull request's or a commit's tag ends in the thread's action, when the thread offers one. */
+	readonly diffLink?: string | undefined;
 	/** Wraps the label in its link (`ReferenceLink`); without it the label is text. */
 	readonly children?: ((label: ReactNode) => ReactNode) | undefined;
 	readonly className?: string;
 }
 
-type BodyProps = Omit<ReferenceTagProps, "className" | "pullRequest"> & {
-	/** The thread's action for this pull request, drawn last. */
+type BodyProps = Omit<ReferenceTagProps, "className" | "diffLink"> & {
+	/** The thread's action for this pull request or commit, drawn last. */
 	readonly action?: ReactNode;
 };
 
@@ -241,7 +250,10 @@ function CIMark({
 	);
 }
 
-/** A pull request: two-tone, the mark, the label and its title, then the state in words on its tint, then CI with its count. */
+/**
+ * A pull request: two-tone, the mark, the label and its title, then the state in words on its tint, then CI with its
+ * count. A commit has the first part only (and the action): no state, no CI.
+ */
 function Split({ tag, itemKey, children, action }: BodyProps) {
 	const { state, ci } = tag;
 	const part = "gap-1 border-line border-l px-1.5 font-medium";
@@ -305,33 +317,31 @@ function Rail({ tag, itemKey, children }: BodyProps) {
 }
 
 /**
- * One pull request or issue as one tag: its kind, its provider's mark and short label (inside the link `children` makes
+ * One pull request, issue or commit as one tag: its kind, its provider's mark and short label (inside the link `children` makes
  * of it), its state and, for a pull request, its CI.
  */
-export function ReferenceTag({
-	tag,
-	itemKey,
-	pullRequest,
-	children,
-	className,
-}: ReferenceTagProps) {
-	const split = tag.kind === "pull";
+export function ReferenceTag({ tag, itemKey, diffLink, children, className }: ReferenceTagProps) {
+	const split = tag.kind === "pull" || tag.kind === "commit";
 	const actions = use(ReferenceTagActionContext);
-	const offered = split && pullRequest !== undefined && actions !== null;
-	const action = offered ? actions.render(pullRequest) : null;
+	const target: ReferenceTagDiffTarget | null =
+		split && diffLink !== undefined
+			? { kind: tag.kind === "commit" ? "commit" : "pull", link: diffLink }
+			: null;
+	const offered = target !== null && actions !== null;
+	const action = offered ? actions.render(target) : null;
 	return (
 		<span
 			data-reference-tag={split ? "split" : "rail"}
 			data-reference-tag-state={tag.state ? tag.state.label : undefined}
 			{...(offered
 				? {
-						onPointerEnter: () => actions.select(pullRequest),
+						onPointerEnter: () => actions.select(target),
 						onPointerLeave: (event: PointerEvent<HTMLElement>) => {
 							if (!event.currentTarget.contains(document.activeElement)) {
 								actions.select(null);
 							}
 						},
-						onFocus: () => actions.select(pullRequest),
+						onFocus: () => actions.select(target),
 						onBlur: (event: FocusEvent<HTMLElement>) => {
 							if (!movedIntoDialog(event.relatedTarget, event.currentTarget)) {
 								actions.select(null);

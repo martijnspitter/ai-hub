@@ -3,7 +3,7 @@ import type { components } from "@/shared/api/schema.gen";
 import type { ReferenceTagViewModel } from "@/shared/ui/reference-tag";
 
 /**
- * A pull request or issue the thread mentions or links (#636). `state` is `unknown` when neither the org's GitHub
+ * A pull request, issue or commit the thread mentions or links (#636, #850). `state` is `unknown` when neither the org's GitHub
  * connection nor a card said; `source`, `author`, `reviewers` and `withheld` come with live state only (ADR-0037).
  */
 export interface OverviewReference {
@@ -35,6 +35,11 @@ export interface OverviewReference {
 	/** Linear only: who the issue is assigned to, its priority. */
 	readonly assignee: string | null;
 	readonly priority: string | null;
+	/**
+	 * A commit's (#850) sha: as written in the thread (7 to 40 characters) until the hub opened its diff, then in full; null for
+	 * anything else (absent where nothing sets it). A commit has `number` 0, no state and no CI.
+	 */
+	readonly sha?: string | null;
 	/** A pull request's CI (ADR-0037 decision 4, #424): null while the hub knows of no check, and for an issue. */
 	readonly ci: ReferenceCI | null;
 }

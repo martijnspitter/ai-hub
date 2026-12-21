@@ -20,7 +20,7 @@ function WithDiffAction({ pendingKey, children }: { pendingKey: string; children
 	return (
 		<ReferenceTagActionProvider
 			actions={{
-				render: (link) => (
+				render: ({ link }) => (
 					<PullRequestDiffActionBodyView
 						viewModel={{
 							label: translate("referenceTag.specimens.diff.label"),
@@ -109,7 +109,7 @@ function OverviewSamples({ groups }: { groups: readonly ReferenceTagSampleGroup[
  */
 export function ReferenceTagSpecimensView() {
 	const { viewModel } = useReferenceTagSpecimens();
-	const { description, groups, prose, titles, diffAction } = viewModel;
+	const { description, groups, prose, titles, diffAction, commits } = viewModel;
 	return (
 		<section
 			aria-labelledby="ws-reference-tag"
@@ -160,6 +160,29 @@ export function ReferenceTagSpecimensView() {
 						</div>
 						<OverviewSamples groups={diffAction.groups} />
 					</div>
+				</WithDiffAction>
+			</div>
+			<div data-specimen-part="commit" className="flex flex-col gap-3">
+				<h3 className="font-medium text-base">{translate("referenceTag.specimens.commits")}</h3>
+				<p className="max-w-3xl text-ink-muted text-sm">{commits.description}</p>
+				<WithDiffAction pendingKey={commits.pendingKey}>
+					<div className="flex flex-wrap items-start gap-6">
+						<div className="flex w-full max-w-xl flex-col gap-1.5">
+							<span className="text-ink-muted text-xs">
+								{translate("referenceTag.specimens.inMessage")}
+							</span>
+							<MessageSamples prose={commits.prose} groups={commits.groups} />
+						</div>
+						<OverviewSamples groups={commits.groups} />
+					</div>
+				</WithDiffAction>
+			</div>
+			<div data-specimen-part="commit-phone" className="flex w-[22rem] max-w-full flex-col gap-1.5">
+				<span className="font-medium text-ink-muted text-xs">
+					{translate("referenceTag.specimens.commits.phone")}
+				</span>
+				<WithDiffAction pendingKey={commits.pendingKey}>
+					<MessageSamples prose={commits.prose} groups={commits.groups} />
 				</WithDiffAction>
 			</div>
 			<div data-specimen-part="diff-phone" className="flex w-[22rem] max-w-full flex-col gap-1.5">
