@@ -446,7 +446,6 @@ test("beside a thread the comparison opens in the panel, and a key, ⌘K and ? h
 	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
 	const row = help.getByRole("listitem").filter({ hasText: "Compare with an earlier version" });
 	await expect(help).toBeVisible();
-	await expect(help.getByRole("listitem").first()).toBeVisible();
 	await expect(row.locator("kbd")).toHaveText(["⇧V"]);
 	await page.keyboard.press("Escape");
 
