@@ -23,3 +23,8 @@ func (g githubDiffs) FetchPullRequest(ctx context.Context, ref artifactsapp.Pull
 	pr, files, err := g.connections.PullRequestFiles(ctx, ref.Repo, ref.Number)
 	return artifactsapp.PullRequestFetch{PullRequest: pr, Files: files}, err
 }
+
+func (g githubDiffs) CompareCommits(ctx context.Context, ref artifactsapp.PullRequestRef, base, head string) (artifactsapp.ComparisonFetch, error) {
+	pr, comparison, err := g.connections.CompareCommits(ctx, ref.Repo, ref.Number, base, head)
+	return artifactsapp.ComparisonFetch{PullRequest: pr, Comparison: comparison}, err
+}

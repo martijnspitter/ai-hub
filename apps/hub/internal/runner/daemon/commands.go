@@ -228,13 +228,26 @@ func (d *Daemon) endCommand(inv client.CommandInvocation, state client.FinishCom
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	req := client.FinishCommandInvocationRequest{State: state, Reason: optional(reason)}
-	resp, err := d.cfg.API.FinishCommandInvocationWithResponse(ctx, inv.Id, &client.FinishCommandInvocationParams{IdempotencyKey: uuid.NewString()}, req)
-	if err == nil && resp.JSON200 == nil {
-		err = problemError("finish_command_invocation", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	err := d.finishCommand(ctx, inv.Id, req)
+	if err != nil && state == client.CommandFinishStateFailed && reason != failedPlain && strings.Contains(err.Error(), "secret_detected") {
+		// The hub's secret guard refused the harness's words (ADR-0012): the invocation still ends, with a reason of the daemon's own.
+		req.Reason = optional(failedPlain)
+		err = d.finishCommand(ctx, inv.Id, req)
 	}
 	if err != nil {
 		log.Warn("couldn't report how the command ended", "error", err)
 	}
+}
+
+// failedPlain is the reason of a failed turn when the hub refuses to carry what the harness said.
+const failedPlain = "the turn failed"
+
+func (d *Daemon) finishCommand(ctx context.Context, id string, req client.FinishCommandInvocationRequest) error {
+	resp, err := d.cfg.API.FinishCommandInvocationWithResponse(ctx, id, &client.FinishCommandInvocationParams{IdempotencyKey: uuid.NewString()}, req)
+	if err == nil && resp.JSON200 == nil {
+		err = problemError("finish_command_invocation", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	}
+	return err
 }
 
 // tellCommandFailed says in the thread why a command didn't run, as the agent (once per invocation).
@@ -242,8 +255,16 @@ func (d *Daemon) tellCommandFailed(ctx context.Context, inv client.CommandInvoca
 	if inv.ThreadId == nil || *inv.ThreadId == "" {
 		return
 	}
-	d.sayInThread(ctx, *inv.ThreadId, "command-failed-"+inv.Id,
-		fmt.Sprintf("I couldn't run `/%s/%s`: %s.", inv.ExtensionId, inv.CommandId, strings.TrimSuffix(reason, ".")))
+	key, ref := "command-failed-"+inv.Id, "`/"+inv.ExtensionId+"/"+inv.CommandId+"`"
+	err := d.sayInThreadErr(ctx, *inv.ThreadId, key, fmt.Sprintf("I couldn't run %s: %s.", ref, strings.TrimSuffix(reason, ".")))
+	if err != nil && ctx.Err() == nil {
+		// The hub's secret guard may refuse what the harness said (ADR-0012, #710): say that it failed, and where the details are.
+		err = d.sayInThreadErr(ctx, *inv.ThreadId, key+"-plain",
+			"I couldn't run "+ref+": the turn failed. The details are in the daemon's log (hub daemon logs).")
+	}
+	if err != nil && ctx.Err() == nil {
+		d.log.WarnContext(ctx, "couldn't tell the thread why the command failed", "thread", *inv.ThreadId, "error", err)
+	}
 }
 
 // commandTurn runs the command queued in the thread (one per turn), then reports how it ended. A thread session held elsewhere is
@@ -300,7 +321,7 @@ func (d *Daemon) runCommand(ctx context.Context, threadID string, run *commandRu
 			return client.CommandFinishStateFailed, "the thread's session is held by another process"
 		}
 		log.WarnContext(ctx, "the command's turn failed", d.turnFailureAttrs(err)...)
-		return client.CommandFinishStateFailed, "the turn failed"
+		return client.CommandFinishStateFailed, commandFailure(err)
 	}
 }
 

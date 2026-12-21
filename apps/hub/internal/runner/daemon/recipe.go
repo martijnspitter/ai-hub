@@ -31,6 +31,8 @@ type Recipe struct {
 
 	// Limit says how to tell that a failed turn hit the model's usage limit (#340): data, not code (ADR-0029).
 	Limit LimitRecipe
+	// SignIn says how to tell that a turn failed because the harness isn't signed in (#847), and what the owner does about it.
+	SignIn SignInRecipe
 	// Network says how to tell that a turn was cut off by a lost connection (#572): data, not code.
 	Network NetworkRecipe
 
@@ -96,7 +98,7 @@ var (
 	// approval is the control (ADR-0029). --no-mcp keeps the owner's MCP tools out (--tools keeps those otherwise),
 	// and --no-extensions keeps their pi extensions and packages out.
 	Pi = Recipe{
-		Harness: "pi", Bin: "pi", ModelFlag: "--model", Limit: piLimit, Network: piNetwork,
+		Harness: "pi", Bin: "pi", ModelFlag: "--model", Limit: piLimit, Network: piNetwork, SignIn: piSignIn,
 		Isolation: IsolationRecipe{
 			Domains: []string{"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"},
 			Prepare: preparePiIsolation,
@@ -112,7 +114,7 @@ var (
 	// Bash are available, Bash only for `hub …` but never `hub swarm` (#175: talk mode must not start sub-agents), and anything else is denied without asking (dontAsk). The prompt
 	// goes right after -p: --tools and --allowedTools take several values.
 	ClaudeCode = Recipe{
-		Harness: "claude-code", Bin: "claude", ModelFlag: "--model", Limit: claudeCodeLimit, Network: claudeCodeNetwork,
+		Harness: "claude-code", Bin: "claude", ModelFlag: "--model", Limit: claudeCodeLimit, Network: claudeCodeNetwork, SignIn: claudeCodeSignIn,
 		Isolation: IsolationRecipe{
 			Domains: []string{"api.anthropic.com"},
 			DropEnv: []string{"CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"},
