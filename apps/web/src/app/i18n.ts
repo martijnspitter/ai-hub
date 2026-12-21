@@ -32,6 +32,7 @@ import { en as hubCommands } from "@/features/hub-commands/i18n/en";
 import { en as inbox } from "@/features/inbox/i18n/en";
 import { en as machines } from "@/features/machines/i18n/en";
 import { en as machinesSpecimens } from "@/features/machines-specimens/i18n/en";
+import { en as markdownEditorSpecimens } from "@/features/markdown-editor-specimens/i18n/en";
 import { en as members } from "@/features/members/i18n/en";
 import { en as newThread } from "@/features/new-thread/i18n/en";
 import { en as newThreadSpecimens } from "@/features/new-thread-specimens/i18n/en";
@@ -114,6 +115,7 @@ export const translations = mergeTranslations(
 	onboardingSpecimens,
 	machines,
 	machinesSpecimens,
+	markdownEditorSpecimens,
 	scheduledMessages,
 	referenceTagSpecimens,
 	scheduledMessagesSpecimens,

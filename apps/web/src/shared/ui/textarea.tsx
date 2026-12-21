@@ -1,4 +1,4 @@
-import { type ComponentProps, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, useCallback, useLayoutEffect, useRef } from "react";
 
 export interface TextareaProps extends ComponentProps<"textarea"> {
 	/**
@@ -11,8 +11,23 @@ export interface TextareaProps extends ComponentProps<"textarea"> {
 }
 
 /** A controlled textarea whose caret can be placed after the value changes and which can grow with its text. */
-export function Textarea({ caret = null, grow = false, value, ...props }: TextareaProps) {
-	const ref = useRef<HTMLTextAreaElement>(null);
+export function Textarea({
+	caret = null,
+	grow = false,
+	value,
+	ref: outer,
+	...props
+}: TextareaProps) {
+	const ref = useRef<HTMLTextAreaElement | null>(null);
+	// The caller may hold the element too (the Markdown editor reads its selection).
+	const hold = useCallback(
+		(element: HTMLTextAreaElement | null) => {
+			ref.current = element;
+			if (typeof outer === "function") outer(element);
+			else if (outer) outer.current = element;
+		},
+		[outer],
+	);
 
 	useLayoutEffect(() => {
 		const element = ref.current;
@@ -32,5 +47,5 @@ export function Textarea({ caret = null, grow = false, value, ...props }: Textar
 		element.style.height = `${element.scrollHeight + element.offsetHeight - element.clientHeight}px`;
 	}, [grow, value]);
 
-	return <textarea ref={ref} value={value} {...props} />;
+	return <textarea ref={hold} value={value} {...props} />;
 }

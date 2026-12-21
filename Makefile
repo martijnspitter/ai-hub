@@ -156,7 +156,7 @@ test-release: ## Tests of the release scripts (deploy/changelog.sh, install.sh, 
 	sh apps/web/scripts/e2e-image_test.sh
 
 test-web:
-	$(PNPM) test
+	$(PNPM) test $(WEB_ARGS)
 
 e2e: assets ## Playwright end-to-end tests (E2E_ARGS="--project=phone -g drawer" narrows the run)
 	$(PNPM) e2e $(E2E_ARGS)

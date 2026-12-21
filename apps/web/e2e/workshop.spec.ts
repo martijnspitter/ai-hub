@@ -43,6 +43,7 @@ const groupRoots = {
 	onboarding: "#workshop-onboarding",
 	"settings-page": "#workshop-settings-page",
 	machines: "#workshop-machines",
+	"markdown-editor": "#workshop-markdown-editor",
 	org: "#workshop-org",
 	drilldown: "#workshop-drilldown",
 } as const;
@@ -1126,6 +1127,63 @@ for (const theme of themes) {
 					await shoot(target, `workshop-machines-${part}-${theme}.png`, info);
 				});
 			}
+		});
+
+		// The Markdown editor (ADR-0040, #820): its states with the rich field drawn, the textarea alone, and a phone's width.
+		// The behaviour is in markdown-editor.spec.ts; here it is how it looks and how big its buttons are.
+		test.describe("markdown editor", () => {
+			test("the states: empty, a message, disabled and the textarea alone", async ({
+				page,
+			}, info) => {
+				await open(page, theme, "markdown-editor", "states");
+				const states = page.locator('#workshop-markdown-editor [data-specimen-part="states"]');
+				for (const state of ["empty", "message", "disabled"]) {
+					await expect(
+						states.locator(`[data-state="${state}"] [data-markdown-editor]`),
+					).toHaveAttribute("data-implementation", "rich");
+				}
+				await expect(
+					states.locator('[data-state="textarea"] [data-markdown-editor]'),
+				).toHaveAttribute("data-implementation", "textarea");
+				const message = states.locator('[data-state="message"]');
+				await expect(message.getByRole("textbox", { name: "Message" }).locator("h2")).toHaveText(
+					"Plan for #812",
+				);
+				await expect(
+					message.getByRole("textbox", { name: "Message" }).locator("pre"),
+				).toBeVisible();
+				await page.evaluate(() => document.fonts.ready);
+				await animationsDone(page);
+				await shoot(states, `workshop-markdown-editor-states-${theme}.png`, info);
+			});
+
+			test("on a phone the toolbar is below the field, its buttons are 44px and it scrolls sideways", async ({
+				page,
+			}, info) => {
+				await open(page, theme, "markdown-editor", "phone");
+				await page.setViewportSize({ width: 390, height: 844 });
+				const phone = page.locator('#workshop-markdown-editor [data-state="phone"]');
+				await expect(phone.locator("[data-markdown-editor]")).toHaveAttribute(
+					"data-implementation",
+					"rich",
+				);
+				const toolbar = phone.getByRole("toolbar", { name: "Formatting" });
+				const field = phone.getByRole("textbox", { name: "Message" });
+				const buttons = toolbar.getByRole("button");
+				await expect(buttons).toHaveCount(10);
+				for (const name of ["Bold", "Link", "Code block", "New paragraph"]) {
+					const box = await toolbar.getByRole("button", { name }).boundingBox();
+					expect(box?.height, name).toBeGreaterThanOrEqual(44);
+					expect(box?.width, name).toBeGreaterThanOrEqual(44);
+				}
+				const [toolbarBox, fieldBox] = [await toolbar.boundingBox(), await field.boundingBox()];
+				expect(toolbarBox?.y).toBeGreaterThan((fieldBox?.y ?? 0) + (fieldBox?.height ?? 0) - 1);
+				const frame = await phone.locator("[data-markdown-editor]").boundingBox();
+				expect(frame?.width).toBeLessThanOrEqual(390);
+				await page.evaluate(() => document.fonts.ready);
+				await animationsDone(page);
+				await shoot(phone, `workshop-markdown-editor-phone-${theme}.png`, info);
+			});
 		});
 
 		// Org settings (ADR-0035): the form named, with people who no longer match, with the lists set by the environment,

@@ -209,6 +209,11 @@ server, proxies `/v1` to `HUB_SERVER`, default `http://127.0.0.1:8080`, so the c
 - **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.
 - **Dynamic imports only** for Mermaid, vega-lite and Shiki (`*-renderer.ts`, `code-highlighter.ts`): a static import
   bloats the main bundle. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML).
+- **Markdown input is one component, `shared/ui/markdown-editor.tsx` (ADR-0040, #820).** Its rich field is a dynamic import too
+  (`markdown-editor-rich.tsx`), and nothing outside `shared/ui/markdown-editor/` and that file imports Milkdown or ProseMirror
+  (`lint/guardrails.test.ts` fails on it). Markdown is read through `shared/lib/markdown-pipeline.ts` only (the renderer's plugins too:
+  never list `remarkGfm` again). A change to what the editor writes (`serializer.ts`) goes with a case in
+  `shared/ui/markdown-editor/corpus/corpus.fixtures.ts`: the corpus (G1 to G4) and the generated-text properties in `__tests__/` are the judge.
 - **Diagrams and charts** are drawn by `use-visualization-drawing.ts` (Mermaid strict mode, no HTML labels, inline-only
   Vega-Lite) for both the block in a message and the full-screen viewer (#551, `features/visualization`): the viewer never
   takes an SVG from anywhere else, and its zoom and pan only change the `viewBox` (`shared/lib/pan-zoom.ts`, pure). A

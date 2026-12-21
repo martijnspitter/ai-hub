@@ -401,11 +401,35 @@ no section chrome of a feature's own (headings, borders, spacing); a feature's s
   Commands: one card per extension; Members: the people, the deactivated) returns its cards as siblings, in a wrapper with
   `contents`, so they are the grid's own children.
 
+## 10c. Markdown editor (#820, ADR-0040)
+
+Every field that takes Markdown is one **`MarkdownEditor`** (`shared/ui/markdown-editor.tsx`; specimens in the workshop: light, dark, high contrast and a
+phone). The value is the Markdown string; what is typed is what the thread renders, so the field is drawn with the message's own look
+(`styles.css`, "The rich Markdown editor's text": headings, lists, quotes, code, tables, links; semantic tokens only, no new colour or font).
+
+- **Frame.** One bordered field like `Input` and `Textarea` (`rounded-control border border-line bg-surface`, the focus ring on the whole frame), the toolbar
+  inside it, text `text-sm` (16px on a phone, so the browser does not zoom), growing to about twelve lines and then scrolling (`ScrollArea`).
+- **Toolbar.** Ten `IconButton`s in one `role="toolbar"` with one tab stop and arrow keys: bold, italic, strikethrough, code, link, bulleted list, numbered list,
+  quote, code block, and "new paragraph" (only where there is no `⇧↵`: a coarse pointer or a narrow screen). The tooltip names the key (`Bold · ⌘B`). A button never takes the
+  focus from the field, so the selection a command is about stays. **On a phone the toolbar sits below the field, above the keyboard**, scrolls sideways, and its
+  buttons are 44px. The caller docks the whole composer above the keyboard with `visualViewport` (the composer's job, not this component's).
+- **Link bar.** `⌘⇧K` (`⌘K` stays the command centre) or the link button opens a bar docked on the field: an address (`type="url"`, 16px), **Apply**, **Remove link** when the
+  selection is a link, **Cancel**; `↵` applies, `Esc` cancels, the field gets the focus and the selection back. Only web and mail addresses; anything else says so and keeps the bar.
+- **Keys** (the same in the textarea and the rich field): `↵` sends and never during an IME composition; `⇧↵` continues (a new paragraph; in a list a new item, an empty item ends the list;
+  in a quote a new paragraph in it; in a code block it leaves the block); an open code block takes `↵` and `⌘↵` sends from anywhere; `⌘B` `⌘I` `⌘E` `⌘⇧X` `⌘⌥C` `⌘⇧K`; `⌘Z`
+  is the editor's own history while it has the focus. Typed: `**x**`, `*x*`, `` `x` ``, `~~x~~`, `- `, `1. `, `> `, `# `, and a fence with any language then a space or `↵`.
+- **Paste.** Inside a code block, and with `⌘⇧V`: literal text. A log (four lines, 60% of them with a timestamp, a level, a stack frame or `key=value` pairs) becomes a
+  fenced block, with a status line "Pasted as a code block. **Paste as text**" and `⌘Z` as the way back. An address over a selection makes the link. Other text is read as Markdown;
+  HTML from a rendered page keeps only what the schema has (paragraphs, headings, lists, quotes, code, tables, links, bold, italic, strikethrough).
+- **Two fields, one seam.** A textarea is drawn first, always; the rich field (its own lazy chunk) replaces it while the field is empty or out of focus, never mid-sentence;
+  if the chunk does not load, the textarea stays. A caller may keep the textarea for a device (`implementation="textarea"`).
+- **Accessible.** One labelled textbox (`aria-multiline`), the caller's combobox attributes on it (`aria`), a labelled toolbar, every shortcut has a button, the paste offer is a `role="status"` line.
+
 ## 11. The component library, the workshop and selection
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
 `Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `SplitButton`, `Tooltip`, `Toast`, `Tabs`,
-`Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, `ScrollArea`, `SettingsPage`/`SettingsCard` (§10b), and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
+`MarkdownEditor` (§10c), `Avatar` (person round, agent hexagon, hub square), `Badge`, `CopyButton`/`CopyField`, `FilePickButton`, `ScrollIntoView`, `ScrollArea`, `SettingsPage`/`SettingsCard` (§10b), and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
 share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
 highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
 classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger

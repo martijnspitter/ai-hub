@@ -37,6 +37,7 @@ import { hubCommandsFeature } from "@/features/hub-commands";
 import { inboxFeature } from "@/features/inbox";
 import { machinesFeature } from "@/features/machines";
 import { machinesSpecimensFeature } from "@/features/machines-specimens";
+import { markdownEditorSpecimensFeature } from "@/features/markdown-editor-specimens";
 import { membersFeature } from "@/features/members";
 import { newThreadFeature } from "@/features/new-thread";
 import { newThreadSpecimensFeature } from "@/features/new-thread-specimens";
@@ -100,6 +101,7 @@ export const features = [
 	designsSpecimensFeature,
 	machinesFeature,
 	machinesSpecimensFeature,
+	markdownEditorSpecimensFeature,
 	onboardingProofFeature,
 	onboardingSpecimensFeature,
 	addressedFeature,

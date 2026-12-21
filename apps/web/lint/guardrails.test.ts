@@ -170,6 +170,61 @@ describe("import cycles", () => {
 	});
 });
 
+// --- The Markdown editor's engine stays inside it (ADR-0040 decision 5) -----------------------------------------------
+
+/** The only places that may import Milkdown or ProseMirror: the editor's folder and its lazy chunk's entry. */
+const isEditorEngine = (file: string) =>
+	file.startsWith("shared/ui/markdown-editor/") || file === "shared/ui/markdown-editor-rich.tsx";
+const engineImport = /(?:\bfrom|\bimport)\s*\(?\s*["'](?:@milkdown\/|prosemirror-)[^"']*["']/;
+
+describe("the Markdown editor's engine", () => {
+	it("is imported by nothing outside the editor's folder and its chunk's entry", () => {
+		const offenders = sources
+			.filter((file) => !isEditorEngine(file))
+			.filter((file) => engineImport.test(readFileSync(join(src, file), "utf8")));
+		expect(
+			offenders,
+			"a caller uses `MarkdownEditor` (shared/ui/markdown-editor.tsx); Milkdown and ProseMirror stay behind it",
+		).toEqual([]);
+	});
+
+	it("is loaded lazily: the frame imports the rich field only with import()", () => {
+		const frame = readFileSync(join(src, "shared/ui/markdown-editor.tsx"), "utf8");
+		expect(frame).not.toMatch(/^import[^;]*["']\.\/markdown-editor-rich["']/m);
+		expect(frame).toMatch(/import\("\.\/markdown-editor-rich"\)/);
+		const staticImporters = sources.filter(
+			(file) =>
+				!file.startsWith("shared/ui/markdown-editor") &&
+				/^import[^;]*["'](?:@\/shared\/ui|\.\/|\.\.\/)markdown-editor-rich["']/m.test(
+					readFileSync(join(src, file), "utf8"),
+				),
+		);
+		expect(staticImporters).toEqual([]);
+	});
+
+	it("reads Markdown with the shared pipeline: only shared/lib/markdown-pipeline.ts lists remark-gfm", () => {
+		const offenders = sources
+			.filter((file) => file !== "shared/lib/markdown-pipeline.ts" && !isTest(file))
+			.filter((file) => /["']remark-(?:gfm|parse)["']/.test(readFileSync(join(src, file), "utf8")));
+		expect(
+			offenders,
+			"take the plugins from shared/lib/markdown-pipeline.ts (ADR-0040 decision 2)",
+		).toEqual([]);
+	});
+
+	it("sees an engine import in every form it looks for", () => {
+		for (const sample of [
+			'import { Editor } from "@milkdown/kit/core";',
+			'import("@milkdown/kit")',
+			'import { Plugin } from "prosemirror-state";',
+			"} from '@milkdown/kit/prose/model';",
+		]) {
+			expect(engineImport.test(sample), sample).toBe(true);
+		}
+		expect(engineImport.test('import { x } from "./markdown-editor";')).toBe(false);
+	});
+});
+
 // --- One way to scroll (#754) -------------------------------------------------------------------------------------
 
 /** The one file that may make an element scroll: `ScrollArea` (hidden scroll bar, fades) and its class for Base UI lists. */
