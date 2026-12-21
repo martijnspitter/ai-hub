@@ -20,7 +20,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-docs lint-release gen-check fmt test test-go bench test-web e2e e2e-flaky smoke gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-docs lint-release gen-check fmt test test-go bench test-web e2e e2e-image e2e-baselines-linux e2e-flaky smoke gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main review-baseline review-baseline-timings
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -153,12 +153,21 @@ test-release: ## Tests of the release scripts (deploy/changelog.sh, install.sh, 
 	sh deploy/install_test.sh
 	$(HUB_DIR)/scripts/api-compat_test.sh $(GO_TOOL) oasdiff
 	bash $(HUB_DIR)/scripts/preview_test.sh
+	sh apps/web/scripts/e2e-image_test.sh
 
 test-web:
 	$(PNPM) test
 
 e2e: assets ## Playwright end-to-end tests (E2E_ARGS="--project=phone -g drawer" narrows the run)
 	$(PNPM) e2e $(E2E_ARGS)
+
+# The same Playwright image on a laptop and in CI (#845): the version comes from pnpm-lock.yaml, the platform is linux/amd64, so a
+# screenshot rendered here is the one CI renders. Needs Docker. apps/web/scripts/e2e-image.sh holds the details.
+e2e-image: assets ## Playwright end-to-end tests in the official Playwright image CI uses (E2E_ARGS narrows the run); what CI's web job runs
+	sh apps/web/scripts/e2e-image.sh run
+
+e2e-baselines-linux: ## Write the workshop's new or changed Linux screenshot baselines (*-chromium-linux.png) in that image; run before a web PR's first push
+	sh apps/web/scripts/e2e-image.sh baselines
 
 e2e-flaky: ## List the flaky tests of the last CI-style e2e run (CI=1 make e2e) and fail over the budget (E2E_FLAKY_BUDGET, default 1)
 	node apps/web/scripts/flaky-report.mjs apps/web/test-results/results.json
