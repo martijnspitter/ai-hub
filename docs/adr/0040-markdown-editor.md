@@ -302,3 +302,29 @@ flowchart LR
 - The exact `unsafe` list of rule 2, found by the corpus and the property test rather than argued here.
 - Whether the toolbar offers "new paragraph" on a phone as a button or as a long press on Send (decision 8 needs one of them).
 - Table creation: tables are read, kept and written like any Markdown; a "table" button is not in the first slice.
+
+## Build notes (PR 1, #820)
+Not amendments: nothing decided above changed. These are the points this ADR left to the build, and what the build found.
+- **The corpus runs headless, with no `jsdom`.** Milkdown 7.26.1 can run without a view (`Editor.make().enableView(false)`: the
+  parser and the serializer only), so `corpus.test.ts` and `escapes.test.ts` run in Vitest's `node` environment on the same list of
+  plugins the rich editor uses (`engineParts()`). Playwright runs the specimen for what needs a DOM (keys, paste, the swap).
+- **The CJK difference does not exist in this version.** `micromark-extension-cjk-friendly` is no longer part of the `commonmark`
+  preset: it is an opt-in plugin (`remarkCjkFriendlyPlugin`) that the editor does not add. Both sides read emphasis next to CJK text
+  without it (a corpus case says so), `markdown.tsx` read the same before, and adding the extension for both is one line in
+  `shared/lib/markdown-pipeline.ts` if the owner wants Japanese and Chinese emphasis to improve.
+- **The editor's schema has no raw HTML (as decided) and no image node.** A pasted Markdown image stays text (its `!` and `[` escaped), so
+  composing a message fetches nothing; images come with attachments. An HTML node in a source (`use <T> generics`) reads as the
+  text it is, and the parity test compares those cases as text, since the renderer drops raw HTML.
+- **Escapes:** one rule beyond the list in decision 3: `*`, `_`, `~` and a backtick are escaped only when CommonMark's flanking
+  rules let them open or close *and* a partner can exist in the same block (`escapedDelimiters` in `serializer.ts`). Where a `_`
+  follows punctuation and has a partner, it is emphasis and is written escaped: the property test of rule 1 is about words, tokens
+  and paths, with a joiner between letters and digits.
+- **Tables** are written with one space of padding and no column alignment (`tablePipeAlign: false`, an option of the shared
+  `remark-gfm` entry, which only the writer reads), so an agent's table is not re-padded; the delimiter row is `| --- | --- |`,
+  at least three dashes, alignment colons kept.
+- **The link is asked for in a bar docked on the field**, not a popover at the caret: no positioning against a selection, and the
+  same on a phone with the keyboard up. `⌘⇧K` opens it; a web or mail address only (`linkTarget`).
+- **"New paragraph" is a toolbar button on a coarse pointer or a narrow screen** (the open point of decision 6): a soft keyboard has no `⇧↵`.
+- **The props gained** `labels` (the toolbar's, the link bar's and the paste notice's words: shared never translates, ADR-0019),
+  `implementation` (`"textarea"` keeps the textarea and never loads the rich chunk: the per-device seam of decision 5) and `className`.
+
