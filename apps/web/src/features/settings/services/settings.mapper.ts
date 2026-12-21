@@ -41,6 +41,7 @@ const groups: readonly GroupDefinition[] = [
 		sections: [
 			{ id: "repos", label: "settings.section.repos", adminOnly: false },
 			{ id: "commands", label: "settings.section.commands", adminOnly: false },
+			{ id: "org", label: "settings.section.org", adminOnly: true },
 			{ id: "members", label: "settings.section.members", adminOnly: true },
 			{ id: "connections", label: "settings.section.connections", adminOnly: true },
 			{ id: "about", label: "settings.section.about", adminOnly: true },

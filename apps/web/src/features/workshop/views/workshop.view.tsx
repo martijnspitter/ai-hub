@@ -9,6 +9,7 @@ import { DiffsSpecimensView } from "@/features/diffs-specimens";
 import { MachinesSpecimensView } from "@/features/machines-specimens";
 import { NewThreadSpecimensView } from "@/features/new-thread-specimens";
 import { OnboardingSpecimensView } from "@/features/onboarding-specimens";
+import { OrgSpecimensView } from "@/features/org-specimens";
 import { ReferenceTagSpecimensView } from "@/features/reference-tag-specimens";
 import { ScheduledMessagesSpecimensView } from "@/features/scheduled-messages-specimens";
 import { SplitButtonSpecimensView } from "@/features/split-button-specimens";
@@ -208,7 +209,7 @@ function Group({
  * picker in the sidebar switches it between light, dark and high contrast; the Playwright tests screenshot all three.
  *
  * `?only=<group>` draws one group alone (`components`, `reference-tags`, `scroll-area`, `command-results`, `new-thread`,
- * `scheduled`, `split-button`, `addressed`, `designs`, `diffs`, `onboarding`, `settings-page`, `machines`, `drilldown`) and
+ * `scheduled`, `split-button`, `addressed`, `designs`, `diffs`, `onboarding`, `settings-page`, `machines`, `org`, `drilldown`) and
  * `&part=<part>` hides the group's other `data-specimen-part`s (#831): a shot never depends on what is drawn above it, so a
  * specimen that grows moves only its own shots, and a test loads one group instead of the whole page.
  */
@@ -896,6 +897,9 @@ export function WorkshopView({
 				</Group>
 				<Group name="machines" only={only}>
 					<MachinesSpecimensView />
+				</Group>
+				<Group name="org" only={only}>
+					<OrgSpecimensView />
 				</Group>
 				<Group name="scroll-area" only={only}>
 					<div id="workshop-scroll-area">
