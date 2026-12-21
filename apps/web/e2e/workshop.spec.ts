@@ -43,6 +43,7 @@ const groupRoots = {
 	onboarding: "#workshop-onboarding",
 	"settings-page": "#workshop-settings-page",
 	machines: "#workshop-machines",
+	org: "#workshop-org",
 	drilldown: "#workshop-drilldown",
 } as const;
 type Group = keyof typeof groupRoots;
@@ -1100,6 +1101,66 @@ for (const theme of themes) {
 					await expect(target).toBeVisible();
 					await animationsDone(page);
 					await shoot(target, `workshop-machines-${part}-${theme}.png`, info);
+				});
+			}
+		});
+
+		// Org settings (ADR-0035): the form named, with people who no longer match, with the lists set by the environment,
+		// with no name and no list, with a refused save, and at a phone's width. The hub decides every source and count.
+		test.describe("org", () => {
+			test("the form in each state: sources, read-only lists, the notice, the refusal and the phone's width", async ({
+				page,
+			}) => {
+				await open(page, theme, "org");
+				const specimens = page.locator("#workshop-org");
+				const frame = (name: string) => specimens.locator(`[data-frame="${name}"]`);
+
+				const named = frame("named");
+				await expect(named.getByRole("textbox", { name: "Name" })).toHaveValue("Acme");
+				await expect(named.locator('[data-source="database"]')).toHaveCount(3);
+				await expect(
+					named.getByRole("button", { name: "Remove the domain acme.test" }),
+				).toBeVisible();
+				await expect(named.getByRole("button", { name: "Save" })).toBeDisabled();
+				await expect(named.getByText("no longer match")).toHaveCount(0);
+
+				await expect(frame("unmatched")).toContainText("3 active people no longer match the list.");
+				await expect(
+					frame("unmatched").getByRole("link", { name: "Open the members" }),
+				).toBeVisible();
+
+				const locked = frame("locked");
+				await expect(locked.locator('[data-source="env"]')).toHaveCount(2);
+				await expect(locked).toContainText("Set by the server's environment");
+				await expect(locked.getByRole("button", { name: /^Remove/ })).toHaveCount(0);
+				await expect(locked.getByRole("textbox", { name: /^Add an allowed/ })).toHaveCount(0);
+				await expect(locked.getByRole("button", { name: "Save" })).toBeEnabled();
+
+				const unlimited = frame("open");
+				await expect(unlimited.locator('[data-source="default"]')).toHaveCount(3);
+				await expect(unlimited).toContainText("Nothing limits who may join yet");
+
+				const refused = frame("refused");
+				await expect(refused).toContainText("Use a domain such as acme.test, without the @.");
+				await expect(refused.getByRole("alert")).toContainText(
+					"would no longer admit your own email",
+				);
+				await expect(refused.getByRole("alert")).toContainText("Add your own email address");
+
+				const phone = frame("phone");
+				expect((await phone.boundingBox())?.width).toBeLessThanOrEqual(352);
+				await expect(phone.getByRole("textbox", { name: "Name" })).toBeVisible();
+			});
+
+			// One shot per part (the section is taller than the viewport).
+			for (const part of ["forms", "phone"]) {
+				test(`org: the ${part} specimens as they look`, async ({ page }, info) => {
+					await open(page, theme, "org", part);
+					const target = page.locator(`#workshop-org [data-specimen-part="${part}"]`);
+					await target.scrollIntoViewIfNeeded();
+					await expect(target).toBeVisible();
+					await animationsDone(page);
+					await shoot(target, `workshop-org-${part}-${theme}.png`, info);
 				});
 			}
 		});

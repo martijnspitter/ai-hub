@@ -32,6 +32,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.agent` | Go to my agent's settings | Everywhere | `g e` | `open_settings` |
 | `settings.repos` | Go to the hub's repos | Everywhere | `g h` | `open_settings` |
 | `settings.commands` | Go to the hub's commands | Everywhere | `g f` | `open_settings` |
+| `settings.org` | Go to the organisation's settings | Everywhere | `g j` | `open_settings` |
 | `settings.members` | Go to the hub's members | Everywhere | `g b` | `open_settings` |
 | `settings.connections` | Go to the hub's connections | Everywhere | `g k` | `open_settings` |
 | `settings.about` | Go to the hub's about page | Everywhere | `g o` | `open_settings` |
@@ -242,6 +243,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `notifications.closeThread` | Close the browser notifications of a thread you read | Everywhere |  | `close_thread_notifications` |
 | `push.enable` | Turn on notifications when no tab is open | Everywhere |  | `add_push_subscription` |
 | `push.disable` | Turn off notifications when no tab is open | Everywhere |  | `remove_push_subscription` |
+| `org.save` | Save the organisation's settings | Everywhere |  | `set_org` |
 | `profile.save` | Save my agent's profile | Everywhere |  | `set_agent_profile` |
 | `repos.add` | Add a repo to the org's list | Everywhere |  | `add_repo` |
 | `repos.askRemove` | Remove a repo from the org's list… | Everywhere |  | `change_repo_removal` |
