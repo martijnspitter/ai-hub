@@ -12,6 +12,7 @@ export default defineConfig({
 	// A missing baseline fails under CI instead of being written and passing (#477).
 	updateSnapshots: process.env.CI ? "none" : "missing",
 	retries: process.env.CI ? 1 : 0,
+	workers: process.env.CI ? 4 : undefined,
 	// CI also writes the JSON report that scripts/flaky-report.mjs (`make e2e-flaky`) reads: a test that passed on retry
 	// is otherwise a green run (#473).
 	reporter: process.env.CI
