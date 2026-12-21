@@ -4,10 +4,10 @@
 import { type ComponentProps, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
-import remarkGfm from "remark-gfm";
 import { fenceLanguage } from "../lib/code-languages";
 import { cx } from "../lib/cx";
 import { isWebLink } from "../lib/guards";
+import { markdownRemarkPlugins } from "../lib/markdown-pipeline";
 import { splitMentions } from "../lib/mentions";
 import { linearReference, referenceFromUrl, splitReferences } from "../lib/references";
 import { visualizationKind } from "../lib/visualizations";
@@ -290,7 +290,7 @@ export function Markdown({ body, labels, repo, className, ...props }: MarkdownPr
 	return (
 		<div className={cx("flex flex-col gap-2 break-words", className)} {...props}>
 			<ReactMarkdown
-				remarkPlugins={[remarkGfm]}
+				remarkPlugins={markdownRemarkPlugins}
 				rehypePlugins={[rehypeSanitize, rehypeMentions, references]}
 				components={withBlocks}
 			>

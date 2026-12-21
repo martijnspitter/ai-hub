@@ -199,3 +199,73 @@
 		}
 	}
 }
+
+/*
+ * The rich Markdown editor's text (ADR-0040, docs/design/04 §10c): the same look as a message (`shared/ui/markdown.tsx`), so
+ * what is typed is what is sent. Tokens only. ProseMirror's own rules (pre-wrap, the hidden selection) come with its chunk.
+ */
+@layer components {
+	[data-markdown-field] .ProseMirror {
+		@apply flex flex-col gap-2 break-words outline-none;
+	}
+	[data-markdown-field] .ProseMirror h1 {
+		@apply font-semibold text-xl;
+	}
+	[data-markdown-field] .ProseMirror h2 {
+		@apply font-semibold text-lg;
+	}
+	[data-markdown-field] .ProseMirror :is(h3, h4, h5, h6) {
+		@apply font-semibold;
+	}
+	[data-markdown-field] .ProseMirror ul {
+		@apply list-disc pl-6;
+	}
+	[data-markdown-field] .ProseMirror ol {
+		@apply list-decimal pl-6;
+	}
+	[data-markdown-field] .ProseMirror li > :not(:first-child) {
+		@apply mt-1;
+	}
+	/* A task item draws its box instead of a bullet. */
+	[data-markdown-field] .ProseMirror li[data-item-type="task"] {
+		@apply list-none;
+	}
+	[data-markdown-field] .ProseMirror li[data-item-type="task"]::before {
+		content: "";
+		@apply absolute top-[0.3em] -left-5 size-3.5 rounded-sm border border-ink-muted;
+	}
+	[data-markdown-field] .ProseMirror li[data-item-type="task"][data-checked="true"]::before {
+		content: "✓";
+		@apply flex items-center justify-center border-accent bg-accent text-[0.7rem] text-accent-ink leading-none;
+	}
+	[data-markdown-field] .ProseMirror blockquote {
+		@apply border-line border-l-4 pl-3 text-ink-muted;
+	}
+	[data-markdown-field] .ProseMirror pre {
+		@apply rounded-control bg-surface-sunken p-2 font-mono text-[0.9em];
+		/* A long line wraps: the field has no sideways scroll of its own, and a phone has no room for one. */
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+	[data-markdown-field] .ProseMirror :not(pre) > code {
+		@apply rounded bg-surface-sunken px-1 py-0.5 font-mono text-[0.9em];
+	}
+	[data-markdown-field] .ProseMirror a {
+		@apply text-accent-strong underline;
+	}
+	[data-markdown-field] .ProseMirror hr {
+		@apply border-line border-t;
+	}
+	[data-markdown-field] .ProseMirror table {
+		@apply border-collapse text-sm;
+	}
+	[data-markdown-field] .ProseMirror :is(th, td) {
+		@apply border-line border-b px-3 py-1.5 text-left align-top;
+	}
+	[data-markdown-field] .ProseMirror th {
+		@apply font-semibold;
+	}
+	[data-markdown-field] .ProseMirror .selectedCell {
+		@apply bg-selected;
+	}
+}
