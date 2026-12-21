@@ -257,6 +257,11 @@ test("a renamed pull request changes its title live, in a message and in the Ove
 
 test("a title held back later (a secret) leaves the tag without one, live", async ({ page }) => {
 	const stream = await open(page);
+	// The thread and its Overview are read first, as in the rename test: an event that lands before the Overview's read
+	// would be overwritten by it (it failed twice on a busy runner, PR #862).
+	await expect(
+		tagIn(messages(page), page, "acme/web-app#813 Fix typo, pull request on GitHub"),
+	).toHaveCount(1);
 	stream.publish(
 		hubEvent(1, "thread.linked_item_changed", "thread:msg_root", {
 			thread_id: "msg_root",
