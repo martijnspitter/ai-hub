@@ -17,6 +17,14 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import {
+	editorIn,
+	expectRich,
+	listCodeAndLink,
+	mod,
+	toEnd,
+	writeListCodeAndLink,
+} from "./markdown-field";
 import { mockScheduledHub, scheduledFixture } from "./scheduled-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
@@ -500,4 +508,112 @@ test("an empty list says what lands here", async ({ page }) => {
 	await page.goto("/scheduled");
 	await expect(page.getByText("Nothing scheduled.")).toBeVisible();
 	await expect(page.getByText(/choose Send later in its composer/)).toBeVisible();
+});
+
+// --- Send later's edit is the Markdown editor (ADR-0040, #820) ------------------------------------------------------------
+// The text of a scheduled message, edited in the dialog of the Scheduled list: `↵` is a line and `⌘↵` does nothing (as in the
+// textarea before): Save sends. On the rich field and on the textarea it draws first.
+
+async function openEdit(page: Page, body = "Restart the swarm once the limit resets.") {
+	const hub = await hubWith(
+		page,
+		scheduledFixture("sch_a", { body, send_at: "2026-12-16T12:30:00Z" }),
+	);
+	await page.goto("/scheduled");
+	await rowsOf(page).getByRole("button", { name: "Edit" }).click();
+	const edit = page.getByRole("dialog", { name: "Edit scheduled message" });
+	return { hub, edit, field: edit.getByRole("textbox", { name: "Message" }) };
+}
+
+test("the text of a scheduled message: the field has the focus, `↵` is a line and `⌘↵` saves nothing (the textarea)", async ({
+	page,
+}) => {
+	const { hub, edit, field } = await openEdit(page, "Start");
+	await expect(editorIn(edit)).toHaveAttribute("data-implementation", "textarea");
+	await expect(field).toBeFocused();
+	await expect(field).toHaveValue("Start");
+	await field.press(toEnd);
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("more");
+	await page.keyboard.press(`${mod}+Enter`);
+	await expect(field).toHaveValue("Start\nmore");
+	expect(hub.edits).toHaveLength(0);
+	await edit.getByRole("button", { name: "Save" }).click();
+	await expect(edit).toBeHidden();
+	expect(hub.edits[0]?.postDataJSON()).toMatchObject({ body: "Start\nmore" });
+});
+
+test.describe("on the rich field", () => {
+	test.use({ richEditor: true });
+
+	test("the text comes in as Markdown, and a list, a code block and a link made with the toolbar are saved as Markdown", async ({
+		page,
+	}) => {
+		const { hub, edit, field } = await openEdit(page, "Start with **this**");
+		await expectRich(edit);
+		await expect(field).toBeFocused();
+		await expect(field.locator("strong")).toHaveText("this");
+		await page.keyboard.press(`${mod}+a`);
+		await page.keyboard.press("Backspace");
+		await writeListCodeAndLink(page, edit, field);
+		await page.keyboard.press(`${mod}+Enter`);
+		expect(hub.edits).toHaveLength(0);
+		await edit.getByRole("button", { name: "Save" }).click();
+
+		await expect(edit).toBeHidden();
+		expect(hub.edits).toHaveLength(1);
+		expect(hub.edits[0]?.postDataJSON()).toMatchObject({ body: listCodeAndLink });
+	});
+
+	test("a body that is empty says so in words, on the field, and the text stays when it is refused", async ({
+		page,
+	}) => {
+		const { hub, edit, field } = await openEdit(page, "Keep me");
+		await expectRich(edit);
+		await expect(field).toBeFocused();
+		await page.keyboard.press(`${mod}+a`);
+		await page.keyboard.press("Backspace");
+		await expect(field).toHaveText("");
+		await edit.getByRole("button", { name: "Save" }).click();
+		await expect(edit.getByRole("alert")).toBeVisible();
+		await expect(field).toHaveAttribute("aria-invalid", "true");
+		await expect(field).toHaveAccessibleDescription(await edit.getByRole("alert").innerText());
+		expect(hub.edits).toHaveLength(0);
+	});
+
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the rich edit field in ${theme}`, async ({ page }) => {
+			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+			const { edit } = await openEdit(page);
+			await expectRich(edit);
+			await page.keyboard.type(" Then **the tests**.");
+			await animationsDone(page);
+			await page.screenshot({ path: screenshotPath(`820-scheduled-edit-rich-${theme}.png`) });
+		});
+	}
+
+	test("on a phone the toolbar sits below the field with 44px buttons, and Save is reachable without `↵`", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		const { hub, edit, field } = await openEdit(page, "one");
+		await expectRich(edit);
+		await field.click();
+		await page.keyboard.press(toEnd);
+		const toolbar = edit.getByRole("toolbar", { name: "Formatting" });
+		const box = await field.boundingBox();
+		const bar = await toolbar.boundingBox();
+		expect((bar?.y ?? 0) > (box?.y ?? 0)).toBe(true);
+		for (const name of ["Bold", "Bulleted list", "New paragraph"]) {
+			const button = await toolbar.getByRole("button", { name }).boundingBox();
+			expect(button?.height ?? 0).toBeGreaterThanOrEqual(44);
+		}
+		await toolbar.getByRole("button", { name: "New paragraph" }).click();
+		await page.keyboard.type("two");
+		await page.screenshot({ path: screenshotPath("820-scheduled-edit-rich-phone.png") });
+		await edit.getByRole("button", { name: "Save" }).click();
+
+		await expect(edit).toBeHidden();
+		expect(hub.edits[0]?.postDataJSON()).toMatchObject({ body: "one\n\ntwo" });
+	});
 });

@@ -21,6 +21,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { editorIn, expectRich, listCodeAndLink, mod, writeListCodeAndLink } from "./markdown-field";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
 
@@ -456,3 +457,187 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 		await page.screenshot({ path: screenshotPath(`769-new-thread-command-${theme}.png`) });
 	});
 }
+
+// --- the first message is the Markdown editor (ADR-0040, #820) -----------------------------------------------------------
+// A form: `↵` is a line and `⌘↵` starts the thread, on the rich field and on the textarea it draws first.
+
+const first = (page: Page) => form(page).getByRole("textbox", { name: /First message/ });
+
+async function openForm(page: Page) {
+	await setup(page);
+	const posted = await mockPost(page, "/v1/channels/spc_dev/messages", (body) => ({
+		...started,
+		body: body.body,
+	}));
+	await page.goto("/channels/dev");
+	await page.getByRole("button", { name: "New thread" }).click();
+	await expect(form(page)).toBeVisible();
+	return posted;
+}
+
+test("the first message: `↵` is a line, not a send, and `⌘↵` starts the thread (the textarea)", async ({
+	page,
+}) => {
+	const posted = await openForm(page);
+	await expect(editorIn(form(page))).toHaveAttribute("data-implementation", "textarea");
+	await titleField(page).fill("Retry queue");
+	await first(page).click();
+	await page.keyboard.type("one");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("two");
+	await page.keyboard.press("Enter");
+	await page.keyboard.press("Enter");
+	expect(posted).toHaveLength(0);
+	await expect(first(page)).toHaveValue("one\ntwo\n\n");
+	await page.keyboard.press(`${mod}+Enter`);
+
+	await expect.poll(() => posted.length).toBe(1);
+	expect(posted[0]?.postDataJSON()).toEqual({ body: "Retry queue\n\none\ntwo" });
+});
+
+test("the first message keeps its length limit: nothing past it is typed or pasted (the textarea)", async ({
+	page,
+}) => {
+	await openForm(page);
+	await first(page).fill("a".repeat(10_000));
+	await first(page).press("End");
+	await page.keyboard.type("b");
+	await expect(first(page)).toHaveValue("a".repeat(10_000));
+});
+
+test.describe("on the rich field", () => {
+	test.use({ richEditor: true });
+
+	test("a list, a code block and a link made with the toolbar start the thread as the Markdown they are", async ({
+		page,
+	}) => {
+		const posted = await openForm(page);
+		await expectRich(form(page));
+		await titleField(page).fill("Retry queue");
+		await writeListCodeAndLink(page, form(page), first(page));
+		// `↵` only ever continued the text: nothing was started by it.
+		expect(posted).toHaveLength(0);
+		await first(page).press(`${mod}+Enter`);
+
+		await expect.poll(() => posted.length).toBe(1);
+		expect(posted[0]?.postDataJSON()).toEqual({ body: `Retry queue\n\n${listCodeAndLink}` });
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_new$/);
+		await expect(dialog(page)).toHaveCount(0);
+	});
+
+	test("`↵` continues a paragraph and does not start the thread; `⌘↵` does, from anywhere in the form", async ({
+		page,
+	}) => {
+		const posted = await openForm(page);
+		await expectRich(form(page));
+		await titleField(page).fill("Retry queue");
+		await first(page).click();
+		await page.keyboard.type("Plan: **two** retries");
+		await expect(first(page).locator("strong")).toHaveText("two");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("and a second paragraph");
+		await expect(first(page).locator("p")).toHaveText([
+			"Plan: two retries",
+			"and a second paragraph",
+		]);
+		expect(posted).toHaveLength(0);
+		await titleField(page).press(`${mod}+Enter`);
+
+		await expect.poll(() => posted.length).toBe(1);
+		expect(posted[0]?.postDataJSON()).toEqual({
+			body: "Retry queue\n\nPlan: **two** retries\n\nand a second paragraph",
+		});
+	});
+
+	test("the label names the field, the hint and the length limit hold, and what was typed stays when the form is closed", async ({
+		page,
+	}) => {
+		await openForm(page);
+		await expectRich(form(page));
+		await expect(first(page)).toHaveAttribute("aria-describedby", /-message-hint$/);
+		await expect(first(page)).toHaveAttribute("aria-invalid", "false");
+
+		await first(page).click();
+		await page.keyboard.type("- kept");
+		await expect(first(page).locator("li")).toHaveText("kept");
+		await form(page).getByRole("button", { name: "Cancel" }).click();
+		await expect(dialog(page)).toHaveCount(0);
+		await page.getByRole("button", { name: "New thread" }).click();
+		await expectRich(form(page));
+		await expect(first(page).locator("ul > li")).toHaveText("kept");
+
+		// The limit: a text up to it is let in whole, and one more character is not.
+		await first(page).click();
+		await page.keyboard.press(`${mod}+a`);
+		await page.keyboard.press("Backspace");
+		await page.keyboard.insertText("a".repeat(10_000));
+		await page.keyboard.type("b");
+		await expect(first(page)).toHaveText("a".repeat(10_000));
+	});
+
+	test("a refusal stays in the form with its hint, and the text is as it was", async ({ page }) => {
+		await setup(page);
+		await mockPost(page, "/v1/channels/spc_dev/messages", () => ({
+			problem: {
+				type: "about:blank",
+				title: "Forbidden",
+				status: 403,
+				code: "forbidden",
+				hint: "You are not in #dev.",
+			},
+		}));
+		await page.goto("/channels/dev");
+		await page.getByRole("button", { name: "New thread" }).click();
+		await expectRich(form(page));
+		await titleField(page).fill("Retry queue");
+		await first(page).click();
+		await page.keyboard.type("- one");
+		await start(page).click();
+		await expect(form(page).getByRole("alert")).toContainText("You are not in #dev.");
+		await expect(first(page).locator("ul > li")).toHaveText("one");
+	});
+
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the rich message field in ${theme}`, async ({ page }) => {
+			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+			await openForm(page);
+			await expectRich(form(page));
+			await titleField(page).fill("Retry queue: two retries finish together");
+			await first(page).click();
+			await page.keyboard.type("The queue can **finish** two retries.");
+			await animationsDone(page);
+			await page.screenshot({ path: screenshotPath(`820-new-thread-rich-${theme}.png`) });
+		});
+	}
+
+	test.describe("on a phone", () => {
+		test.use({ hasTouch: true, isMobile: true });
+
+		test("the toolbar sits below the field with 44px buttons, and Start thread is reachable without `↵`", async ({
+			page,
+		}) => {
+			// The file's `beforeEach` made the window wide; this is the phone.
+			await page.setViewportSize({ width: 390, height: 844 });
+			const posted = await openForm(page);
+			await expectRich(form(page));
+			await titleField(page).fill("On a phone");
+			await first(page).click();
+			await page.keyboard.type("one");
+			const toolbar = form(page).getByRole("toolbar", { name: "Formatting" });
+			const field = await first(page).boundingBox();
+			const bar = await toolbar.boundingBox();
+			expect((bar?.y ?? 0) > (field?.y ?? 0)).toBe(true);
+			for (const name of ["Bold", "Bulleted list", "New paragraph"]) {
+				const box = await toolbar.getByRole("button", { name }).boundingBox();
+				expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+			}
+			await toolbar.getByRole("button", { name: "New paragraph" }).tap();
+			await page.keyboard.type("two");
+			await page.screenshot({ path: screenshotPath("820-new-thread-rich-phone.png") });
+			await start(page).tap();
+
+			await expect.poll(() => posted.length).toBe(1);
+			expect(posted[0]?.postDataJSON()).toEqual({ body: "On a phone\n\none\n\ntwo" });
+		});
+	});
+});

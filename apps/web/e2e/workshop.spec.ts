@@ -11,6 +11,9 @@ import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { docScreenshotPath, screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
 
+// The Markdown editor's specimens show the rich field (its chunk is refused in the other specs, see fixtures.ts).
+test.use({ richEditor: true });
+
 const themes = ["light", "dark", "high-contrast"] as const;
 
 const sections = [
@@ -57,6 +60,11 @@ type Group = keyof typeof groupRoots;
  */
 async function open(page: Page, theme: (typeof themes)[number], group: Group, part?: string) {
 	await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+	// Only the Markdown editor's own specimens show the rich field: the forms (new thread, Send later) hold the textarea it
+	// draws first, whenever the chunk would have arrived.
+	if (group !== "markdown-editor") {
+		await page.route("**/assets/markdown-editor-rich-*.js", (route) => route.abort());
+	}
 	// Tall, so the whole page is on screen: the app scrolls its main area, not the document.
 	await page.setViewportSize({ width: 1440, height: 4000 });
 	await mockSession(page);

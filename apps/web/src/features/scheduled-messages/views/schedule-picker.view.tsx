@@ -1,9 +1,9 @@
+import { markdownEditorLabels } from "@/core/i18n/markdown-editor-labels";
 import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
-import { fieldClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
-import { Textarea } from "@/shared/ui/textarea";
+import { MarkdownEditor } from "@/shared/ui/markdown-editor";
 import type {
 	SchedulePickerHandlers,
 	SchedulePickerViewModel,
@@ -11,6 +11,7 @@ import type {
 
 // On a phone every control is at least 44px tall and text fields are 16px (docs/design/04 §10a).
 const tall = "min-h-11 text-base";
+const noSubmit = () => undefined;
 
 /**
  * The time picker of Send later, edit and reschedule (#309), as the dialog draws it: quick choices, "At…" with a date
@@ -32,6 +33,7 @@ export function SchedulePickerView({
 	state?: string;
 }) {
 	const bodyId = `${idPrefix}-body`;
+	const bodyLabelId = `${bodyId}-label`;
 	const bodyErrorId = `${bodyId}-error`;
 	const errorId = `${idPrefix}-error`;
 	return (
@@ -43,17 +45,26 @@ export function SchedulePickerView({
 		>
 			{picker.showBody && (
 				<div className="flex flex-col gap-1 text-sm">
-					<label htmlFor={bodyId} className="font-medium">
+					<span id={bodyLabelId} className="font-medium">
 						{translate("scheduled.picker.body")}
-					</label>
-					<Textarea
-						id={bodyId}
-						rows={4}
+					</span>
+					{/* `↵` is a line and `⌘↵` does nothing, as in the textarea before: the button schedules. */}
+					<MarkdownEditor
 						value={picker.body}
-						aria-invalid={picker.bodyError !== ""}
-						aria-describedby={picker.bodyError !== "" ? bodyErrorId : undefined}
-						onChange={(event) => handlers.onBodyChange(event.target.value)}
-						className={cx(fieldClass, "resize-none", narrow && "text-base")}
+						onChange={handlers.onBodyChange}
+						onSubmit={noSubmit}
+						enter="newline"
+						label={translate("scheduled.picker.body")}
+						labels={markdownEditorLabels()}
+						toolbar
+						// A dialog opens with the text to edit under the caret; the workshop's copies leave the page's focus alone.
+						autoFocus={state === undefined}
+						minLines={4}
+						aria={{
+							"aria-labelledby": bodyLabelId,
+							"aria-invalid": picker.bodyError !== "",
+							"aria-describedby": picker.bodyError !== "" ? bodyErrorId : undefined,
+						}}
 					/>
 					{picker.bodyError !== "" && (
 						<span id={bodyErrorId} role="alert" className="text-danger text-xs">

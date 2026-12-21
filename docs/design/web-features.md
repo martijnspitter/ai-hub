@@ -686,6 +686,8 @@ composer focused. Entry point: a thread.
 handoff request. The words (toolbar, link bar, paste notice) are `markdownEditor.*` in `core/i18n/en.ts`, handed over by `markdownEditorLabels()`. The specimens are their own feature, `markdown-editor-specimens`
 (`MarkdownEditorSpecimensView` in the workshop, on `shared/ui/markdown-editor-demo.tsx`, a workshop-only wrapper that holds a value): empty, a message, disabled, the textarea alone and a phone's width, in three themes;
 `e2e/markdown-editor.spec.ts` covers typing, `↵`/`⇧↵`, paste, the link, the handle, IME and the swap.
+**In forms** (PR 3): New thread's first message, Send later's edit, the ask note and the handoff request render it with `enter="newline"` (`↵` is a line, `⌘↵` submits), their own `maxLength`, `minLines`
+and, where they open to be written in, `autoFocus` (the table is in ADR-0040's build notes); each feature's view names the field with `aria-labelledby` and keeps its error and hint through `aria`.
 
 ## theme, settings, notices, audit, workshop
 `theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`; a switch is instant (the theme-switch adapter holds transitions until it is painted, #692). `settings`: Settings pages, each a `SettingsPage` of `SettingsCard`s on a full-width grid (#802, `04-design-language.md` §10b: small cards two per row, tables and lists wide, one column on a phone; each feature's settings view is a card or several, `contents`-wrapped; `SettingsCard` and `SettingsPage` are `shared/ui`) (Profile, My agent,

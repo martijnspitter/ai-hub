@@ -43,6 +43,10 @@ export function TextareaMarkdownEditor({
 	placeholder,
 	disabled,
 	maxLines,
+	minLines,
+	maxLength,
+	enter,
+	autoFocus,
 	aria,
 	onFocusChange,
 	fieldRef,
@@ -120,10 +124,11 @@ export function TextareaMarkdownEditor({
 			apply(continueBlock(stateOf()));
 		} else {
 			const { value: text, start } = stateOf();
-			// An open fence takes the line; everywhere else `↵` sends.
+			// An open fence takes the line; everywhere else `↵` sends, or in a form continues the block.
 			if (inOpenFence(text, start)) return;
 			event.preventDefault();
-			onSubmit();
+			if (enter === "newline") apply(continueBlock(stateOf()));
+			else onSubmit();
 		}
 	};
 
@@ -132,7 +137,9 @@ export function TextareaMarkdownEditor({
 			ref={element}
 			caret={caret}
 			grow
-			rows={2}
+			rows={minLines}
+			autoFocus={autoFocus}
+			maxLength={maxLength}
 			aria-label={label}
 			placeholder={placeholder}
 			disabled={disabled}

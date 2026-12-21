@@ -1,10 +1,12 @@
+import { markdownEditorLabels } from "@/core/i18n/markdown-editor-labels";
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Dialog } from "@/shared/ui/dialog";
-import { fieldClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
-import { Textarea } from "@/shared/ui/textarea";
+import { MarkdownEditor } from "@/shared/ui/markdown-editor";
 import { useHandoffRequest } from "../use-cases/use-handoff-request.use-case";
+
+const noSubmit = () => undefined;
 
 /**
  * The "Hand off" action of a thread (glossary: Handoff, #187, #449): the button opens the command centre to pick the
@@ -37,18 +39,25 @@ export function HandoffRequestView({ threadId }: { threadId: string }) {
 						<span className="font-medium">{translate("handoffs.agent")}</span>
 						<p data-testid="handoff-agent">{viewModel.agent}</p>
 					</div>
-					<label htmlFor="handoff-what" className="flex flex-col gap-1 text-sm">
-						<span className="font-medium">{translate("handoffs.what")}</span>
-						<Textarea
-							id="handoff-what"
-							className={fieldClass}
-							name="what"
-							rows={4}
-							maxLength={viewModel.maxWhat}
+					<div className="flex flex-col gap-1 text-sm">
+						<span id="handoff-what-label" className="font-medium">
+							{translate("handoffs.what")}
+						</span>
+						{/* `↵` is a line and `⌘↵` does nothing, as in the textarea before: the button sends. */}
+						<MarkdownEditor
 							value={viewModel.form.what}
 							onChange={handlers.onWhatChange}
+							onSubmit={noSubmit}
+							enter="newline"
+							label={translate("handoffs.what")}
+							labels={markdownEditorLabels()}
+							toolbar
+							autoFocus
+							minLines={4}
+							maxLength={viewModel.maxWhat}
+							aria={{ "aria-labelledby": "handoff-what-label" }}
 						/>
-					</label>
+					</div>
 					<label className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("handoffs.repo")}</span>
 						<Input

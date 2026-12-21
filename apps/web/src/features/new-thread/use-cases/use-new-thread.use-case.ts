@@ -145,8 +145,11 @@ export function useNewThread(channel: string) {
 			event.preventDefault();
 			submit();
 		},
+		onSend: submit,
 		onKeyDown: (event) => {
+			// The Markdown editor handles its own `⌘↵` (onSend) and says so with preventDefault.
 			if (
+				!event.defaultPrevented &&
 				event.key === "Enter" &&
 				(event.metaKey || event.ctrlKey) &&
 				!event.nativeEvent.isComposing

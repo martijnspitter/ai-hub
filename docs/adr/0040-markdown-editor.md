@@ -328,3 +328,30 @@ Not amendments: nothing decided above changed. These are the points this ADR lef
 - **The props gained** `labels` (the toolbar's, the link bar's and the paste notice's words: shared never translates, ADR-0019),
   `implementation` (`"textarea"` keeps the textarea and never loads the rich chunk: the per-device seam of decision 5) and `className`.
 
+## Build notes (PR 3, #820)
+The four fields of decision 9 are on `MarkdownEditor`: New thread's first message, Send later's edit of a scheduled message, the ask note and the handoff request.
+Nothing decided above changed; no new dependency. What the fields needed that the props did not have, and what the build found:
+- **Four props**, each a thing the field's textarea had: `maxLength` (all four limit length; the textarea keeps the native `maxlength`, the rich field refuses an edit that makes the
+  Markdown longer than it, a paste included, and lets a shorter one through: `limiting` in `rich.ts`), `minLines` (a form's field wants five lines, not two), `autoFocus` (the ask note,
+  Send later's edit and the handoff request open with the caret in the field) and **`enter="newline"`**.
+- **`↵` per field.** The composer is a chat: `↵` sends. These are forms, so `enter="newline"` makes `↵` continue like `⇧↵` (a paragraph; in a list an item, on an empty item it ends the list; an open
+  code block still takes `↵` as a line) and only `⌘↵` calls `onSubmit`:
+
+  | Field | `↵` | `⌘↵` | Toolbar |
+  |---|---|---|---|
+  | New thread, first message | a line | starts the thread (as before, from anywhere in the form) | on, five lines |
+  | Send later, edit | a line | nothing (as before): Save sends | on, four lines |
+  | The ask note | a line | nothing (as before): the answer is an option's button | off: a line or two on a card; the keys and the typed syntax work |
+  | The handoff request | a line | nothing (as before): Ask sends | on, four lines |
+
+  The form's own `⌘↵` handler of New thread skips an event the editor already handled (`defaultPrevented`), so it does not start the thread twice.
+- **A label for a contenteditable.** `<label for>` names a form control, not a contenteditable, so the visible label is a `span` and the field is named with `aria-labelledby` (through `aria`); the
+  `label` prop stays the accessible name when there is no visible label (the note). `AriaAttributes` no longer requires `role`.
+- **The swap in a dialog.** A dialog's focus manager moves the focus to its popup a frame after the textarea it held was removed by the swap, which took it from the editor that had just
+  taken it: typing right after the swap went nowhere. The rich field now takes the focus back for a few frames, from anything that is not a field or a control (`focusAfterSwap`), with the caret at
+  the end, where a textarea given its text has it. And a field that opened with the focus (`autoFocus`) swaps until its first change, not only while empty or out of focus: Send later's edit opens
+  with its text under the caret and would otherwise stay a textarea until the person left it.
+- **Tests.** Each field has a spec on the rich field (a list, a code block and a link made with the toolbar, or by key and typed syntax in the note, go out as the Markdown they are; `↵` and `⌘↵`; the limit;
+  the label and the error; three themes and a phone) and the same keys on the textarea. In e2e the rich chunk is refused unless a spec asks for it (`richEditor`, `e2e/fixtures.ts`, as in PR 2); the workshop refuses it
+  for every group but the editor's own, so the new-thread and Send later specimens show the textarea it draws first, whenever the chunk would have arrived.
+- **Not done here:** the dogfood line of #820. The owner writes a list, a code block and a link without typing syntax on the shared hub after a release; that closes #820.

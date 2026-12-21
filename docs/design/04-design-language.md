@@ -424,6 +424,10 @@ phone). The value is the Markdown string; what is typed is what the thread rende
 - **Two fields, one seam.** A textarea is drawn first, always; the rich field (its own lazy chunk) replaces it while the field is empty or out of focus, never mid-sentence;
   if the chunk does not load, the textarea stays. A caller may keep the textarea for a device (`implementation="textarea"`).
 - **Accessible.** One labelled textbox (`aria-multiline`), the caller's combobox attributes on it (`aria`), a labelled toolbar, every shortcut has a button, the paste offer is a `role="status"` line.
+  A field with a visible label is named by it with `aria-labelledby` (a `<label for>` does not reach a contenteditable), and says what is wrong through `aria-invalid` and `aria-describedby`.
+- **In a form** (New thread, Send later's edit, the handoff request, the ask note: PR 3). `enter="newline"`: `↵` is a line and `⌘↵` submits, as in every field of a form; `minLines` gives the field the room of the
+  textarea it replaced (four or five lines); `maxLength` keeps the field's limit (typing and pasting stop there); `autoFocus` puts the caret in it when the dialog or the note opens. The toolbar is on in a dialog and
+  off on a card (the ask note), where the keys and the typed syntax do the work. The label above it is text (`span`), not a `<label>`.
 
 ## 11. The component library, the workshop and selection
 

@@ -29,7 +29,7 @@ export interface MarkdownEditorLabels {
 }
 
 export type AriaAttributes = Readonly<
-	Record<`aria-${string}` | "role", string | boolean | undefined>
+	Partial<Record<`aria-${string}` | "role", string | boolean | undefined>>
 >;
 
 /** What both fields take; the frame owns the rest (toolbar, link bar, notice, which field is drawn). */
@@ -43,6 +43,14 @@ export interface FieldProps {
 	readonly placeholder?: string | undefined;
 	readonly disabled?: boolean | undefined;
 	readonly maxLines: number;
+	/** The field is at least this many lines tall (2). */
+	readonly minLines: number;
+	/** The longest the Markdown may be (UTF-16 units, as a textarea's `maxlength` counts): an edit that goes over it is refused. */
+	readonly maxLength?: number | undefined;
+	/** What `↵` does: send (a chat), or continue like `⇧↵` while only `⌘↵` submits (a form). */
+	readonly enter: "send" | "newline";
+	/** The textarea takes the focus when it is drawn. */
+	readonly autoFocus?: boolean | undefined;
 	readonly aria?: AriaAttributes | undefined;
 	/** Focus entered or left the field (not the toolbar): the frame swaps the textarea for the rich field only when it is out. */
 	readonly onFocusChange: (focused: boolean) => void;
