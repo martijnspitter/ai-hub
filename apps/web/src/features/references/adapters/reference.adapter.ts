@@ -9,6 +9,7 @@ export function toOverviewReference(r: ThreadReference): OverviewReference {
 		url: r.url,
 		label: r.label,
 		title: r.title ?? null,
+		sha: r.sha ?? null,
 		state: r.state,
 		source: r.source ?? null,
 		author: r.author ?? null,

@@ -6,7 +6,7 @@ import { PullRequestDiffActionView } from "./pull-request-diff-action.view";
 /**
  * Every pull request tag below it (in a thread's messages, its event lines, its command results, and the Overview's
  * Links) ends in "View diff" (#445): the diff of that pull request, read from the GitHub connection and opened in the
- * panel. `threadPath` is where the panel opens.
+ * panel; so does a commit's tag (#850). `threadPath` is where the panel opens.
  */
 export function PullRequestDiffHostView({
 	threadId,
@@ -21,7 +21,7 @@ export function PullRequestDiffHostView({
 	return (
 		<ReferenceTagActionProvider
 			actions={{
-				render: (link) => <PullRequestDiffActionView thread={viewModel} link={link} />,
+				render: (target) => <PullRequestDiffActionView thread={viewModel} target={target} />,
 				select: handlers.onSelect,
 			}}
 		>

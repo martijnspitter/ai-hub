@@ -327,6 +327,54 @@ for (const theme of themes) {
 			await shoot(part, `workshop-reference-tags-diff-phone-${theme}.png`, info);
 		});
 
+		// A commit's tag (#850): no state and no CI, its short sha and its first line, and the same View diff.
+		test("reference tag: a commit is a split tag with its title and View diff, and no state or CI", async ({
+			page,
+		}, info) => {
+			await open(page, theme, "reference-tags", "commit");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="commit"]');
+			const tags = part.locator('[data-reference-tag="split"]');
+			await expect(tags.first()).toBeVisible();
+			await expect(part.locator("[data-reference-state], [data-reference-tag-ci]")).toHaveCount(
+				// The one pull request in the sentence has both.
+				2,
+			);
+			const message = part.locator('[data-reference-tag-group="commit-long"]');
+			await expect(message.locator("[data-reference-label]")).toContainText("web-app@4e1c9d4");
+			await expect(
+				message.locator('[data-reference-tag="split"]').getByRole("button", { name: "View diff" }),
+			).toHaveAttribute("aria-busy", "false");
+			// The first commit is the one whose read is on its way.
+			await expect(
+				part
+					.locator('[data-reference-tag-group="commit-none"]')
+					.getByRole("button", { name: "View diff" }),
+			).toHaveAttribute("aria-busy", "true");
+			const none = part.locator('[data-reference-tag-group="commit-none"] [data-reference-tag]');
+			await expect(none.locator("[data-reference-title]")).toHaveCount(0);
+			const withheld = part.locator(
+				'[data-reference-tag-group="commit-withheld"] [data-reference-tag]',
+			);
+			await expect(withheld.locator("[data-reference-title]")).toHaveCount(0);
+			for (const tag of await tags.all()) {
+				expect((await tag.boundingBox())?.height).toBeLessThanOrEqual(24);
+			}
+			await shoot(part, `workshop-reference-tags-commit-${theme}.png`, info);
+		});
+
+		test("reference tag: a commit on a phone's width", async ({ page }, info) => {
+			await open(page, theme, "reference-tags", "commit-phone");
+			const part = page.locator('#workshop-reference-tags [data-specimen-part="commit-phone"]');
+			expect((await part.boundingBox())?.width).toBeLessThanOrEqual(352);
+			for (const tag of await part.locator('[data-reference-tag="split"]').all()) {
+				const box = await tag.boundingBox();
+				const frame = await part.boundingBox();
+				expect(box && frame && box.x + box.width <= frame.x + frame.width).toBe(true);
+				expect(box?.height).toBeLessThanOrEqual(24); // one line
+			}
+			await shoot(part, `workshop-reference-tags-commit-phone-${theme}.png`, info);
+		});
+
 		test("reference tag titles on a phone's width", async ({ page }, info) => {
 			await open(page, theme, "reference-tags", "phone");
 			const part = page.locator('#workshop-reference-tags [data-specimen-part="phone"]');

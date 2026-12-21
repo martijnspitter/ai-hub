@@ -6,6 +6,7 @@ import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import type { ReferenceTagDiffTarget } from "@/shared/ui/reference-tag";
 import type {
 	PullRequestDiffActionHandlers,
 	PullRequestDiffActionViewModel,
@@ -14,14 +15,17 @@ import type {
 
 const request = "view";
 
+/** The action that opens the diff of what the tag is: a pull request's or a commit's (#850). */
+const actionIds = { pull: "pullRequest.viewDiff", commit: "commit.viewDiff" } as const;
+
 /**
- * "View diff" on one pull request's tag (#445): runs `diff.viewPullRequest`, tracked as a request of this button so it
- * shows its pending state while the hub reads the pull request (the first open can take a few seconds). The hub's
- * refusal is a notice with its hint; success opens the diff (then-open).
+ * "View diff" on one pull request's or commit's tag (#445, #850): runs `pullRequest.viewDiff` or `commit.viewDiff`, tracked
+ * as a request of this button so it shows its pending state while the hub reads the diff (the first open can take a few
+ * seconds). The hub's refusal is a notice with its hint; success opens the diff (then-open).
  */
 export function usePullRequestDiffAction(
 	thread: PullRequestDiffThread,
-	link: string,
+	target: ReferenceTagDiffTarget,
 ): { viewModel: PullRequestDiffActionViewModel; handlers: PullRequestDiffActionHandlers } {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -35,11 +39,11 @@ export function usePullRequestDiffAction(
 			onView: () =>
 				void scopes.track(scope, request, () =>
 					actions.request(
-						"pullRequest.viewDiff",
+						actionIds[target.kind],
 						contextOf({
 							threadId: thread.threadId,
 							threadPath: thread.threadPath,
-							link,
+							link: target.link,
 							narrow: String(narrow),
 						}),
 					),

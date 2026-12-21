@@ -71,7 +71,7 @@ export function ReferencesBodyView({
 				{rows.map((row) => (
 					<li key={row.key} data-testid="reference-row" className="flex flex-col text-sm">
 						<span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-							<ReferenceTag tag={row.tag} itemKey={row.itemKey} pullRequest={row.itemKey}>
+							<ReferenceTag tag={row.tag} itemKey={row.itemKey} diffLink={row.itemKey}>
 								{(label) => <ReferenceItemLink url={row.url}>{label}</ReferenceItemLink>}
 							</ReferenceTag>
 							{row.linearKey && <UnlinkButton threadId={threadId} issue={row.linearKey} />}

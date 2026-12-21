@@ -6,6 +6,8 @@ export const en = {
 	"overview.references.name.pull_request": "{item}, pull request on GitHub",
 	"overview.references.name.issue": "{item}, issue on GitHub",
 	"overview.references.name.either": "{item}, pull request or issue on GitHub",
+	"overview.references.kind.commit": "Commit",
+	"overview.references.name.commit": "{item}, commit on GitHub",
 	"overview.references.name.linear": "{item}, issue on Linear",
 	"overview.references.provider.github": "GitHub",
 	"overview.references.provider.linear": "Linear",

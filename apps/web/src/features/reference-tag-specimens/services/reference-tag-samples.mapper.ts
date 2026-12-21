@@ -8,7 +8,7 @@ import type {
 	ReferenceTagSpecimens,
 } from "../types/reference-tag-samples.types";
 
-type SampleKind = "pull" | "issue" | "linear" | "either";
+type SampleKind = "pull" | "issue" | "linear" | "either" | "commit";
 
 const base: OverviewReference = {
 	kind: "pull_request",
@@ -48,6 +48,10 @@ const titles: Record<SampleKind, { fits: TranslationKey; long: TranslationKey }>
 	either: {
 		fits: "referenceTag.specimens.title.pull",
 		long: "referenceTag.specimens.title.pull.long",
+	},
+	commit: {
+		fits: "referenceTag.specimens.title.commit",
+		long: "referenceTag.specimens.title.commit.long",
 	},
 };
 
@@ -91,6 +95,25 @@ function itemOf(
 		return { item: { ...item, provider: "linear" }, reference };
 	}
 	const repo = fields.repo ?? base.repo;
+	if (kind === "commit") {
+		// A commit's id is the sample's number: its sha is that, in hex, padded to the shortest sha.
+		const sha = id.toString(16).padStart(7, "0");
+		const url = `https://github.com/${repo}/commit/${sha}`;
+		const reference = referenceFromUrl(url);
+		if (!reference) {
+			throw new Error(`not a commit: ${url}`);
+		}
+		const item = {
+			...base,
+			...fields,
+			kind: "commit",
+			number: 0,
+			sha,
+			url,
+			label: reference.label,
+		};
+		return { item: { ...item, provider: "github" }, reference };
+	}
 	const path = kind === "pull" ? "pull" : "issues";
 	const url = `https://github.com/${repo}/${path}/${id}`;
 	const reference = referenceFromUrl(kind === "either" ? `${repo}#${id}` : url);
@@ -196,6 +219,34 @@ function titleGroups(): ReferenceTagSampleGroup[] {
 	}));
 }
 
+/** A commit's tag (#850) in each case: no title yet, a short one, one that is cut, one withheld, a long repo. */
+function commitGroups(): ReferenceTagSampleGroup[] {
+	const groups: readonly (readonly [string, TranslationKey, readonly ReferenceTagSample[]])[] = [
+		["none", "referenceTag.specimens.commits.none", [sample("commit", 0x4e1c9d2, {})]],
+		[
+			"short",
+			"referenceTag.specimens.commits.short",
+			[sample("commit", 0x4e1c9d3, { title: translate("referenceTag.specimens.title.short") })],
+		],
+		["long", "referenceTag.specimens.commits.long", [titled("commit", 0x4e1c9d4, "long")]],
+		[
+			"withheld",
+			"referenceTag.specimens.commits.withheld",
+			[titled("commit", 0x4e1c9d5, "fits", { withheld: ["title"] })],
+		],
+		[
+			"long-repo",
+			"referenceTag.specimens.commits.longRepo",
+			[titled("commit", 0x4e1c9d6, "long", { repo: "acme/web-app-with-a-long-name" })],
+		],
+	];
+	return groups.map(([key, label, samples]) => ({
+		key: `commit-${key}`,
+		label: translate(label),
+		samples,
+	}));
+}
+
 /**
  * The reference tag's specimens (#729): every pull request state with every CI result (split), a GitHub issue's states
  * and statuses and a Linear issue's statuses (rail, #761), tags whose state is unknown, a pull request of a repo whose
@@ -246,6 +297,7 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 		},
 	];
 	const diffGroups = titleGroups();
+	const commitSamples = commitGroups();
 	return {
 		description: translate("referenceTag.specimens.description"),
 		groups,
@@ -268,6 +320,20 @@ export function referenceTagSpecimens(): ReferenceTagSpecimens {
 					titled("pull", 2901, "fits", { state: "merged", ci: ciResults[0] ?? null }),
 					titled("linear", 1340, "fits", statusFields("started")),
 					titled("pull", 2902, "fits", { state: "open", ci: ciResults[2] ?? null }),
+				],
+			},
+		},
+		commits: {
+			description: translate("referenceTag.specimens.commits.description"),
+			// The first commit is the one whose read is on its way.
+			pendingKey: commitSamples[0]?.samples[0]?.reference.key ?? "",
+			groups: commitSamples,
+			prose: {
+				parts: proseParts(),
+				tags: [
+					titled("commit", 0x4e1c9e0, "fits"),
+					titled("pull", 2903, "fits", { state: "open", ci: ciResults[0] ?? null }),
+					sample("commit", 0x4e1c9e1, {}),
 				],
 			},
 		},

@@ -37,6 +37,8 @@ export interface ReferenceOptions {
 }
 
 const host = "https://github.com";
+/** The shortest sha that names a commit, and how many characters of it a label shows. */
+const minShaLength = 7;
 const owner = "[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?";
 const repoName = "[A-Za-z0-9._-]+";
 const number = "[1-9][0-9]{0,8}";
@@ -45,10 +47,14 @@ const anchor = "#(?:issuecomment-|discussion_r|pullrequestreview-)[0-9]+";
 // A Linear issue key: the team's key and the issue's number. Only the ones a thread knows become links (`options.linear`).
 const linearKeyPattern = "[A-Z][A-Z0-9]{1,9}-[1-9][0-9]{0,8}";
 
-// Groups: 1 owner, 2 repo, 3 pull|issues, 4 number, 5 anchor, 6 sha | 7 owner, 8 repo, 9 number | 10 number | 11 Linear key.
+// Groups: 1 owner, 2 repo, 3 pull|issues, 4 number, 5 anchor | 6 owner, 7 repo, 8 sha (a commit: `/commit/<sha>` or
+// `/pull/<n>/commits/<sha>`, as `references.Commits` in Go reads it) | 9 owner, 10 repo, 11 number | 12 number | 13 Linear key.
+// A commit's page may continue (`/checks`, `#diff-…`), a pull request's or issue's may not; the commit's sha is 7 to 40 hex
+// digits, so a longer hash or a word that goes on is no sha.
 const reference = new RegExp(
 	[
-		`(?<![\\w@/.-])https?://(?:www\\.)?github\\.com/(${owner})/(${repoName})/(?:(pull|issues)/(${number})(${anchor})?|commit/([0-9a-f]{7,40}))(?![\\w/-])`,
+		`(?<![\\w@/.-])https?://(?:www\\.)?github\\.com/(${owner})/(${repoName})/(?:(pull|issues)/(${number})(${anchor})?)(?![\\w/-])`,
+		`(?<![\\w@/.-])https?://(?:www\\.)?github\\.com/(${owner})/(${repoName})/(?:pull/${number}/commits|commit)/([0-9a-f]{7,40})(?![\\w-])`,
 		`(?<![\\w@/.:-])(${owner})/(${repoName})#(${number})(?![\\w-])`,
 		`(?<![\\w&@/.#:-])#(${number})(?![\\w-])`,
 		`(?<![\\w@/.#:-])(${linearKeyPattern})(?![\\w-])`,
@@ -67,6 +73,19 @@ function isOrdinal(before: string): boolean {
 /** The key of a pull request or issue, as `Reference.key` has it: lets state the hub knows by repo and number find the link. */
 export function itemKey(repo: string, id: string | number): string {
 	return `${repo.toLowerCase()}#${id}`;
+}
+
+/** The key of a commit, as `Reference.key` has it: the repo and the sha as written (7 to 40 hex digits), lower case. */
+export function commitKey(repo: string, sha: string): string {
+	return `${repo.toLowerCase()}@${sha.toLowerCase()}`;
+}
+
+/** Whether two shas (7 to 40 characters) name one commit: one is the start of the other (`references.SameCommit` in Go). */
+export function sameCommit(a: string, b: string): boolean {
+	const [x, y] = [a.toLowerCase(), b.toLowerCase()];
+	return (
+		x.length >= minShaLength && y.length >= minShaLength && (x.startsWith(y) || y.startsWith(x))
+	);
 }
 
 /** The key of a Linear issue (`ENG-1234`, in any case), as `Reference.key` and the thread's known issues have it. */
@@ -111,11 +130,11 @@ function commit(repo: string, sha: string): Reference {
 	return {
 		kind: "commit",
 		repo,
-		id: id.slice(0, 7),
+		id: id.slice(0, minShaLength),
 		comment: false,
 		url: `${host}/${repo}/commit/${id}`,
-		label: `${repo}@${id.slice(0, 7)}`,
-		key: `${repo.toLowerCase()}@${id}`,
+		label: `${repo}@${id.slice(0, minShaLength)}`,
+		key: commitKey(repo, id),
 	};
 }
 
@@ -145,21 +164,24 @@ export function splitReferences(text: string, options: ReferenceOptions = {}): R
 		const start = match.index ?? 0;
 		const written = match[0];
 		let found: Reference | null = null;
-		if (match[1] !== undefined && match[2] !== undefined) {
-			const repo = `${match[1]}/${match[2]}`;
-			if (match[6] !== undefined) {
-				found = commit(repo, match[6]);
-			} else if (match[4] !== undefined) {
-				const kind = match[3]?.toLowerCase() === "pull" ? "pull" : "issue";
-				found = item(kind, repo, match[4], match[5] !== undefined, match[5]?.toLowerCase());
-			}
-		} else if (match[7] !== undefined && match[8] !== undefined && match[9] !== undefined) {
-			found = item("either", `${match[7]}/${match[8]}`, match[9], false);
-		} else if (match[10] !== undefined && threadRepo && !isOrdinal(text.slice(0, start))) {
-			found = item("either", threadRepo, match[10], false);
-		} else if (match[11] !== undefined) {
-			const url = options.linear?.get(linearItemKey(match[11]));
-			found = url ? linearIssue(match[11], url) : null;
+		if (match[1] !== undefined && match[2] !== undefined && match[4] !== undefined) {
+			const kind = match[3]?.toLowerCase() === "pull" ? "pull" : "issue";
+			found = item(
+				kind,
+				`${match[1]}/${match[2]}`,
+				match[4],
+				match[5] !== undefined,
+				match[5]?.toLowerCase(),
+			);
+		} else if (match[6] !== undefined && match[7] !== undefined && match[8] !== undefined) {
+			found = commit(`${match[6]}/${match[7]}`, match[8]);
+		} else if (match[9] !== undefined && match[10] !== undefined && match[11] !== undefined) {
+			found = item("either", `${match[9]}/${match[10]}`, match[11], false);
+		} else if (match[12] !== undefined && threadRepo && !isOrdinal(text.slice(0, start))) {
+			found = item("either", threadRepo, match[12], false);
+		} else if (match[13] !== undefined) {
+			const url = options.linear?.get(linearItemKey(match[13]));
+			found = url ? linearIssue(match[13], url) : null;
 		}
 		if (!found) {
 			continue;

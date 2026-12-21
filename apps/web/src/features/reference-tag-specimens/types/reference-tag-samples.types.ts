@@ -38,6 +38,16 @@ export interface ReferenceTagSpecimens {
 		readonly groups: readonly ReferenceTagSampleGroup[];
 		readonly prose: ReferenceTagProse;
 	};
+	/**
+	 * A commit's tag (#850): no state and no CI, its short sha and its first line once the hub knows it, and the same View
+	 * diff as a pull request's. Shown in a message, in the Overview and on a phone's width.
+	 */
+	readonly commits: {
+		readonly description: string;
+		readonly pendingKey: string;
+		readonly groups: readonly ReferenceTagSampleGroup[];
+		readonly prose: ReferenceTagProse;
+	};
 	/** The title (#835): long, short, none, withheld, with a long repo; in a sentence; the same on a phone's width. */
 	readonly titles: {
 		readonly description: string;
