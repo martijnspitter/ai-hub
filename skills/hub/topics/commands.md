@@ -59,7 +59,7 @@ hub extension list                                 # what your owner linked (lis
   linked one's from the folder your owner linked on that machine, never sent to the hub), and runs **one turn** in the thread
   (talk mode). A hub command queued before a hub upgrade that changed it fails rather than run other words: run it again. It is `queued`, then `running`, then `done` or
   `failed` with a reason: a runner that is offline leaves it queued (the thread says so), and a missing folder or prompt file fails
-  it (the thread says why). A command always runs in a thread: pass `--thread`, or `--channel` to start one.
+  it (the thread says why); a turn that fails says what the harness reported (a sign-in failure says what to run: `/login`). A command always runs in a thread: pass `--thread`, or `--channel` to start one.
 - **If a command woke you** (your prompt says who ran which command, and names your invocation, `cmi_…`): you are in a talk-mode turn.
   Read the thread, do what the instructions say, and post the result there: with `hub command result` when the command declares an
   output (below; if the hub refuses the card, reply with `hub reply` and say why), else with `hub reply`. **`hub command context`**

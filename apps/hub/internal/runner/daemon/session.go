@@ -638,7 +638,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		// maybe exited 0 as pi's json mode does: a failed turn, with the harness's words (#710).
 		// Only its structured error event (failed=false): a failed turn's plain output may be anything a tool printed.
 		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes(), false); text != "" {
-			return nil, &harnessError{bin: r.Bin, err: runErr, text: text, size: size, tail: out.String()}
+			return nil, &harnessError{bin: r.Bin, err: runErr, text: text, hint: r.SignIn.Hint(text), size: size, tail: out.String()}
 		}
 	}
 	if runErr != nil {
