@@ -36,7 +36,7 @@ command -v docker >/dev/null 2>&1 || { echo "error: $mode needs Docker" >&2; ech
 # The commands a mode runs inside the image. baselines: CI=1 compares every shot (a missing baseline is not skipped) and
 # `--update-snapshots=changed` writes the ones that are new or differ.
 args=${E2E_ARGS:-}
-env_ci=
+env_ci=${CI:-}
 if [ "$mode" = baselines ]; then
 	args="e2e/workshop.spec.ts --project=chromium --update-snapshots=changed"
 	env_ci=1
@@ -58,7 +58,7 @@ echo "e2e-image: $mode in $image ($platform)" >&2
 # shellcheck disable=SC2086
 docker run --rm --init --ipc=host --platform "$platform" \
 	-v "$root:/work" $volumes -w /work \
-	-e CI="${CI:-$env_ci}" \
+	-e CI="$env_ci" \
 	-e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
 	-e PNPM_VERSION="$(pnpm_version)" -e INSTALL="$install" -e E2E_ARGS="$args" \
 	-e DESIGN_SCREENSHOTS="${DESIGN_SCREENSHOTS:-}" -e DOC_SCREENSHOTS="${DOC_SCREENSHOTS:-}" \
