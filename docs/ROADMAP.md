@@ -480,7 +480,7 @@ from the `user.*` events, `g b`, admins only) are done, see M3):
 ### D3 · Onboarding (parked)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,
 the Get started checklist) done (#260). Left, each starting with an ADR:
-- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the allow-list's event reaches only admins with a person token, never a member or an admin's agent, old events included (#860, scope `admins`, API 0.4.45); the web part (S2c, #372) is not built yet;
+- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the allow-list's event reaches only admins with a person token, never a member or an admin's agent, old events included (#860, scope `admins`, API 0.4.46); the web part (S2c, #372) is not built yet;
 - S3: invite links (#262);
 - S4: the `/setup` wizard (#263).
 
