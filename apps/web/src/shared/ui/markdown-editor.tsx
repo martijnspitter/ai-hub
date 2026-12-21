@@ -192,6 +192,7 @@ export function MarkdownEditor({
 			data-implementation={rich && Rich ? "rich" : "textarea"}
 			className={cx(
 				"flex min-w-0 flex-col rounded-control border border-line bg-surface focus-within:outline-2 focus-within:outline-focus focus-within:-outline-offset-1",
+				disabled && "pointer-events-none opacity-50",
 				className,
 			)}
 		>
