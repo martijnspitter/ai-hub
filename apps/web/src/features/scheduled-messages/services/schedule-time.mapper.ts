@@ -77,6 +77,9 @@ function morning(now: number, days: number): number {
 	return new Date(today.getFullYear(), today.getMonth(), today.getDate() + days, MORNING).getTime();
 }
 
+/** `at` on the whole minute before it: the picker shows minutes, so "13:30" goes out at 13:30:00, not 13:30:42. */
+const wholeMinute = (at: number) => at - (at % MINUTE);
+
 type QuickChoiceId = Exclude<ScheduleChoiceId, "custom">;
 
 /**
@@ -86,8 +89,8 @@ type QuickChoiceId = Exclude<ScheduleChoiceId, "custom">;
 export function quickChoices(now: number): readonly { id: QuickChoiceId; at: number }[] {
 	const daysUntilMonday = (8 - new Date(now).getDay()) % 7 || 7;
 	return [
-		{ id: "inOneHour", at: now + HOUR },
-		{ id: "inThreeHours", at: now + 3 * HOUR },
+		{ id: "inOneHour", at: wholeMinute(now + HOUR) },
+		{ id: "inThreeHours", at: wholeMinute(now + 3 * HOUR) },
 		{ id: "tomorrow", at: morning(now, 1) },
 		...(daysUntilMonday >= 2 ? [{ id: "monday" as const, at: morning(now, daysUntilMonday) }] : []),
 	];
