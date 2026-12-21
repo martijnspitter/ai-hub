@@ -256,6 +256,7 @@ type Daemon struct {
 	turns            int                           // turns running now: the runner is working while there are any
 	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	commands         map[string]*commandRun        // command invocations taken and not yet run, by invocation id (guarded by mu)
+	liveCommands     map[string]bool               // command invocations this process took and hasn't ended: its own runs, never "stopped" ones (guarded by mu)
 	wg               sync.WaitGroup
 
 	shared sharedFiles // files that live isolated turns share, like the copy of the owner's pi login (#480)

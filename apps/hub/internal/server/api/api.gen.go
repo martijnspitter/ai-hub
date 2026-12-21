@@ -3683,6 +3683,10 @@ type CommandInvocation struct {
 	// ResultMessageId The message (`msg_…`) with its result card (`command_result@1`), once its agent posted one.
 	ResultMessageId *string `json:"result_message_id,omitempty"`
 
+	// RunnerId The runner (`run_…`) whose daemon took it (`start_command_invocation`), and the only one that may end it
+	// (`finish_command_invocation`). Absent while it is `queued`, and when it was taken with a token of no runner.
+	RunnerId *string `json:"runner_id,omitempty"`
+
 	// Source Where a command comes from (ADR-0038 amendment 1): `hub`, one of the hub's extensions that every member has, the
 	// default set or one an admin offered (its prompts are on the hub); `linked`, an extension a person linked from their
 	// machine (its prompts stay there).
