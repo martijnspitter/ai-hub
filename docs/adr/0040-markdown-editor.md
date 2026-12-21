@@ -343,3 +343,6 @@ Not amendments: nothing decided above changed. The points decision 6 left to thi
   typing right after the load would meet by chance. The composer's existing specs run on the textarea, unchanged; `e2e/composer-editor.spec.ts` covers the rich field.
 - **A format key bound as an action fires wherever the person types while a composer is on screen** (`whileTyping: "composer"`), as `message.toggleAnswer` does. Inside the
   composer the editor handles and stops it; in another field it would format the composer. The set of fields that take Markdown is small (PR 3), so it is left as it is.
+- **iOS hands the editor a `↵` with no modifiers.** ProseMirror lets the browser handle `↵` first on iOS and, when nothing changed, calls `handleKeyDown`
+  200 ms later with a synthetic `↵`: a hardware keyboard's `⇧↵` would send. The editor reads the real key press (`handleDOMEvents`) and uses its `shift`. Found by
+  running the composer spec on Playwright's iPhone emulation (WebKit), which passes next to Chromium, Firefox and Pixel; that is a hint, not the pass of decision 8.
