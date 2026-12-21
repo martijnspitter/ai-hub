@@ -117,8 +117,14 @@ a failing test names the rule.
   actions with their own context (`ListRow.itemContexts`/`itemData`).
 - **Components and the workshop:** shared components live in `shared/ui` on Base UI with tokens (`field-styles.ts`); none holds
   copy, the caller passes labels. A menu item's `onSelect` is an action. A new component and its states go into the dev-only
-  `/workshop` (`e2e/workshop.spec.ts` screenshots it in light, dark and high contrast; baselines are per platform,
-  `UPDATE_WORKSHOP_BASELINES=1` records them; Linux ones come from CI's `screenshots` artifact: copy its `workshop-baselines/*.png` to `-chromium-linux.png`, `DOC_SCREENSHOTS=1` writes the only images a doc references).
+  `/workshop` (`e2e/workshop.spec.ts` screenshots it in light, dark and high contrast; baselines are per platform:
+  `UPDATE_WORKSHOP_BASELINES=1 make e2e` records the Darwin ones, `DOC_SCREENSHOTS=1` writes the only images a doc references).
+  **Linux baselines (#845): before a web PR's first push run `make e2e-baselines-linux`** (Docker; ~2 min). It renders the workshop in
+  the official Playwright image of the version `pnpm-lock.yaml` pins, on `linux/amd64`, the image CI's `web` job runs the whole
+  suite in (`make e2e-image`), and writes only the `*-chromium-linux.png` that are new or changed (never a Darwin file). Commit
+  those, and only those: a shot you didn't touch must not change; if one does, something else moved (look before you commit).
+  The runner's own fonts differ from the image's, which is why CI doesn't render on the runner. Never copy baselines from CI's
+  artifact; arm64 renders within Playwright's threshold of amd64 but not byte for byte, so the target always uses amd64.
   **A shot never depends on what is drawn above it (#831):** a specimen group is its own page, `/workshop?only=<group>`
   (`WorkshopView`: `components`, `reference-tags`, `scroll-area`, `command-results`, `new-thread`, …, `drilldown`), and a part is
   `&part=<part>` (every other `data-specimen-part` and the group's heading are hidden, so the part sits on whole pixels at the
@@ -145,7 +151,7 @@ a failing test names the rule.
   file of 100 shots doesn't hold one worker), and the fixture ends a test as soon as the page has no timer due within 300 ms and
   no read in flight (at most 300 ms), instead of sleeping 300 ms after each of ~1000 tests. CI's `make e2e` step has its own
   `timeout-minutes` (shorter than the job's) and the screenshots artifact uploads `if: always()`, so a slow run still hands over
-  the Linux baselines.
+  its screenshots.
 
 ## Feature checklist
 
