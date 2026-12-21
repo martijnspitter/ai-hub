@@ -17,6 +17,10 @@ Every state change in the hub goes through `Execute` ([ADR-0015](../../../../../
 - **A reactor never blocks forever on one event** (#495): after `RunnerOptions.MaxAttempts` (default `DefaultMaxAttempts`)
   with backoff, the event is logged at Error and recorded in `reactor_dead_letters`, and the reactor moves on. Check
   that table (and the log) after an incident: those events' side effects didn't happen.
+- **A scope is how an event is read, so a rule about who reads an event applies to the ones already stored.** The stream asks
+  `identityapp.ReadScope(type, stored)` for each event (`internal/server/events.go`, `visible`); an event only admins read
+  (`org.allow_list_changed`, scope `admins`, #860) is read under that scope whatever it was stored with. A new rule of that kind goes
+  there, never a rewrite of the log.
 - Policies' follow-up events are authored by `SystemActor` with causation/correlation set; chain depth is capped.
 - The guard (secret guard) sees every event, including policy follow-ups, before anything is stored.
 

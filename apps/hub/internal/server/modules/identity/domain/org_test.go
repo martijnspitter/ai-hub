@@ -81,3 +81,22 @@ func TestSetOrgValidates(t *testing.T) {
 	kerneltest.Given(t, Org{}, applyOrg).When(setOrg(OrgChange{Domains: strs("nodot")}, asAnna)).ThenError("invalid_allowed_domain")
 	kerneltest.Given(t, Org{}, applyOrg).When(setOrg(OrgChange{Emails: strs("not-an-email")}, asAnna)).ThenError("invalid_allowed_email")
 }
+
+// #860: the allow-list holds emails only admins may read (ADR-0035 decisions 5, 7, 9). Its event is read under the
+// admins' scope whatever scope it was stored with: new events carry it, and events stored before it (scope
+// actor:<admin>) follow it, so a replay hides them too.
+func TestReadScopeKeepsTheAllowListForAdmins(t *testing.T) {
+	for _, stored := range []string{"org", "actor:usr_anna", ScopeAdmins} {
+		if got := ReadScope(TypeOrgAllowListChanged, stored); got != ScopeAdmins {
+			t.Errorf("ReadScope(allow_list_changed, %q) = %q, want %q", stored, got, ScopeAdmins)
+		}
+	}
+	// Everything else keeps the scope it was stored with: the name is public, and other events are not this rule's.
+	for _, tc := range []struct{ typ, scope string }{
+		{TypeOrgNamed, "org"}, {TypeUserJoined, "org"}, {TypeTokenIssued, "actor:usr_anna"}, {"message.posted", "space:spc_a"},
+	} {
+		if got := ReadScope(tc.typ, tc.scope); got != tc.scope {
+			t.Errorf("ReadScope(%s, %q) = %q, want it unchanged", tc.typ, tc.scope, got)
+		}
+	}
+}

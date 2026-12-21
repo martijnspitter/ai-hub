@@ -79,8 +79,8 @@ func (d *deps) pushReactors() []eventstore.Reactor {
 func (d *deps) handlers(system *systemHandlers) apiHandlers {
 	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
 	// wake requests (scope actor:<id>) to their recipient's unit (ADR-0005), an agent's policy only to its owner
-	// (scope owner:<id>, ADR-0027).
-	var visibility auth.Visibility = anyScope(d.messaging.CanSeeScope, d.inbox.CanSeeScope, d.asks.CanSeeScope)
+	// (scope owner:<id>, ADR-0027), the allow-list's change to admins with a person token (scope admins, #860).
+	var visibility auth.Visibility = anyScope(d.messaging.CanSeeScope, d.inbox.CanSeeScope, d.asks.CanSeeScope, d.identity.CanSeeScope)
 	stream := &eventHandlers{
 		events: d.events, wake: d.wake, identity: d.identity, messaging: d.messaging, inbox: d.inbox, connected: d.connections, visibility: visibility, logger: d.logger,
 		onStream: func(n int) { d.obs.streams.Add(float64(n)) },

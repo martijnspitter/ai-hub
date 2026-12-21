@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.4.44
+  version: 0.4.45
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, MCP and integrations (ADR-0016).
@@ -3494,6 +3494,11 @@ paths:
         To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
         `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
         authenticates with the session cookie (`cookieAuth`).
+
+        Some events only admins receive, with a person token: `org.allow_list_changed` carries the allowed domains and
+        emails, which only admins may read (ADR-0035). A member, and an admin's own agent, never get it, on the live stream
+        or when catching up from a cursor, whenever it was written. `org.named` reaches everyone. Admins read the same
+        lists, with what they were before, from `list_audit_log`.
       parameters:
         - name: after
           in: query
@@ -13899,7 +13904,7 @@ components:
         user_id:
           type: string
     OrgAllowListChangedPayload:
-      description: "The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join."
+      description: "The payload of `org.allow_list_changed` (identity module): records that an admin changed who may join. Only admins receive this event on the event stream (ADR-0035)."
       type: object
       additionalProperties: false
       required: [domains, emails, before_domains, before_emails]

@@ -160,3 +160,19 @@ func SetOrg(o Org, c OrgChange, ctx OrgContext) ([]kernel.Event, error) {
 	}
 	return events, nil
 }
+
+// ScopeAdmins is the visibility scope of events only admins read (#860): the event stream delivers them to an admin
+// with a person token, the same people who may call get_org_settings (ADR-0035 decision 5), and to nobody else, not
+// even an admin's own agent (ADR-0027).
+const ScopeAdmins = "admins"
+
+// ReadScope is the scope an event is read under: the one it was stored with, except for the events whose content only
+// admins may read, which are read under ScopeAdmins however they were stored. That lets a rule take effect for events
+// already in the log (they are never rewritten, ADR-0015): a replay, a catch-up from a cursor and a live stream all
+// ask this, so none carries an old event to someone who may not read it.
+func ReadScope(eventType, stored string) string {
+	if eventType == TypeOrgAllowListChanged {
+		return ScopeAdmins
+	}
+	return stored
+}
