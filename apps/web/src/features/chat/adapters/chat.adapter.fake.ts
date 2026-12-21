@@ -11,7 +11,6 @@ export function fakeChatAdapter(methods: Partial<IChatAdapter>): IChatAdapter {
 		postMessage: unused,
 		postDirectMessage: unused,
 		replyToThread: unused,
-		listUsers: unused,
 		...methods,
 	};
 }

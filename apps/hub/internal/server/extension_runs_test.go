@@ -173,3 +173,48 @@ func TestACommandRunsTokenIsBoundToItsInvocationAndScopedByWhoAskedForIt(t *test
 		t.Fatalf("the agent's own command run: %d %s", r.StatusCode(), r.Body)
 	}
 }
+
+// The hub records which runner took an invocation and only that runner ends it (#848): a daemon that starts again ends the runs
+// its previous process left running, and can't end another machine's.
+func TestOnlyTheRunnerThatTookAnInvocationEndsIt(t *testing.T) {
+	t.Parallel()
+	w := newMintWorld(t)
+	linkStandup(t, w.anna)
+	inv := runCommand(t, w.anna, "acme-standup", "summary", w.woke.Id, nil).JSON201
+	if got := queuedFor(t, w.runner)[0]; got.RunnerId != nil {
+		t.Fatalf("a queued invocation names a runner: %+v", got)
+	}
+	if r := startInvocation(w.runner, inv.Id); r.JSON200 == nil || r.JSON200.RunnerId == nil || *r.JSON200.RunnerId != w.runnerID {
+		t.Fatalf("a started invocation names its runner: %s", r.Body)
+	}
+	running := client.CommandInvocationStateRunning
+	listed, err := w.runner.ListCommandInvocationsWithResponse(context.Background(), &client.ListCommandInvocationsParams{State: &running})
+	if err != nil || listed.JSON200 == nil || len(listed.JSON200.Data) != 1 || listed.JSON200.Data[0].RunnerId == nil || *listed.JSON200.Data[0].RunnerId != w.runnerID {
+		t.Fatalf("the running invocations name their runner: %v %s", err, listed.Body)
+	}
+
+	// The agent's token of no runner, and another runner of the same agent, are refused: 403, the invocation keeps running.
+	r := finishInvocation(w.annasAgent, inv.Id, client.CommandFinishStateFailed, "the daemon stopped during the run; run it again")
+	wantExtProblem(t, "a token of no runner ending it", http.StatusForbidden, "invocation_of_another_runner", r.StatusCode(), r.ApplicationproblemJSONDefault)
+	desktop, priv := registerRunner(t, w.anna, "desktop")
+	r = finishInvocation(runnerClient(t, w.base, desktop.Id, priv), inv.Id, client.CommandFinishStateFailed, "x")
+	wantExtProblem(t, "another runner ending it", http.StatusForbidden, "invocation_of_another_runner", r.StatusCode(), r.ApplicationproblemJSONDefault)
+	if got := queuedFor(t, w.runner); len(got) != 0 {
+		t.Fatalf("queued after the start: %+v", got)
+	}
+
+	// The runner that took it ends it, with the reason.
+	if r := finishInvocation(w.runner, inv.Id, client.CommandFinishStateFailed, "the daemon stopped during the run; run it again"); r.JSON200 == nil ||
+		r.JSON200.State != client.CommandInvocationStateFailed || r.JSON200.Reason == nil || *r.JSON200.Reason != "the daemon stopped during the run; run it again" {
+		t.Fatalf("the runner ending it: %d %s", r.StatusCode(), r.Body)
+	}
+
+	// Taken with a token of no runner, the agent's daemon ends it with whichever token it has.
+	loose := runCommand(t, w.anna, "acme-standup", "summary", w.woke.Id, nil).JSON201
+	if r := startInvocation(w.annasAgent, loose.Id); r.JSON200 == nil || r.JSON200.RunnerId != nil {
+		t.Fatalf("taken with no runner: %s", r.Body)
+	}
+	if r := finishInvocation(w.runner, loose.Id, client.CommandFinishStateDone, ""); r.JSON200 == nil {
+		t.Fatalf("a runner ending one taken with no runner: %d %s", r.StatusCode(), r.Body)
+	}
+}

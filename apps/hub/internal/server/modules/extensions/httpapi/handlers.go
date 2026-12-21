@@ -179,6 +179,7 @@ func toInvocation(inv app.Invocation) api.CommandInvocation {
 	if inv.Prompt != "" {
 		out.Prompt = &inv.Prompt
 	}
+	out.RunnerId = inv.Row.RunnerID
 	if len(inv.References) > 0 {
 		refs := make(map[string]api.CommandReference, len(inv.References))
 		for id, r := range inv.References {

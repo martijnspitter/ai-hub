@@ -1,4 +1,4 @@
-import type { SendTarget } from "./chat.service";
+import type { SendTarget } from "../types/composer.types";
 
 /**
  * The key a composer's unsent text is kept under (so it survives a reload): the space and the thread it writes to.

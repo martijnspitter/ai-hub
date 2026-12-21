@@ -2,8 +2,8 @@
 
 // The component workshop (#214): every shared component in every state, in light, dark and high contrast. Each theme
 // is checked for what is on the page and screenshotted: against the committed baseline of this platform
-// (`-darwin` from a Mac, `-linux` from CI's ubuntu runner), and into
-// docs/screenshots/214-workshop-*.png with DOC_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
+// (`-darwin` from a Mac, `-linux` from the Playwright image CI and `make e2e-baselines-linux` run in, #845), and into
+// docs/screenshots/214-workshop-*.png with DOC_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records this machine's baselines).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "./fixtures";
@@ -82,9 +82,9 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 		writeFileSync(out, body);
 	}
 	if (process.env.UPDATE_WORKSHOP_BASELINES) {
-		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines. Linux ones come from CI's `screenshots`
-		// artifact: download the run's artifact and copy workshop-baselines/*.png to e2e/workshop.spec.ts-snapshots/*-chromium-linux.png;
-		// the runner's fonts differ from any local Docker image.
+		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this machine's (Darwin) baselines. The Linux ones are made by
+		// `make e2e-baselines-linux` (the Playwright image CI runs in, only the shots that are new or changed): don't
+		// copy them from here.
 		mkdirSync(dirname(info.snapshotPath(name)), { recursive: true });
 		writeFileSync(info.snapshotPath(name), body);
 	}
