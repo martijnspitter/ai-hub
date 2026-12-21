@@ -90,3 +90,20 @@ func TestAHarnessErrorThatLooksLikeASecretIsNotPostedInTheThread(t *testing.T) {
 		}
 	}
 }
+
+// A sign-in failure says what to do about it (#847); any other error text says nothing of the kind.
+func TestOnlyASignInFailureGetsAHint(t *testing.T) {
+	t.Parallel()
+	if got := daemon.ClaudeCode.SignIn.Hint("OAuth token has expired. Please obtain a new token or refresh your existing token."); !strings.Contains(got, "/login") {
+		t.Fatalf("an expired token: %q", got)
+	}
+	if got := daemon.Pi.SignIn.Hint("No API key found for openai-codex."); got != "pi's sign-in to openai-codex failed; run `/login openai-codex` in pi" {
+		t.Fatalf("no key: %q", got)
+	}
+	if got := daemon.Pi.SignIn.Hint("The sign-in feature needs a Cannot find module './extension.js'"); got != "" {
+		t.Fatalf("an ordinary error: %q", got)
+	}
+	if got := (daemon.SignInRecipe{}).Hint("Please run /login"); got != "" {
+		t.Fatalf("a recipe without one: %q", got)
+	}
+}

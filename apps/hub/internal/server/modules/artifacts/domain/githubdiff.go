@@ -116,12 +116,21 @@ func SourceKey(repo string, number int) string {
 }
 
 // DiffSourceOf says what a diff content is a diff of, when it is of a pull request of a repo (a thread keeps one per pull request, and
-// a push adds a version): its key and the commit its head is. Empty when it is of something else.
+// a push adds a version): its key and the commit its head is. Without a source (a worktree, a commit, a range) the key is empty and the
+// revision is the head's commit, when it has one: it is what a comparison of two versions asks about (#849).
 func DiffSourceOf(d DiffContent) (source, revision string) {
 	if d.Source.Kind != SourceKindPR || d.Source.PR < 1 || !validRepoName(d.Source.Repo) {
-		return "", ""
+		return "", HeadCommit(d)
 	}
 	return SourceKey(d.Source.Repo, d.Source.PR), d.Head.SHA
+}
+
+// HeadCommit is the commit a diff's head is, or "" when it has none (a worktree's head is the working tree).
+func HeadCommit(d DiffContent) string {
+	if d.Head.Dirty {
+		return ""
+	}
+	return d.Head.SHA
 }
 
 // validRepoName accepts owner/name with the characters GitHub allows.
@@ -147,6 +156,7 @@ type GitHubDiff struct {
 // doesn't need and what GitHub or the limits don't allow, and withholding every file the secret guard finds a secret in (scan).
 func BuildPullRequestDiff(pr GitHubPullRequest, files []GitHubFile, scan SecretScanner) GitHubDiff {
 	b := &ghBuilder{pr: pr, scan: scan}
+	b.filesURL = b.pullURL() + "/files"
 	for _, f := range files[:min(len(files), MaxGitHubFiles)] {
 		b.add(f)
 	}
@@ -170,7 +180,7 @@ func BuildPullRequestDiff(pr GitHubPullRequest, files []GitHubFile, scan SecretS
 	}
 	d.Stats.Files = len(b.files)
 	if omitted := max(pr.ChangedFiles, len(files)) - len(b.files); omitted > 0 {
-		d.Omitted = &DiffOmitted{Files: omitted, URL: b.pullURL() + "/files"}
+		d.Omitted = &DiffOmitted{Files: omitted, URL: b.filesURL}
 	}
 	return GitHubDiff{Content: d, Withheld: b.withheld, Name: diffName(title, pr)}
 }
@@ -194,6 +204,7 @@ func diffName(title string, pr GitHubPullRequest) string {
 
 type ghBuilder struct {
 	pr       GitHubPullRequest
+	filesURL string // where to see what the hub could not keep, on GitHub: the pull request's files, or a comparison
 	scan     SecretScanner
 	files    []DiffFile
 	withheld []WithheldFile
@@ -232,7 +243,7 @@ func (b *ghBuilder) fileURL(f GitHubFile) string {
 	if strings.HasPrefix(f.BlobURL, "https://github.com/") && !strings.ContainsFunc(f.BlobURL, unicode.IsSpace) && len(f.BlobURL) <= maxDiffPath && len(b.scan(f.BlobURL)) == 0 {
 		return f.BlobURL
 	}
-	return b.pullURL() + "/files"
+	return b.filesURL
 }
 
 func (b *ghBuilder) add(f GitHubFile) {

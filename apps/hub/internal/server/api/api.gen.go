@@ -916,6 +916,7 @@ func (e DiffQuoteLineT) Valid() bool {
 // Defines values for DiffSourceKind.
 const (
 	DiffSourceKindCommit   DiffSourceKind = "commit"
+	DiffSourceKindCompare  DiffSourceKind = "compare"
 	DiffSourceKindPr       DiffSourceKind = "pr"
 	DiffSourceKindRange    DiffSourceKind = "range"
 	DiffSourceKindWorktree DiffSourceKind = "worktree"
@@ -925,6 +926,8 @@ const (
 func (e DiffSourceKind) Valid() bool {
 	switch e {
 	case DiffSourceKindCommit:
+		return true
+	case DiffSourceKindCompare:
 		return true
 	case DiffSourceKindPr:
 		return true
@@ -3060,8 +3063,12 @@ type ApprovalCardV1Option struct {
 // `get_artifact_content`.
 type Artifact struct {
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
-	Author    Actor     `json:"author"`
-	CreatedAt time.Time `json:"created_at"`
+	Author Actor `json:"author"`
+
+	// Compare Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+	// chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+	Compare   *ArtifactComparison `json:"compare,omitempty"`
+	CreatedAt time.Time           `json:"created_at"`
 
 	// Id `art_…`
 	Id string `json:"id"`
@@ -3079,6 +3086,9 @@ type Artifact struct {
 	// Rationale One line on why this variant, when the author said.
 	Rationale *string `json:"rationale,omitempty"`
 
+	// Revision For a `diff` whose head is a commit: that commit (the content's `head.sha`). Absent for a worktree diff (its head is the working tree), for another kind, and for a diff posted before the hub kept it. A version without one has nothing `get_diff_comparison` can compare (#849).
+	Revision *string `json:"revision,omitempty"`
+
 	// Sha256 The content's SHA-256, hex.
 	Sha256 string `json:"sha256"`
 
@@ -3094,6 +3104,16 @@ type Artifact struct {
 	// Withdrawn Its author or an admin took it back; its content is erased, its metadata stays.
 	Withdrawn   bool       `json:"withdrawn"`
 	WithdrawnAt *time.Time `json:"withdrawn_at,omitempty"`
+}
+
+// ArtifactComparison Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+// chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+type ArtifactComparison struct {
+	// From `art_…`: the earlier version.
+	From string `json:"from"`
+
+	// To `art_…`: the later version.
+	To string `json:"to"`
 }
 
 // ArtifactDetail defines model for ArtifactDetail.
@@ -3129,13 +3149,19 @@ type ArtifactKind string
 
 // ArtifactPostedPayload The payload of `artifact.posted` (artifacts module): records that an artifact was posted in a thread. The metadata only, never the content (ADR-0039); the author is the event's actor.
 type ArtifactPostedPayload struct {
-	ArtifactId string  `json:"artifact_id"`
-	Kind       string  `json:"kind"`
-	MediaType  string  `json:"media_type"`
-	Name       string  `json:"name"`
-	Rationale  *string `json:"rationale,omitempty"`
+	ArtifactId string `json:"artifact_id"`
 
-	// Revision The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing.
+	// CompareFrom Set on the comparison of two versions of a diff (`get_diff_comparison`, #849): the earlier version (`art_…`). It is in no version chain, so `supersedes` is not set.
+	CompareFrom *string `json:"compare_from,omitempty"`
+
+	// CompareTo Set with `compare_from`: the later version.
+	CompareTo *string `json:"compare_to,omitempty"`
+	Kind      string  `json:"kind"`
+	MediaType string  `json:"media_type"`
+	Name      string  `json:"name"`
+	Rationale *string `json:"rationale,omitempty"`
+
+	// Revision The commit the diff's head is (a diff's `head.sha`), when it has one: for a diff whose `source` is set, a push whose head is this one adds nothing; for any diff it is what `get_diff_comparison` compares.
 	Revision *string `json:"revision,omitempty"`
 	Sha256   string  `json:"sha256"`
 	Size     int     `json:"size"`
@@ -4459,7 +4485,7 @@ type DiffCardV1Revision struct {
 // DiffCardV1Source defines model for DiffCardV1Source.
 type DiffCardV1Source struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 	Pr   *int           `json:"pr,omitempty"`
@@ -4662,7 +4688,7 @@ type DiffRevision struct {
 // DiffSource Where the diff was computed from. The hub never checks it against anything (it has no checkout, ADR-0006).
 type DiffSource struct {
 	// Kind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+	// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 	// later, ADR-0036).
 	Kind DiffSourceKind `json:"kind"`
 
@@ -4677,7 +4703,7 @@ type DiffSource struct {
 }
 
 // DiffSourceKind `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+// `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
 // later, ADR-0036).
 type DiffSourceKind string
 
@@ -5290,6 +5316,12 @@ type FinishSubAgentRequest struct {
 
 	// State How a sub-agent ended.
 	State SubAgentEndState `json:"state"`
+}
+
+// GetDiffComparisonRequest defines model for GetDiffComparisonRequest.
+type GetDiffComparisonRequest struct {
+	// From `art_…`: the earlier version to compare with. Same chain as the path's artifact (the later version), same thread.
+	From string `json:"from"`
 }
 
 // GetPullRequestDiffRequest defines model for GetPullRequestDiffRequest.
@@ -9327,6 +9359,23 @@ type ListAgentsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// GetDiffComparisonParams defines parameters for GetDiffComparison.
+type GetDiffComparisonParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetArtifactContentParams defines parameters for GetArtifactContent.
 type GetArtifactContentParams struct {
 	// IfNoneMatch The `ETag` you have; the hub answers 304 when it is still the content.
@@ -11038,6 +11087,9 @@ type AddRepoJSONRequestBody = AddRepoRequest
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
 
+// GetDiffComparisonJSONRequestBody defines body for GetDiffComparison for application/json ContentType.
+type GetDiffComparisonJSONRequestBody = GetDiffComparisonRequest
+
 // AskAgentAboutJSONRequestBody defines body for AskAgentAbout for application/json ContentType.
 type AskAgentAboutJSONRequestBody = AskAgentAboutRequest
 
@@ -11975,6 +12027,9 @@ type ServerInterface interface {
 	// GetArtifact Get an artifact and its versions
 	// (GET /artifacts/{artifact_id})
 	GetArtifact(w http.ResponseWriter, r *http.Request, artifactId ArtifactId)
+	// GetDiffComparison What changed in a diff since an earlier version ("compare with v1")
+	// (POST /artifacts/{artifact_id}/comparison)
+	GetDiffComparison(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params GetDiffComparisonParams)
 	// GetArtifactContent Get an artifact's content
 	// (GET /artifacts/{artifact_id}/content)
 	GetArtifactContent(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params GetArtifactContentParams)
@@ -14062,6 +14117,117 @@ func (siw *ServerInterfaceWrapper) GetArtifact(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetArtifact(w, r, artifactId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDiffComparison operation middleware
+func (siw *ServerInterfaceWrapper) GetDiffComparison(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "artifact_id" -------------
+	var artifactId ArtifactId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "artifact_id", r.PathValue("artifact_id"), &artifactId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "artifact_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetDiffComparisonParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDiffComparison(w, r, artifactId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -25225,6 +25391,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/pull-request-diff", wrapper.GetPullRequestDiff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}", wrapper.GetArtifact)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/artifacts/{artifact_id}/content", wrapper.GetArtifactContent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/artifacts/{artifact_id}/comparison", wrapper.GetDiffComparison)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/artifacts/{artifact_id}/withdraw", wrapper.WithdrawArtifact)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/messages/{message_id}", wrapper.GetMessage)
@@ -26296,6 +26463,47 @@ type GetArtifactdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetArtifactdefaultApplicationProblemPlusJSONResponse) VisitGetArtifactResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDiffComparisonRequestObject struct {
+	ArtifactId ArtifactId `json:"artifact_id"`
+	Params     GetDiffComparisonParams
+	Body       *GetDiffComparisonJSONRequestBody
+}
+
+type GetDiffComparisonResponseObject interface {
+	VisitGetDiffComparisonResponse(w http.ResponseWriter) error
+}
+
+type GetDiffComparison200JSONResponse ArtifactDetail
+
+func (response GetDiffComparison200JSONResponse) VisitGetDiffComparisonResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDiffComparisondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDiffComparisondefaultApplicationProblemPlusJSONResponse) VisitGetDiffComparisonResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -32472,6 +32680,9 @@ type StrictServerInterface interface {
 	// GetArtifact Get an artifact and its versions
 	// (GET /artifacts/{artifact_id})
 	GetArtifact(ctx context.Context, request GetArtifactRequestObject) (GetArtifactResponseObject, error)
+	// GetDiffComparison What changed in a diff since an earlier version ("compare with v1")
+	// (POST /artifacts/{artifact_id}/comparison)
+	GetDiffComparison(ctx context.Context, request GetDiffComparisonRequestObject) (GetDiffComparisonResponseObject, error)
 	// GetArtifactContent Get an artifact's content
 	// (GET /artifacts/{artifact_id}/content)
 	GetArtifactContent(ctx context.Context, request GetArtifactContentRequestObject) (GetArtifactContentResponseObject, error)
@@ -33613,6 +33824,40 @@ func (sh *strictHandler) GetArtifact(w http.ResponseWriter, r *http.Request, art
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetArtifactResponseObject); ok {
 		if err := validResponse.VisitGetArtifactResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDiffComparison operation middleware
+func (sh *strictHandler) GetDiffComparison(w http.ResponseWriter, r *http.Request, artifactId ArtifactId, params GetDiffComparisonParams) {
+	var request GetDiffComparisonRequestObject
+
+	request.ArtifactId = artifactId
+	request.Params = params
+
+	var body GetDiffComparisonJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDiffComparison(ctx, request.(GetDiffComparisonRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDiffComparison")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDiffComparisonResponseObject); ok {
+		if err := validResponse.VisitGetDiffComparisonResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

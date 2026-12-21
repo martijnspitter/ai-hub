@@ -71,11 +71,13 @@ var sessionTargets = map[string]sessionTarget{
 	"PostArtifact": {accessWrite, func(r any) string { return r.(api.PostArtifactRequestObject).ThreadId }},
 	// Opening a pull request's diff keeps it in the thread (the hub fetches it from GitHub): a write to the token's own thread.
 	"GetPullRequestDiff": {accessWrite, func(r any) string { return r.(api.GetPullRequestDiffRequestObject).ThreadId }},
-	"MarkThreadRead":     {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
-	"EditMessage":        {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
-	"DeleteMessage":      {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
-	"AddReaction":        {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
-	"RemoveReaction":     {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
+	// Comparing two versions of a diff keeps the answer in the thread of the artifact it names (#849): a write to the token's own thread.
+	"GetDiffComparison": {accessWrite, func(r any) string { return r.(api.GetDiffComparisonRequestObject).ArtifactId }},
+	"MarkThreadRead":    {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},
+	"EditMessage":       {accessWrite, func(r any) string { return r.(api.EditMessageRequestObject).MessageId }},
+	"DeleteMessage":     {accessWrite, func(r any) string { return r.(api.DeleteMessageRequestObject).MessageId }},
+	"AddReaction":       {accessWrite, func(r any) string { return r.(api.AddReactionRequestObject).MessageId }},
+	"RemoveReaction":    {accessWrite, func(r any) string { return r.(api.RemoveReactionRequestObject).MessageId }},
 	// An ask is a message: in the thread it names, never in a new direct thread elsewhere.
 	"CreateAsk": {accessWrite, func(r any) string {
 		if body := r.(api.CreateAskRequestObject).Body; body != nil && body.ThreadId != nil {

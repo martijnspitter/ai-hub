@@ -4,6 +4,7 @@
 package domain
 
 import (
+	"cmp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -68,6 +69,10 @@ type ArtifactPosted struct {
 	// that pull request adds a version in every thread that holds one (#445).
 	Source   string `json:"source,omitempty"`
 	Revision string `json:"revision,omitempty"`
+	// CompareFrom and CompareTo are set on the comparison of two versions of a diff (#849): the versions it compares. Such a diff is in no
+	// version chain, so it supersedes nothing.
+	CompareFrom string `json:"compare_from,omitempty"`
+	CompareTo   string `json:"compare_to,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -154,6 +159,9 @@ type Post struct {
 	// Source and Revision are a diff's (DiffSourceOf); Withheld the files of a fetched diff the secret guard left out.
 	Source, Revision string
 	Withheld         []WithheldFile
+	// CompareFrom and CompareTo make it the comparison of two versions of a diff (#849); WithheldSource is the pull request the files
+	// were withheld from, which such a diff has no Source for.
+	CompareFrom, CompareTo, WithheldSource string
 }
 
 // Usage is what a thread already keeps: how many artifacts, and how many bytes of live content.
@@ -238,6 +246,9 @@ func Decide(p Post, usage Usage, supersedes Predecessor) ([]kernel.Event, error)
 	if usage.Count >= MaxPerThread || usage.LiveBytes+p.Size > MaxThreadBytes {
 		return nil, ErrThreadFull
 	}
+	if p.CompareFrom != "" && (p.CompareTo == "" || p.Supersedes != "") {
+		return nil, ErrSupersedesInvalid // a comparison names two versions and is in no chain
+	}
 	if p.Supersedes != "" {
 		switch {
 		case !supersedes.Exists || supersedes.ThreadID != p.ThreadID || supersedes.Kind != p.Kind:
@@ -249,9 +260,10 @@ func Decide(p Post, usage Usage, supersedes Predecessor) ([]kernel.Event, error)
 	events := []kernel.Event{ArtifactPosted{
 		ArtifactID: p.ID, Kind: p.Kind, ThreadID: p.ThreadID, Name: p.Name, Rationale: p.Rationale,
 		MediaType: k.MediaType, Size: p.Size, SHA256: p.SHA256, Supersedes: p.Supersedes, Source: p.Source, Revision: p.Revision,
+		CompareFrom: p.CompareFrom, CompareTo: p.CompareTo,
 	}}
 	if len(p.Withheld) > 0 {
-		events = append(events, ArtifactDiffWithheld{ArtifactID: p.ID, ThreadID: p.ThreadID, Source: p.Source, Files: p.Withheld})
+		events = append(events, ArtifactDiffWithheld{ArtifactID: p.ID, ThreadID: p.ThreadID, Source: cmp.Or(p.Source, p.WithheldSource), Files: p.Withheld})
 	}
 	return events, nil
 }

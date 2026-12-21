@@ -1267,6 +1267,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/artifacts/{artifact_id}/comparison": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What changed in a diff since an earlier version ("compare with v1")
+         * @description The changes **between two versions of a diff** (ADR-0036, docs/design/diff-view.md §4, #849): `artifact_id` is the later version, `from` the
+         *     earlier one (both in the chain `get_artifact` lists, `from` before `artifact_id`). The answer is a `diff` artifact like any other (the
+         *     same `DiffContentV1`, the same withheld, collapsed and 500-file rules, `source.kind: compare`, its `base` the head commit of `from` and
+         *     its `head` that of `artifact_id`), so a client shows it with the view it has. It is **in no version chain** (`supersedes` is not set, `get_artifact`
+         *     does not list it among the versions) and says which versions it compares in `compare`. **Comments stay on the version they were made on**
+         *     and are not shown on a comparison; an anchor on a comparison is refused (`anchor_diff_not_found`).
+         *
+         *     **On demand, stored once per pair.** The hub has no checkout (ADR-0006), so it asks the **source** for the change between the two head commits:
+         *     for a pull request's versions, GitHub's compare of the two heads, through the org's GitHub App (read-only: nothing is written back). The
+         *     first call fetches it and keeps it (authored by the hub, `type: system`); the next call for the same `from` and `artifact_id`, by anyone who may read
+         *     the thread, returns the stored one and fetches nothing. No message is posted. Only a pull request the thread **references** can be asked of
+         *     GitHub (ADR-0037 decision 3), as for `get_pull_request_diff`; visibility is the thread's, no GitHub re-check.
+         *
+         *     **When there is no comparison, a typed error says why and what to do** (never a half diff):
+         *     - 422 `invalid_comparison`: the two are not versions of one diff in this thread, are the same version, or `from` is the later one.
+         *     - 409 `comparison_needs_commits`: a version has no commit (the head of a `hub diff post --worktree` is the working tree). Post the work from a commit.
+         *     - 409 `comparison_not_available`: the versions did not come from a pull request (a local `--range` or `--commit`), and the hub can only ask GitHub
+         *       about a pull request; the hint gives the `hub diff post --range <from head>..<to head>` that posts the same change by hand.
+         *     - 409 `comparison_history_rewritten`: the earlier head is no longer an ancestor of the later one, or GitHub no longer has it (a force-push, a rebase).
+         *       What the push changed cannot be told; open the later version whole.
+         *     - 409 `github_not_connected` (no GitHub connection: an admin connects it; everything else works), 404 `github_item_not_found`, 502 `github_unavailable`
+         *       (nothing is kept), 410 `artifact_withdrawn` (a version's content was erased), 404 `artifact_not_found` (an unknown artifact, or in a thread you
+         *       can't see: ADR-0007; so is a `from` that is in another thread you can't see).
+         *     A session token may call it for its own thread (`brief`). Events: `artifact.posted` (with `compare_from` and `compare_to`) and `artifact.diff_withheld`.
+         *     Replays with the same `Idempotency-Key` return the same artifact.
+         */
+        post: operations["get_diff_comparison"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/artifacts/{artifact_id}/withdraw": {
         parameters: {
             query?: never;
@@ -5996,12 +6040,29 @@ export interface components {
             sha256: string;
             /** @description The earlier artifact this one is a new version of (same kind, same thread). */
             supersedes?: string;
+            /** @description For a `diff` whose head is a commit: that commit (the content's `head.sha`). Absent for a worktree diff (its head is the working tree), for another kind, and for a diff posted before the hub kept it. A version without one has nothing `get_diff_comparison` can compare (#849). */
+            revision?: string;
+            compare?: components["schemas"]["ArtifactComparison"];
             /** @description Its author or an admin took it back; its content is erased, its metadata stays. */
             withdrawn: boolean;
             /** Format: date-time */
             withdrawn_at?: string;
             /** Format: date-time */
             created_at: string;
+        };
+        /**
+         * @description Set on a `diff` that is the comparison of two versions of another diff (`get_diff_comparison`, #849): the changes between their heads. It is in no version
+         *     chain, so its `supersedes` is never set; `from` and `to` are the versions it compares (`art_…`, in the same thread, `from` the earlier).
+         */
+        ArtifactComparison: {
+            /** @description `art_…`: the earlier version. */
+            from: string;
+            /** @description `art_…`: the later version. */
+            to: string;
+        };
+        GetDiffComparisonRequest: {
+            /** @description `art_…`: the earlier version to compare with. Same chain as the path's artifact (the later version), same thread. */
+            from: string;
         };
         ArtifactDetail: {
             artifact: components["schemas"]["Artifact"];
@@ -6080,11 +6141,11 @@ export interface components {
         };
         /**
          * @description `worktree`: the working tree of a checkout (a sub-agent's work, committed or not). `commit`: one commit against its parent.
-         *     `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. Clients must tolerate kinds they don't know (a proposal comes
+         *     `pr`: a pull request, from a local checkout or fetched from the GitHub connection (`get_pull_request_diff`). `range`: `a..b`. `compare`: what changed between two versions of another diff (`get_diff_comparison`, #849), with `repo` of the pull request. Clients must tolerate kinds they don't know (a proposal comes
          *     later, ADR-0036).
          * @enum {string}
          */
-        DiffSourceKind: "worktree" | "commit" | "pr" | "range";
+        DiffSourceKind: "worktree" | "commit" | "pr" | "range" | "compare";
         /** @description One side of the diff, a base or a head. */
         DiffRevision: {
             /** @description The branch, tag or the name the author gave it, e.g. `main`. */
@@ -7937,8 +7998,12 @@ export interface components {
             supersedes?: string;
             /** @description A diff's source, as the hub looks it up (`pr:acme/web-app#812`, lower case): set for a `diff` whose `source` is a pull request of a repo (#445). A push to that pull request adds a version in every thread that holds one. */
             source?: string;
-            /** @description The commit the diff's head is (a diff's `head.sha`), when `source` is set: a push whose head is this one adds nothing. */
+            /** @description The commit the diff's head is (a diff's `head.sha`), when it has one: for a diff whose `source` is set, a push whose head is this one adds nothing; for any diff it is what `get_diff_comparison` compares. */
             revision?: string;
+            /** @description Set on the comparison of two versions of a diff (`get_diff_comparison`, #849): the earlier version (`art_…`). It is in no version chain, so `supersedes` is not set. */
+            compare_from?: string;
+            /** @description Set with `compare_from`: the later version. */
+            compare_to?: string;
         };
         /** @description The payload of `artifact.diff_withheld` (artifacts module): records that the secret guard withheld files of a diff the hub fetched from GitHub (#445). The admin audit log lists it; scope `internal`: nobody receives it on the stream. Never a value. */
         ArtifactDiffWithheldPayload: {
@@ -11876,6 +11941,47 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_diff_comparison: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description The artifact (`art_…`). */
+                artifact_id: components["parameters"]["ArtifactId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GetDiffComparisonRequest"];
+            };
+        };
+        responses: {
+            /** @description The comparison, as a diff artifact. `versions` holds only the artifact itself (a comparison is in no chain). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtifactDetail"];
+                };
             };
             default: components["responses"]["Problem"];
         };
