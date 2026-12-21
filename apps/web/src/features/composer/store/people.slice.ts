@@ -2,8 +2,8 @@ import { createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { nameChangeOf } from "@/core/store/name-changes";
 import { signedOut } from "@/core/store/session";
-import type { Person } from "../types/chat.types";
-import { USER_JOINED } from "./chat-events";
+import type { Person } from "../types/composer.types";
+import { USER_JOINED } from "./composer-events";
 import { peopleLoaded } from "./snapshots";
 
 interface PeopleState {

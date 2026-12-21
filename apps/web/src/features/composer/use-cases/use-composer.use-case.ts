@@ -16,16 +16,16 @@ import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inb
 import { useMentionableAgents } from "@/features/profiles";
 import { useSendLaterMenu } from "@/features/scheduled-messages";
 import { completeMention, mentionQueryAt, slashQueryAt } from "@/shared/lib/mentions";
-import { useChatMeRepository } from "../repositories/use-chat-me.repository";
+import { useComposerMeRepository } from "../repositories/use-composer-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
-import { useThreadRepository } from "../repositories/use-thread.repository";
-import { ChatServiceToken, type SendTarget } from "../services/chat.service";
+import { useThreadMessagesRepository } from "../repositories/use-thread-messages.repository";
+import { ComposerServiceToken } from "../services/composer.service";
 import { draftKeyOf } from "../services/draft-key.mapper";
 import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper";
 import { knownSpaceIdOf, toSendContext } from "../services/send-context.mapper";
 import { suggest } from "../services/suggestions.mapper";
-import type { Draft } from "../types/chat.types";
+import type { Draft, SendTarget } from "../types/composer.types";
 
 export interface ComposerProps {
 	/** Where the message goes; null while the space is still loading. */
@@ -37,26 +37,38 @@ export interface ComposerProps {
 	readonly label: string;
 	/** Where the message goes, as a list says it (`#dev`, `Anna`): what Send later names (#309). */
 	readonly where: string;
+	/**
+	 * Starts the direct conversation with your own agent, which its first message needs, and resolves to its id (null
+	 * when it could not start). The chat owns conversations, so it says how.
+	 */
+	readonly startConversation: (partnerHandle: string) => Promise<string | null>;
 }
 
 /**
  * The always-visible composer: `enter` sends, `shift+enter` adds a line, `@` suggests people and agents. Sending
  * marks the space's inbox items done: you've answered.
  */
-export function useComposer({ target, spaceId, threadId, label, where }: ComposerProps) {
-	const service = useInjected(ChatServiceToken);
+export function useComposer({
+	target,
+	spaceId,
+	threadId,
+	label,
+	where,
+	startConversation,
+}: ComposerProps) {
+	const service = useInjected(ComposerServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
-	const me = useChatMeRepository();
+	const me = useComposerMeRepository();
 	const people = usePeopleRepository();
 	const agents = useMentionableAgents();
 	const conversationId =
 		target?.kind === "direct" && threadId === null ? target.conversationId : null;
-	const addressed = useAddressed({ conversationId, people, ownAgent: me?.agent.handle ?? null });
+	const addressed = useAddressed({ conversationId, people, ownAgent: me?.agentHandle ?? null });
 	const unread = useUnreadRepository();
 	// A reply to the thread of an open text ask for you answers the newest one (#271), unless you say it doesn't.
 	const asksHere = useThreadTextAsksRepository(threadId);
-	const { messages: threadMessages } = useThreadRepository(threadId);
+	const threadMessages = useThreadMessagesRepository(threadId);
 	// The composer's view scope, which keeps its draft, doubles as the id of its suggestions.
 	const listboxId = useId();
 	const { text, caret, active, dismissedAt, caretAfterRender, withoutAnswer } =
@@ -106,20 +118,8 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 		change({ text: next.text, caret: next.caret, active: 0, caretAfterRender: next.caret });
 	};
 
-	// The first message to your own agent starts the conversation; the chat finds it once the list has it. A message
-	// scheduled for later needs that conversation as much as one sent now.
-	const startSelfConversation = async (partnerHandle: string): Promise<string | null> => {
-		const started = await actions.runById(
-			"conversation.start",
-			contextOf({ handles: partnerHandle }),
-		);
-		if (!started?.ok) {
-			return null;
-		}
-		await service.loadConversations();
-		return started.value as string;
-	};
-
+	// The first message to your own agent starts the conversation (the chat's `startConversation`); a message scheduled
+	// for later needs it as much as one sent now.
 	const send = async () => {
 		const body = text;
 		if (!target || !me || body.trim() === "" || slash.run(body)) {
@@ -131,7 +131,7 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 		}
 		const spaceTarget =
 			knownSpaceIdOf(target) ??
-			(target.kind === "self" ? await startSelfConversation(target.partnerHandle) : null);
+			(target.kind === "self" ? await startConversation(target.partnerHandle) : null);
 		if (spaceTarget === null) {
 			return;
 		}
@@ -160,7 +160,7 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 		}
 		const spaceTarget =
 			knownSpaceIdOf(target) ??
-			(target.kind === "self" ? await startSelfConversation(target.partnerHandle) : null);
+			(target.kind === "self" ? await startConversation(target.partnerHandle) : null);
 		if (spaceTarget === null) {
 			return null;
 		}
@@ -236,6 +236,7 @@ export function useComposer({ target, spaceId, threadId, label, where }: Compose
 			canSend: target !== null && text.trim() !== "",
 			caretAfterRender,
 			listboxId,
+			expanded: suggestions.length > 0,
 			suggestions: suggestions.map((suggestion, index) => ({
 				id: `${listboxId}-${index}`,
 				trigger: query?.trigger ?? "@",

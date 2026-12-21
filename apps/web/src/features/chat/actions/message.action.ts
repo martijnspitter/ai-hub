@@ -2,7 +2,6 @@ import { defineAction } from "@/core/actions/action";
 import { withIdempotencyKey, withQuietFailure } from "@/core/commands/command";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
 import { thenOpenIf } from "@/core/commands/then-open";
-import { ChangeDraftCommand } from "../commands/change-draft.command";
 import { CreateDirectConversationCommand } from "../commands/create-direct-conversation.command";
 import { DiscardPendingMessageCommand } from "../commands/discard-pending-message.command";
 import { ListDirectConversationThreadsCommand } from "../commands/list-direct-conversation-threads.command";
@@ -60,23 +59,6 @@ export const messageActions = [
 			const keyed = data.clientId ? withIdempotencyKey(command, data.clientId) : command;
 			return data.form === "true" ? withQuietFailure(keyed) : keyed;
 		},
-	}),
-	// While the composer shows "Your reply answers …'s question" (#271): it publishes its draft `scope` and whether it
-	// is `withoutAnswer` now. A draft command, like typing.
-	defineAction({
-		id: "message.toggleAnswer",
-		group: "composer",
-		label: "actions.message.toggleAnswer",
-		where: "composer-ask",
-		keybinding: "mod+alt+a",
-		whileTyping: true,
-		command: ({ data }) =>
-			data.scope
-				? ChangeDraftCommand({
-						scope: data.scope,
-						change: { withoutAnswer: data.withoutAnswer !== "true" },
-					})
-				: null,
 	}),
 	defineAction({
 		id: "message.discard",

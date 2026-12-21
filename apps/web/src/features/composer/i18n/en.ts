@@ -1,0 +1,15 @@
+// English copy of the composer feature. Merged into the app bundle in app/i18n.ts. The keys keep the names they had
+// in the chat feature (the move changed no copy).
+export const en = {
+	"chat.send": "Send",
+	"chat.answers": "Your reply answers {name}'s question.",
+	"chat.answers.someone": "Your reply answers a question for you.",
+	"chat.answers.off": "This reply won't answer {name}'s question.",
+	"chat.answers.offSomeone": "This reply won't answer the question for you.",
+	"chat.answers.skip": "Reply without answering",
+	"chat.answers.restore": "Answer with this reply",
+	"chat.suggestions": "People and agents",
+	"actions.composer.mention": "Mention someone in the reply",
+	"actions.composer.quote": "Quote in the reply",
+	"actions.message.toggleAnswer": "Answer the ask with this reply, or reply without answering",
+} as const;

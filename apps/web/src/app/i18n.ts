@@ -17,6 +17,7 @@ import { en as chat } from "@/features/chat/i18n/en";
 import { en as commandCentre } from "@/features/command-centre/i18n/en";
 import { en as commandResults } from "@/features/command-results/i18n/en";
 import { en as commandRuns } from "@/features/command-runs/i18n/en";
+import { en as composer } from "@/features/composer/i18n/en";
 import { en as connections } from "@/features/connections/i18n/en";
 import { en as designs } from "@/features/designs/i18n/en";
 import { en as designsSpecimens } from "@/features/designs-specimens/i18n/en";
@@ -75,6 +76,7 @@ export const translations = mergeTranslations(
 	channels,
 	channelThreads,
 	chat,
+	composer,
 	commandCentre,
 	commandResults,
 	commandRuns,
