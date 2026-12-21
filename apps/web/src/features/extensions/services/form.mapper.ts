@@ -95,8 +95,14 @@ export interface ThreadReferences {
 	readonly loading: boolean;
 }
 
-/** Whether a reference argument takes an item: a Linear issue is an issue, a mention (`either`) may be both. */
+/**
+ * Whether a reference argument takes an item: a Linear issue is an issue, a mention (`either`) may be both. A commit (#850)
+ * is neither: a command's reference argument is a pull request or an issue.
+ */
 function takes(arg: CatalogArg, item: OverviewReference): boolean {
+	if (item.kind === "commit") {
+		return false;
+	}
 	const kind = item.provider === "linear" ? "issue" : item.kind;
 	return arg.kinds.length === 0 || kind === "either" || arg.kinds.includes(kind);
 }

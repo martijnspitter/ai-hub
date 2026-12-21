@@ -20,6 +20,9 @@ function adapter(calls: string[]): IPullRequestDiffsAdapter {
 			calls.push(`${threadId} ${link} ${key}`);
 			return "art_9";
 		},
+		getCommitDiff: async () => {
+			throw new Error("a pull request is not a commit");
+		},
 	};
 }
 

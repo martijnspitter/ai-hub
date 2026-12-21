@@ -438,3 +438,75 @@ describe("referenceTag's issue status", () => {
 		).toEqual({ label: "Open", tone: "success", icon: "pullRequest" });
 	});
 });
+
+describe("a commit (#850)", () => {
+	const commit: OverviewReference = {
+		...ref,
+		kind: "commit",
+		number: 0,
+		url: "https://github.com/acme/web-app/commit/4e1c9d2",
+		label: "acme/web-app@4e1c9d2",
+		sha: "4e1c9d2",
+		state: "unknown",
+	};
+	const full = "4e1c9d2a7b8f0123456789abcdef0123456789ab";
+
+	it("is a tag with its short sha, and no state or CI", () => {
+		expect(referenceTag(commit)).toEqual({
+			kind: "commit",
+			kindLabel: "Commit",
+			provider: "github",
+			providerLabel: "GitHub",
+			label: { repo: "web-app", number: "@4e1c9d2" },
+			name: "acme/web-app@4e1c9d2, commit on GitHub",
+			title: null,
+			state: null,
+			ci: null,
+		});
+	});
+
+	it("shows its first line once the hub has it, in the name too, and never a withheld one", () => {
+		const titled = { ...commit, sha: full, title: "Retry with capped backoff" };
+		expect(referenceTag(titled)).toMatchObject({
+			label: { repo: "web-app", number: "@4e1c9d2" },
+			name: "acme/web-app@4e1c9d2 Retry with capped backoff, commit on GitHub",
+			title: "Retry with capped backoff",
+		});
+		expect(referenceTag({ ...titled, withheld: ["title"] }).title).toBeNull();
+	});
+
+	it("takes its short sha from the label when the hub sent no sha", () => {
+		const { sha: _sha, ...without } = commit;
+		expect(referenceTag(without).label.number).toBe("@4e1c9d2");
+	});
+
+	it("is no state or CI whatever the hub says", () => {
+		const tag = referenceTag({
+			...commit,
+			state: "merged",
+			ci: { state: "failed", done: 1, total: 2, failed: 1 },
+		});
+		expect(tag.state).toBeNull();
+		expect(tag.ci).toBeNull();
+	});
+
+	it("is a row keyed by its repo and sha as the hub holds it, kind Commit", () => {
+		expect(referenceRow({ ...commit, sha: full })).toMatchObject({
+			url: "https://github.com/acme/web-app/commit/4e1c9d2",
+			itemKey: `acme/web-app@${full}`,
+			tag: { kind: "commit", kindLabel: "Commit" },
+		});
+	});
+
+	it("is a tag for its links as soon as it is listed, and two commits are two tags", () => {
+		const other = {
+			...commit,
+			sha: "aaaaaaa",
+			label: "acme/web-app@aaaaaaa",
+			url: "https://github.com/acme/web-app/commit/aaaaaaa",
+		};
+		const states = toReferenceStates([commit, other]);
+		expect(Object.keys(states)).toEqual(["acme/web-app@4e1c9d2", "acme/web-app@aaaaaaa"]);
+		expect(states["acme/web-app@4e1c9d2"]?.tag.kind).toBe("commit");
+	});
+});

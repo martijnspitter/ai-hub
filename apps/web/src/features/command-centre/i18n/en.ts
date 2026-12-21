@@ -2,6 +2,7 @@
 export const en = {
 	"keyboard.where.visualization": "On a diagram or chart",
 	"keyboard.where.pullRequest": "On a pull request",
+	"keyboard.where.commit": "On a commit",
 	"keyboard.where.commandForm": "In a command's form",
 	"keyboard.where.settings": "In settings",
 	"keyboard.where.pendingAnswer": "While an answer can be undone",

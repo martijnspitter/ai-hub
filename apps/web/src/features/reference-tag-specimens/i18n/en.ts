@@ -13,6 +13,19 @@ export const en = {
 	"referenceTag.specimens.diff.phone": "View diff, on a phone's width",
 	"referenceTag.specimens.diff.label": "View diff",
 	"referenceTag.specimens.phone": "On a phone's width",
+	"referenceTag.specimens.commits": "Commits",
+	"referenceTag.specimens.commits.description":
+		"A commit link is a split tag with no state and no CI: the mark, the repo and the short sha (web-app@4e1c9d2), then the commit's first line once the hub has opened its diff, cut at the same max width, whole in the tooltip and the accessible name. It ends in View diff, as a pull request's does, and shows no version switcher: a commit has one version.",
+	"referenceTag.specimens.commits.phone": "Commits, on a phone's width",
+	"referenceTag.specimens.commits.none": "No title yet: the short sha alone",
+	"referenceTag.specimens.commits.short": "A short first line: all of it",
+	"referenceTag.specimens.commits.long": "A long first line: cut at the max width",
+	"referenceTag.specimens.commits.withheld": "A first line withheld (a secret): the tag as it was",
+	"referenceTag.specimens.commits.longRepo":
+		"A long repo and a long first line: the title goes first",
+	"referenceTag.specimens.title.commit": "Cap the retry backoff",
+	"referenceTag.specimens.title.commit.long":
+		"Retry with a capped backoff and jitter so a slow network does not make every upload retry at once",
 	"referenceTag.specimens.inMessage": "In a message",
 	"referenceTag.specimens.inOverview": "In the Overview",
 	"referenceTag.specimens.status.backlog": "Backlog",

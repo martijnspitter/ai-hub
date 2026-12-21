@@ -1,6 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { isWebLink } from "@/shared/lib/guards";
-import { itemKey, linearItemKey } from "@/shared/lib/references";
+import { commitKey, itemKey, linearItemKey } from "@/shared/lib/references";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { IconName } from "@/shared/ui/icon";
 import type { ReferenceStates } from "@/shared/ui/reference-link";
@@ -36,6 +36,11 @@ const either: KindWords = {
 	label: "overview.references.kind.either",
 	name: "overview.references.name.either",
 };
+const commit: KindWords = {
+	kind: "commit",
+	label: "overview.references.kind.commit",
+	name: "overview.references.name.commit",
+};
 const linear: KindWords = {
 	kind: "issue",
 	label: "overview.references.kind.linear",
@@ -70,11 +75,23 @@ type TagSource = Pick<
 	OverviewReference,
 	"kind" | "repo" | "number" | "state" | "provider" | "status" | "stateType" | "ci" | "title"
 > & {
+	/** A commit's sha (#850), as the hub has it, and its label (`acme/web-app@4e1c9d2`). */
+	readonly sha?: string | null;
+	readonly label?: string;
 	/** The fields the hub left out because they held a secret; a `title` among them is never drawn (#835). */
 	readonly withheld?: readonly string[];
 };
 
 const isLinear = (item: Pick<OverviewReference, "provider">) => item.provider === "linear";
+const isCommit = (item: Pick<OverviewReference, "kind">) => item.kind === "commit";
+
+/** The short sha a commit's label shows: its first 7 characters; from its label (`acme/web-app@4e1c9d2`) when the hub sent no sha. */
+const shortSha = (item: TagSource): string =>
+	(item.sha ?? item.label?.slice(item.label.lastIndexOf("@") + 1) ?? "").slice(0, 7);
+
+/** The commit's key, as `Reference.key` of a link in a message has it. */
+const commitKeyOf = (item: Pick<OverviewReference, "repo"> & { readonly sha?: string | null }) =>
+	commitKey(item.repo, item.sha ?? "");
 
 /**
  * A pull request's CI (#646) as the tag shows it: its result, "CI failed · 2 of 5" for hover and assistive technology,
@@ -82,7 +99,7 @@ const isLinear = (item: Pick<OverviewReference, "provider">) => item.provider ==
  */
 function ciOf(item: TagSource): ReferenceTagCI | null {
 	const ci = item.ci;
-	if (!ci || isLinear(item)) {
+	if (!ci || isLinear(item) || isCommit(item)) {
 		return null;
 	}
 	switch (ci.state) {
@@ -116,6 +133,9 @@ function ciOf(item: TagSource): ReferenceTagCI | null {
 function kindOf(item: TagSource, ci: ReferenceTagCI | null): KindWords {
 	if (isLinear(item)) {
 		return linear;
+	}
+	if (isCommit(item)) {
+		return commit;
 	}
 	if (item.kind === "pull_request") {
 		return pull;
@@ -215,12 +235,28 @@ function labelOf(
 	words: KindWords,
 	title: string | null,
 ): Pick<ReferenceTagViewModel, "label" | "name"> {
+	if (words.kind === "commit") {
+		const sha = shortSha(item);
+		const full = `${item.repo}@${sha}`;
+		return {
+			label: { repo: repoName(item.repo), number: `@${sha}` },
+			name: translate(words.name, { item: title ? `${full} ${title}` : full }),
+		};
+	}
 	const linearIssue = isLinear(item);
 	const full = linearIssue ? `${item.repo}-${item.number}` : `${item.repo}#${item.number}`;
 	const label = linearIssue
 		? { repo: "", number: full }
 		: { repo: words.kind === "issue" ? "" : repoName(item.repo), number: `#${item.number}` };
 	return { label, name: translate(words.name, { item: title ? `${full} ${title}` : full }) };
+}
+
+/** A commit has no state (always `unknown`), whatever a hub says. */
+function stateFor(item: TagSource, kind: ReferenceTagKind): ReferenceTagState | null {
+	if (kind === "commit") {
+		return null;
+	}
+	return kind === "issue" ? issueStatusOf(item) : stateOf(item.state, kind);
 }
 
 /**
@@ -242,7 +278,7 @@ export function referenceTag(item: TagSource): ReferenceTagViewModel {
 		),
 		...labelOf(item, words, title),
 		title,
-		state: words.kind === "issue" ? issueStatusOf(item) : stateOf(item.state, words.kind),
+		state: stateFor(item, words.kind),
 		ci,
 	};
 }
@@ -272,6 +308,14 @@ function peopleOf(item: OverviewReference): string | null {
 	return parts.length > 0 ? parts.join(translate("overview.references.separator")) : null;
 }
 
+/** The key a link in a message has for the item: `acme/web-app#12`, `linear:ENG-1234`, `acme/web-app@4e1c9d2`. */
+function itemKeyOf(item: OverviewReference): string {
+	if (isLinear(item)) {
+		return linearItemKey(item.label);
+	}
+	return isCommit(item) ? commitKeyOf(item) : itemKey(item.repo, item.number);
+}
+
 /**
  * A pull request or issue as its tag (its title, state and CI), who opened it and who was asked to review, and how
  * it was linked (#636, #729). A state the hub says as `unknown` (or one we don't know) leaves the tag without its
@@ -283,7 +327,7 @@ export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
 	return {
 		key: item.url,
 		url: item.url,
-		itemKey: isLinear(item) ? linearItemKey(item.label) : itemKey(item.repo, item.number),
+		itemKey: itemKeyOf(item),
 		tag,
 		linearKey: isLinear(item) ? item.label : null,
 		people: peopleOf(item),
@@ -301,6 +345,11 @@ export function toReferenceStates(references: readonly OverviewReference[]): Ref
 	const out: Record<string, ReferenceStates[string]> = {};
 	for (const item of references) {
 		const tag = referenceTag(item);
+		if (isCommit(item)) {
+			// No state to wait for: a commit is a tag as soon as the hub lists it, with its title once it opened the diff.
+			out[commitKeyOf(item)] = { tag };
+			continue;
+		}
 		if (!tag.state) {
 			continue;
 		}
