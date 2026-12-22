@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { AnyCommand } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
+import type { MarkdownEditorHandle } from "@/shared/ui/markdown-editor";
+import { AttachComposerEditorCommand } from "../../commands/attach-composer-editor.command";
 import { ChangeDraftCommand } from "../../commands/change-draft.command";
+import { CompleteMentionCommand } from "../../commands/complete-mention.command";
 import { ListUsersCommand } from "../../commands/list-users.command";
 import { RestoreDraftCommand } from "../../commands/restore-draft.command";
 import { ComposerService } from "../composer.service";
@@ -31,11 +34,35 @@ describe("ComposerService.changeDraft", () => {
 	it("changes a composer's draft with ChangeDraftCommand", async () => {
 		const { fake, executed } = bus();
 
-		await new ComposerService(fake).changeDraft("s1", { text: "hi", caret: 2 });
+		await new ComposerService(fake).changeDraft("s1", { text: "hi", active: 0 });
 
 		expect(executed).toEqual([
-			ChangeDraftCommand({ scope: "s1", change: { text: "hi", caret: 2 } }),
+			ChangeDraftCommand({ scope: "s1", change: { text: "hi", active: 0 } }),
 		]);
+	});
+});
+
+describe("ComposerService editor", () => {
+	it("hands the editor's handle over, and takes it back, with AttachComposerEditorCommand", async () => {
+		const { fake, executed } = bus();
+		const editor = { focus: () => {} } as unknown as MarkdownEditorHandle;
+		const service = new ComposerService(fake);
+
+		await service.changeEditor("s1", editor);
+		await service.changeEditor("s1", null);
+
+		expect(executed).toEqual([
+			AttachComposerEditorCommand({ scope: "s1", editor }),
+			AttachComposerEditorCommand({ scope: "s1", editor: null }),
+		]);
+	});
+
+	it("completes a picked mention with CompleteMentionCommand", async () => {
+		const { fake, executed } = bus();
+
+		await new ComposerService(fake).changeMention("s1", 3, "@anna ");
+
+		expect(executed).toEqual([CompleteMentionCommand({ scope: "s1", length: 3, text: "@anna " })]);
 	});
 });
 

@@ -328,6 +328,25 @@ Not amendments: nothing decided above changed. These are the points this ADR lef
 - **The props gained** `labels` (the toolbar's, the link bar's and the paste notice's words: shared never translates, ADR-0019),
   `implementation` (`"textarea"` keeps the textarea and never loads the rich chunk: the per-device seam of decision 5) and `className`.
 
+## Build notes (PR 2, #820)
+Not amendments: nothing decided above changed. The points decision 6 left to this PR, and what the build found.
+- **The chords of the lists and the quote** (chosen against the actions inventory and the browsers' own): `⌘⌥L` (bulleted list), `⌘⌥O` (numbered list) and
+  `⌘⌥Q` (quote), the family of `⌘⌥C`. Letters, since digit chords are other keys on other layouts. The presets' own keymaps for them and for the
+  headings (`⌘⌥0` to `⌘⌥8`, `⌘⇧B`) are left out of the engine (`engine.ts`): PR 1 said they were removed, and they were not. The actions are
+  `composer.bold`, `italic`, `code`, `strike`, `link`, `bulletList`, `orderedList`, `blockquote` and `codeBlock` (`composer.quote` is the older "Quote in the reply").
+- **`⌘⇧↵` is Send later, not the editor's.** Both fields used to send on any `⌘↵`, shift or not; neither does now. A ProseMirror view keeps every `↵` and `Esc` it sees
+  from the page (`preventDefault` after its own handlers), so the app's key listener, which skips what is already handled, never sees `⌘⇧↵` from the rich field:
+  the composer runs `composer.sendLater` from its `onKeyDownCapture`. The format keys are fine, because the editor stops them itself.
+- **A draft has no caret offset any more.** The editor's document is not the Markdown string, so an offset into one means nothing in the other. The draft keeps what the
+  editor reports (`before`, the plain text before the caret in its block, and `atStart`); `@` and `/` read that, and completing one is `replaceBeforeCaret` on the handle.
+- **In e2e the rich chunk is refused** unless a spec asks for it (`test.use({ richEditor: true })`): it is swapped in only while the field is empty or out of focus, which a spec
+  typing right after the load would meet by chance. The composer's existing specs run on the textarea, unchanged; `e2e/composer-editor.spec.ts` covers the rich field.
+- **A format key bound as an action fires wherever the person types while a composer is on screen** (`whileTyping: "composer"`), as `message.toggleAnswer` does. Inside the
+  composer the editor handles and stops it; in another field it would format the composer. The set of fields that take Markdown is small (PR 3), so it is left as it is.
+- **iOS hands the editor a `↵` with no modifiers.** ProseMirror lets the browser handle `↵` first on iOS and, when nothing changed, calls `handleKeyDown`
+  200 ms later with a synthetic `↵`: a hardware keyboard's `⇧↵` would send. The editor reads the real key press (`handleDOMEvents`) and uses its `shift`. Found by
+  running the composer spec on Playwright's iPhone emulation (WebKit), which passes next to Chromium, Firefox and Pixel; that is a hint, not the pass of decision 8.
+
 ## Build notes (PR 3, #820)
 The four fields of decision 9 are on `MarkdownEditor`: New thread's first message, Send later's edit of a scheduled message, the ask note and the handoff request.
 Nothing decided above changed; no new dependency. What the fields needed that the props did not have, and what the build found:

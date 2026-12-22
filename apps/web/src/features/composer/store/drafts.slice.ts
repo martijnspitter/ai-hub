@@ -19,25 +19,34 @@ const initialState: DraftsState = {};
 
 export const emptyDraft: Draft = {
 	text: "",
-	caret: 0,
+	before: "",
+	atStart: true,
 	active: 0,
 	dismissedAt: null,
-	caretAfterRender: null,
 	withoutAnswer: false,
 };
 
-// What is typed into each composer, by the composer's view scope; it goes when the composer unmounts. A caret to place
-// after rendering is placed once: any later change clears it.
+/**
+ * Where the caret is for a text it was put at the end of (a draft brought back, text appended): the last line before it,
+ * which is what the editor will say (`onCaretText`) once it shows the text. The editor corrects it, since a block is
+ * not always a line.
+ */
+export function caretAtEnd(text: string): Pick<Draft, "before" | "atStart"> {
+	const from = text.lastIndexOf("\n") + 1;
+	return { before: text.slice(from), atStart: from === 0 };
+}
+
+// What is typed into each composer, by the composer's view scope; it goes when the composer unmounts.
 const draftsSlice = createSlice({
 	name: "drafts",
 	initialState,
 	reducers: {
 		draftChanged(state, action: PayloadAction<DraftChange>) {
 			const { scope, change } = action.payload;
-			state[scope] = { ...emptyDraft, ...state[scope], caretAfterRender: null, ...change };
+			state[scope] = { ...emptyDraft, ...state[scope], ...change };
 		},
-		// Text at the end of the draft, after `separator` when it has text, the caret after it: "Add someone"'s `@` (so the
-		// composer suggests people and agents), or a quote of a command result's element (#752).
+		// Text at the end of the draft, after `separator` when it has text: "Add someone"'s `@` (so the composer suggests
+		// people and agents), or a quote of a command result's element (#752). The caller puts the caret after it.
 		textAppended(state, action: PayloadAction<DraftAppend>) {
 			const { scope, text: added, separator } = action.payload;
 			const before = { ...emptyDraft, ...state[scope] };
@@ -46,10 +55,9 @@ const draftsSlice = createSlice({
 			state[scope] = {
 				...before,
 				text,
-				caret: text.length,
+				...caretAtEnd(text),
 				active: 0,
 				dismissedAt: null,
-				caretAfterRender: text.length,
 			};
 		},
 	},

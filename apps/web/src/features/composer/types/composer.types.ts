@@ -7,16 +7,21 @@ export interface Person {
 	readonly displayName: string;
 }
 
-/** What is typed into a composer, and where its caret and suggestions are. */
+/**
+ * What is typed into a composer, and where its suggestions are. The text is the Markdown (ADR-0040); the caret is not an
+ * offset into it, because the editor's document is not that string: the composer knows what the editor tells it of the
+ * caret (`onCaretText`), which is all `@` and `/` need.
+ */
 export interface Draft {
 	readonly text: string;
-	readonly caret: number;
+	/** The text before the caret in its block, as plain text (`onCaretText`): what `@` and `/` suggestions read. */
+	readonly before: string;
+	/** The caret is in the first block, the only place `/` offers commands. */
+	readonly atStart: boolean;
 	/** The highlighted suggestion. */
 	readonly active: number;
-	/** Where the mention whose suggestions were dismissed (escape) starts; null when none were. */
+	/** Where, in `before`, the mention whose suggestions were dismissed (escape) starts; null when none were. */
 	readonly dismissedAt: number | null;
-	/** Where to put the caret once a completed mention has rendered; null otherwise. */
-	readonly caretAfterRender: number | null;
 	/** "Reply without answering" (#271): the reply doesn't answer the open text ask it would. */
 	readonly withoutAnswer: boolean;
 }
@@ -40,13 +45,11 @@ export type SendTarget =
 			readonly partnerHandle: string;
 	  };
 
-/** What the input (a textarea today, #820's editor next) needs to draw: the text, and the suggestions it is the combobox of. */
+/** What the input (the Markdown editor, #820) needs to draw: the text, and the suggestions it is the combobox of. */
 export interface ComposerInputViewModel {
 	readonly text: string;
 	readonly label: string;
 	readonly disabled: boolean;
-	/** Where to put the caret once a completed mention has rendered; null otherwise. */
-	readonly caretAfterRender: number | null;
 	/** The id of the suggestions list the input controls. */
 	readonly listboxId: string;
 	readonly expanded: boolean;

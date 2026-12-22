@@ -19,22 +19,11 @@ describe("drafts slice", () => {
 	it("keeps what is typed, per composer", () => {
 		const state = draftsReducer(
 			undefined,
-			draftChanged({ scope: "s1", change: { text: "hi @an", caret: 6 } }),
+			draftChanged({ scope: "s1", change: { text: "hi @an", before: "hi @an" } }),
 		);
 
-		expect(draftOf(state, "s1")).toEqual({ ...emptyDraft, text: "hi @an", caret: 6 });
+		expect(draftOf(state, "s1")).toEqual({ ...emptyDraft, text: "hi @an", before: "hi @an" });
 		expect(draftOf(state, "s2")).toEqual(emptyDraft);
-	});
-
-	it("places a caret after rendering once: the next change clears it", () => {
-		let state = draftsReducer(
-			undefined,
-			draftChanged({ scope: "s1", change: { text: "@anna ", caret: 6, caretAfterRender: 6 } }),
-		);
-		expect(draftOf(state, "s1").caretAfterRender).toBe(6);
-
-		state = draftsReducer(state, draftChanged({ scope: "s1", change: { caret: 6 } }));
-		expect(draftOf(state, "s1").caretAfterRender).toBeNull();
 	});
 
 	it("forgets a draft when its view scope ends", () => {
@@ -49,35 +38,34 @@ describe("drafts slice", () => {
 			undefined,
 			textAppended({ scope: "s1", text: "@", separator: " " }),
 		);
-		expect(draftOf(empty, "s1")).toMatchObject({ text: "@", caret: 1, caretAfterRender: 1 });
+		expect(draftOf(empty, "s1")).toMatchObject({ text: "@", before: "@", atStart: true });
 
 		const typed = draftsReducer(
 			undefined,
-			draftChanged({ scope: "s1", change: { text: "please look", caret: 11, dismissedAt: 3 } }),
+			draftChanged({
+				scope: "s1",
+				change: { text: "please look", before: "please look", dismissedAt: 3 },
+			}),
 		);
 		expect(
 			draftOf(draftsReducer(typed, textAppended({ scope: "s1", text: "@", separator: " " })), "s1"),
 		).toMatchObject({
 			text: "please look @",
-			caret: 13,
-			caretAfterRender: 13,
+			before: "please look @",
 			dismissedAt: null,
 		});
 
-		const spaced = draftsReducer(
-			undefined,
-			draftChanged({ scope: "s1", change: { text: "hi ", caret: 3 } }),
-		);
+		const spaced = draftsReducer(undefined, draftChanged({ scope: "s1", change: { text: "hi " } }));
 		expect(
 			draftOf(draftsReducer(spaced, textAppended({ scope: "s1", text: "@", separator: " " })), "s1")
 				.text,
 		).toBe("hi @");
 	});
 
-	it("quotes at the end of the draft after a blank line, the caret after it (#752)", () => {
+	it("quotes at the end of the draft after a blank line, the caret on its last line (#752)", () => {
 		const typed = draftsReducer(
 			undefined,
-			draftChanged({ scope: "s1", change: { text: "About this: ", caret: 12 } }),
+			draftChanged({ scope: "s1", change: { text: "About this: " } }),
 		);
 		const quoted = draftsReducer(
 			typed,
@@ -85,8 +73,8 @@ describe("drafts slice", () => {
 		);
 		expect(draftOf(quoted, "s1")).toMatchObject({
 			text: "About this:\n\n> a hunk\n\n",
-			caret: 23,
-			caretAfterRender: 23,
+			before: "",
+			atStart: false,
 		});
 	});
 });

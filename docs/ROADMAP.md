@@ -576,6 +576,9 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
   chunk) swapped in while the field is empty or out of focus, one shared Markdown pipeline with the renderer, the serializer rules and their
   corpus, the paste rule for logs, the toolbar and link bar, the workshop specimens and the design-language section. No caller yet: the composer
   (PR 2, after the real-device pass on a phone) and the other Markdown fields (PR 3) follow.
+- **Done:** the composer on `MarkdownEditor` (#820, ADR-0040, build PR 2 of 3, round 20): `↵`,
+  `⇧↵`, `@`, `/`, drafts, Send and Send later keep working on the new field; the `composer.*` format actions (bold, italic, code,
+  strike, link, lists, block quote, code block) are one `FormatDraftCommand` behind a composer editor adapter, in `⌘K` and `?`. Merged on the owner's go before the real-device pass (Dec 21): the pass runs on the release, on the shared hub.
 - **Done:** the other Markdown fields on `MarkdownEditor` (#820, ADR-0040, build PR 3 of 3, round 20): New thread's first message, Send later's edit, the ask note and the handoff request,
   with `↵` a line and `⌘↵` submitting (as before), their length limits, their focus and a toolbar where there is room. What is left of #820 is its dogfood line: the owner writes a list, a code
   block and a link without typing syntax on the shared hub after a release.
