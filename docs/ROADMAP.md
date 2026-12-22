@@ -580,8 +580,9 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
   `⇧↵`, `@`, `/`, drafts, Send and Send later keep working on the new field; the `composer.*` format actions (bold, italic, code,
   strike, link, lists, block quote, code block) are one `FormatDraftCommand` behind a composer editor adapter, in `⌘K` and `?`. Merged on the owner's go before the real-device pass (Dec 21): the pass runs on the release, on the shared hub.
 - **Done:** the other Markdown fields on `MarkdownEditor` (#820, ADR-0040, build PR 3 of 3, round 20): New thread's first message, Send later's edit, the ask note and the handoff request,
-  with `↵` a line and `⌘↵` submitting (as before), their length limits, their focus and a toolbar where there is room. What is left of #820 is its dogfood line: the owner writes a list, a code
-  block and a link without typing syntax on the shared hub after a release.
+  with `↵` a line and `⌘↵` submitting (as before), their length limits, their focus and a toolbar where there is room. Released in
+  v0.1.2; the owner wrote with it on the shared hub (Dec 22), which closed #820. The phone checklist on #820 was not run: if typing on a
+  phone goes wrong, the fallback is the textarea with the toolbar on phones.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:
