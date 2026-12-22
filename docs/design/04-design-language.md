@@ -416,7 +416,7 @@ phone). The value is the Markdown string; what is typed is what the thread rende
 - **Link bar.** `⌘⇧K` (`⌘K` stays the command centre) or the link button opens a bar docked on the field: an address (`type="url"`, 16px), **Apply**, **Remove link** when the
   selection is a link, **Cancel**; `↵` applies, `Esc` cancels, the field gets the focus and the selection back. Only web and mail addresses; anything else says so and keeps the bar.
 - **Keys** (the same in the textarea and the rich field): `↵` sends and never during an IME composition; `⇧↵` continues (a new paragraph; in a list a new item, an empty item ends the list;
-  in a quote a new paragraph in it; in a code block it leaves the block); an open code block takes `↵` and `⌘↵` sends from anywhere; `⌘B` `⌘I` `⌘E` `⌘⇧X` `⌘⌥C` `⌘⇧K`; `⌘Z`
+  in a quote a new paragraph in it; in a code block it leaves the block); an open code block takes `↵` and `⌘↵` sends from anywhere; `⌘B` `⌘I` `⌘E` `⌘⇧X` `⌘⌥C` `⌘⇧K`, and `⌘⌥L` (bulleted list), `⌘⌥O` (numbered list) and `⌘⌥Q` (quote) (letters, not the presets' digit chords); `⌘⇧↵` is not the field's (Send later); `⌘Z`
   is the editor's own history while it has the focus. Typed: `**x**`, `*x*`, `` `x` ``, `~~x~~`, `- `, `1. `, `> `, `# `, and a fence with any language then a space or `↵`.
 - **Paste.** Inside a code block, and with `⌘⇧V`: literal text. A log (four lines, 60% of them with a timestamp, a level, a stack frame or `key=value` pairs) becomes a
   fenced block, with a status line "Pasted as a code block. **Paste as text**" and `⌘Z` as the way back. An address over a selection makes the link. Other text is read as Markdown;

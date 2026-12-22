@@ -11,6 +11,9 @@ import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 import { docScreenshotPath, screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
 
+// The Markdown editor's specimens show the rich field (its chunk is refused in the other specs, see fixtures.ts).
+test.use({ richEditor: true });
+
 const themes = ["light", "dark", "high-contrast"] as const;
 
 const sections = [

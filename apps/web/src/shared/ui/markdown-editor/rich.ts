@@ -91,6 +91,9 @@ function continueCommand(listItem: NodeType) {
 /** The keys of decision 6 that are about `↵`, and the offer of a pasted log. */
 function keysAndPaste(callbacks: () => RichCallbacks) {
 	let plainUntil = 0;
+	// On iOS the view lets the browser handle `↵` first and, if nothing changed, hands `handleKeyDown` a synthetic `↵` with no
+	// modifiers 200 ms later: `⇧↵` of a hardware keyboard would send. The real key press is seen here.
+	let lastEnter = { shift: false, at: 0 };
 	const mac = isMacPlatform();
 
 	return $prose((ctx) => {
@@ -152,6 +155,12 @@ function keysAndPaste(callbacks: () => RichCallbacks) {
 				},
 			}),
 			props: {
+				handleDOMEvents: {
+					keydown: (_view, event) => {
+						if (event.key === "Enter") lastEnter = { shift: event.shiftKey, at: Date.now() };
+						return false;
+					},
+				},
 				handleKeyDown: (view, event) => {
 					if (callbacks().onKeyDownCapture(event)) {
 						event.preventDefault();
@@ -171,12 +180,17 @@ function keysAndPaste(callbacks: () => RichCallbacks) {
 						}
 					}
 					if (event.key !== "Enter" || event.altKey) return false;
+					const shift =
+						event.shiftKey ||
+						(event.shiftKey === undefined && lastEnter.shift && Date.now() - lastEnter.at < 1000);
+					// `⌘⇧↵` is the action of Send later: the key listener of the app takes it.
+					if (mod && shift) return false;
 					if (mod) {
 						event.preventDefault();
 						callbacks().onSubmit();
 						return true;
 					}
-					if (event.shiftKey) {
+					if (shift) {
 						event.preventDefault();
 						return continueBlock(view.state, view.dispatch, view);
 					}
@@ -269,9 +283,27 @@ function reporting(callbacks: () => RichCallbacks, state: { reported: string; si
 	});
 }
 
-/** The two keys no preset has: strikethrough and the link (`⌘⇧K`, `⌘K` is the command centre). */
+/**
+ * The keys no preset has: strikethrough, the link (`⌘⇧K`, `⌘K` is the command centre) and the lists and the quote, which
+ * the presets bind to digit chords (`⌘⌥8`, `⌘⇧B`) that are other keys on other layouts: `⌘⌥L`, `⌘⌥O` and `⌘⌥Q` instead.
+ */
 function shortcuts(onLink: () => void) {
 	return $shortcut((ctx) => ({
+		"Mod-Alt-l": {
+			key: "Mod-Alt-l",
+			priority: 100,
+			onRun: () => () => ctx.get(commandsCtx).call(toggleBulletListCommand.key),
+		},
+		"Mod-Alt-o": {
+			key: "Mod-Alt-o",
+			priority: 100,
+			onRun: () => () => ctx.get(commandsCtx).call(toggleOrderedListCommand.key),
+		},
+		"Mod-Alt-q": {
+			key: "Mod-Alt-q",
+			priority: 100,
+			onRun: () => () => ctx.get(commandsCtx).call(toggleBlockquoteCommand.key),
+		},
 		"Mod-Shift-x": {
 			key: "Mod-Shift-x",
 			priority: 100,

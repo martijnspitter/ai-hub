@@ -218,6 +218,15 @@ link, with the values its command needs; it appears in the command centre only w
 | `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
 | `composer.mention` | Mention someone in the reply | In the reply box |  | `append_to_draft` |
+| `composer.bold` | Bold | In the reply box | `mod+b` | `format_draft` |
+| `composer.italic` | Italic | In the reply box | `mod+i` | `format_draft` |
+| `composer.code` | Inline code | In the reply box | `mod+e` | `format_draft` |
+| `composer.strike` | Strikethrough | In the reply box | `mod+shift+x` | `format_draft` |
+| `composer.link` | Link | In the reply box | `mod+shift+k` | `format_draft` |
+| `composer.bulletList` | Bulleted list | In the reply box | `mod+alt+l` | `format_draft` |
+| `composer.orderedList` | Numbered list | In the reply box | `mod+alt+o` | `format_draft` |
+| `composer.blockquote` | Block quote | In the reply box | `mod+alt+q` | `format_draft` |
+| `composer.codeBlock` | Code block | In the reply box | `mod+alt+c` | `format_draft` |
 | `composer.quote` | Quote in the reply | In the reply box |  | `append_to_draft` |
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | When a reply answers an ask | `mod+alt+a` | `change_draft` |
 | `composer.sendLater` | Send later… | In the reply box | `mod+shift+enter` |  |

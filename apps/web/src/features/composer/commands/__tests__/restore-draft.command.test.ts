@@ -13,9 +13,15 @@ function run(saved: string) {
 }
 
 describe("RestoreDraftCommand handler", () => {
-	it("brings the saved text back with the caret at its end, in one dispatch", () => {
+	it("brings the saved text back with the caret after it, in one dispatch", () => {
 		expect(run("hello")).toEqual([
-			draftChanged({ scope: "s1", change: { text: "hello", caret: 5 } }),
+			draftChanged({ scope: "s1", change: { text: "hello", before: "hello", atStart: true } }),
+		]);
+	});
+
+	it("puts the caret on the last line, which is not the first", () => {
+		expect(run("a\nb @an")).toEqual([
+			draftChanged({ scope: "s1", change: { text: "a\nb @an", before: "b @an", atStart: false } }),
 		]);
 	});
 

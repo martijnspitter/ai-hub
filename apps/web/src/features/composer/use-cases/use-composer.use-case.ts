@@ -1,11 +1,4 @@
-import {
-	type ChangeEvent,
-	type FormEvent,
-	type KeyboardEvent,
-	type SyntheticEvent,
-	useEffect,
-	useId,
-} from "react";
+import { type FormEvent, useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
@@ -15,7 +8,7 @@ import { useSlashCommands } from "@/features/extensions";
 import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
 import { useMentionableAgents } from "@/features/profiles";
 import { useSendLaterMenu } from "@/features/scheduled-messages";
-import { completeMention, mentionQueryAt, slashQueryAt } from "@/shared/lib/mentions";
+import { completionOf, mentionQueryAt, slashQueryAt } from "@/shared/lib/mentions";
 import { useComposerMeRepository } from "../repositories/use-composer-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
@@ -26,6 +19,7 @@ import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper
 import { knownSpaceIdOf, toSendContext } from "../services/send-context.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft, SendTarget } from "../types/composer.types";
+import { useComposerEditor } from "./use-composer-editor.use-case";
 
 export interface ComposerProps {
 	/** Where the message goes; null while the space is still loading. */
@@ -43,6 +37,9 @@ export interface ComposerProps {
 	 */
 	readonly startConversation: (partnerHandle: string) => Promise<string | null>;
 }
+
+/** The draft once its text is gone: the caret is in the first block of nothing. */
+const emptied = { text: "", before: "", atStart: true } as const;
 
 /**
  * The always-visible composer: `enter` sends, `shift+enter` adds a line, `@` suggests people and agents. Sending
@@ -71,7 +68,8 @@ export function useComposer({
 	const threadMessages = useThreadMessagesRepository(threadId);
 	// The composer's view scope, which keeps its draft, doubles as the id of its suggestions.
 	const listboxId = useId();
-	const { text, caret, active, dismissedAt, caretAfterRender, withoutAnswer } =
+	const { onEditor } = useComposerEditor(listboxId).handlers;
+	const { text, before, atStart, active, dismissedAt, withoutAnswer } =
 		useDraftRepository(listboxId);
 
 	useEffect(() => {
@@ -103,19 +101,22 @@ export function useComposer({
 	const change = (draft: Partial<Draft>) =>
 		void service.changeDraft(listboxId, draft, draftKey ?? undefined);
 	// `/` at the start offers your extensions' commands, and `/gate 430` runs one instead of posting (#668).
-	const slash = useSlashCommands(threadId, () => change({ text: "", caret: 0 })).handlers;
-	const query = mentionQueryAt(text, caret) ?? slashQueryAt(text, caret);
+	const slash = useSlashCommands(threadId, () => change(emptied)).handlers;
+	// What the editor says of the caret is the text before it in its block: `/` only in the first one.
+	const query =
+		mentionQueryAt(before, before.length) ?? (atStart ? slashQueryAt(before, before.length) : null);
 	const options =
 		query?.trigger === "/" ? slash.suggest : (prefix: string) => suggest(people, prefix, agents);
 	const suggestions = query && query.start !== dismissedAt ? options(query.prefix) : [];
 	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
 
+	// The editor does the replacing and reports the new text, which is what changes the draft.
 	const pick = (handle: string) => {
 		if (!query) {
 			return;
 		}
-		const next = completeMention(text, query, caret, handle);
-		change({ text: next.text, caret: next.caret, active: 0, caretAfterRender: next.caret });
+		const completion = completionOf(query, handle);
+		void service.changeMention(listboxId, completion.length, completion.text);
 	};
 
 	// The first message to your own agent starts the conversation (the chat's `startConversation`); a message scheduled
@@ -125,7 +126,7 @@ export function useComposer({
 		if (!target || !me || body.trim() === "" || slash.run(body)) {
 			return;
 		}
-		change({ text: "", caret: 0, withoutAnswer: false });
+		change({ ...emptied, withoutAnswer: false });
 		for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
 			void actions.runById("inbox.done", contextOf({ itemId }));
 		}
@@ -181,7 +182,7 @@ export function useComposer({
 			}),
 		);
 		if (result?.ok) {
-			change({ text: "", caret: 0, withoutAnswer: false });
+			change({ ...emptied, withoutAnswer: false });
 		}
 		return result;
 	};
@@ -197,34 +198,49 @@ export function useComposer({
 	};
 	const sendMenu = useSendLaterMenu(later);
 
-	const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-		if (event.nativeEvent.isComposing) {
-			return;
+	// The editor asks first on every key: the open suggestions take the arrows, `↵`, `Tab` and `Esc`. `↵` itself sends
+	// (`onSend`); the editor knows when it is a new line or a composition instead.
+	const onKeyDownCapture = (event: KeyboardEvent): boolean => {
+		if (event.isComposing || event.keyCode === 229) {
+			return false;
 		}
-		if (suggestions.length > 0) {
-			switch (event.key) {
-				case "ArrowDown":
-					change({ active: (activeIndex + 1) % suggestions.length });
-					break;
-				case "ArrowUp":
-					change({ active: (activeIndex + suggestions.length - 1) % suggestions.length });
-					break;
-				case "Enter":
-				case "Tab":
-					pick(suggestions[activeIndex]?.handle ?? "");
-					break;
-				case "Escape":
-					change({ dismissedAt: query?.start ?? null });
-					break;
-				default:
-					return;
-			}
-			event.preventDefault();
-			return;
+		// `⌘⇧↵` is Send later (`composer.sendLater`). The editor keeps every `↵` from the page (a ProseMirror view stops the
+		// key as it handles it, so the app's key listener never sees it), so the composer runs the action itself.
+		if (
+			event.key === "Enter" &&
+			event.shiftKey &&
+			(event.metaKey || event.ctrlKey) &&
+			!event.altKey
+		) {
+			void actions.runById(
+				"composer.sendLater",
+				contextOf({
+					scheduleScope: later.scope,
+					scheduleWhere: later.where,
+					canSchedule: String(later.canSchedule),
+				}),
+			);
+			return true;
 		}
-		if (event.key === "Enter" && !event.shiftKey) {
-			event.preventDefault();
-			void send();
+		if (suggestions.length === 0) {
+			return false;
+		}
+		switch (event.key) {
+			case "ArrowDown":
+				change({ active: (activeIndex + 1) % suggestions.length });
+				return true;
+			case "ArrowUp":
+				change({ active: (activeIndex + suggestions.length - 1) % suggestions.length });
+				return true;
+			case "Enter":
+			case "Tab":
+				pick(suggestions[activeIndex]?.handle ?? "");
+				return true;
+			case "Escape":
+				change({ dismissedAt: query?.start ?? null });
+				return true;
+			default:
+				return false;
 		}
 	};
 
@@ -234,7 +250,6 @@ export function useComposer({
 			label,
 			disabled: target === null,
 			canSend: target !== null && text.trim() !== "",
-			caretAfterRender,
 			listboxId,
 			expanded: suggestions.length > 0,
 			suggestions: suggestions.map((suggestion, index) => ({
@@ -258,11 +273,12 @@ export function useComposer({
 					"message.toggleAnswer",
 					contextOf({ scope: listboxId, withoutAnswer: String(withoutAnswer) }),
 				),
-			onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
-				change({ text: event.target.value, caret: event.target.selectionStart, active: 0 }),
-			onSelect: (event: SyntheticEvent<HTMLTextAreaElement>) =>
-				change({ caret: event.currentTarget.selectionStart }),
-			onKeyDown,
+			onChange: (markdown: string) => change({ text: markdown, active: 0 }),
+			onCaretText: (caret: { text: string; atStart: boolean }) =>
+				change({ before: caret.text, atStart: caret.atStart }),
+			onKeyDownCapture,
+			onEditor,
+			onSend: () => void send(),
 			onPick: pick,
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();

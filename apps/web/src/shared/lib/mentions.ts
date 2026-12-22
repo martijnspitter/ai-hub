@@ -53,16 +53,13 @@ export function slashQueryAt(text: string, caret: number): MentionQuery | null {
 	return match ? { start: 0, prefix: match[1] ?? "", trigger: "/" } : null;
 }
 
-/** Replaces the mention or command being typed with `@handle ` (`/id `) and returns the new text and caret. */
-export function completeMention(
-	text: string,
+/**
+ * What completing the mention or command being typed replaces and with what: the trigger and the prefix typed after it
+ * (the characters before the caret), with `@handle ` (`/id `). The editor does the replacing (`replaceBeforeCaret`).
+ */
+export function completionOf(
 	query: MentionQuery,
-	caret: number,
 	handle: string,
-): { readonly text: string; readonly caret: number } {
-	const inserted = `${query.trigger}${handle} `;
-	return {
-		text: text.slice(0, query.start) + inserted + text.slice(caret),
-		caret: query.start + inserted.length,
-	};
+): { readonly length: number; readonly text: string } {
+	return { length: 1 + query.prefix.length, text: `${query.trigger}${handle} ` };
 }

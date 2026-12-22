@@ -16,7 +16,7 @@ function run(payload: Parameters<typeof ChangeDraftCommand>[0]) {
 
 describe("ChangeDraftCommand handler", () => {
 	it("dispatches draftChanged exactly once", () => {
-		const change = { scope: "s1", change: { text: "hi", caret: 2 } };
+		const change = { scope: "s1", change: { text: "hi", active: 0 } };
 
 		const { dispatched, saved } = run(change);
 
@@ -27,15 +27,15 @@ describe("ChangeDraftCommand handler", () => {
 	it("keeps the text for the tab when the composer has a key", () => {
 		const { dispatched, saved } = run({
 			scope: "s1",
-			change: { text: "hi", caret: 2 },
+			change: { text: "hi", active: 0 },
 			persistKey: "k",
 		});
 
-		expect(dispatched).toEqual([draftChanged({ scope: "s1", change: { text: "hi", caret: 2 } })]);
+		expect(dispatched).toEqual([draftChanged({ scope: "s1", change: { text: "hi", active: 0 } })]);
 		expect(saved).toEqual([["k", "hi"]]);
 	});
 
-	it("does not touch the saved text for a caret move", () => {
-		expect(run({ scope: "s1", change: { caret: 1 }, persistKey: "k" }).saved).toEqual([]);
+	it("does not touch the saved text for a caret report", () => {
+		expect(run({ scope: "s1", change: { before: "hi" }, persistKey: "k" }).saved).toEqual([]);
 	});
 });

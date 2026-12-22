@@ -17,9 +17,9 @@ const items: readonly Item[] = [
 	{ kind: "strike", icon: "strikethrough", keys: "mod+shift+x" },
 	{ kind: "code", icon: "code", keys: "mod+e" },
 	{ kind: "link", icon: "link", keys: "mod+shift+k" },
-	{ kind: "bulletList", icon: "list" },
-	{ kind: "orderedList", icon: "listOrdered" },
-	{ kind: "quote", icon: "quote" },
+	{ kind: "bulletList", icon: "list", keys: "mod+alt+l" },
+	{ kind: "orderedList", icon: "listOrdered", keys: "mod+alt+o" },
+	{ kind: "quote", icon: "quote", keys: "mod+alt+q" },
 	{ kind: "codeBlock", icon: "codeBlock", keys: "mod+alt+c" },
 	{ kind: "newParagraph", icon: "newParagraph" },
 ];
