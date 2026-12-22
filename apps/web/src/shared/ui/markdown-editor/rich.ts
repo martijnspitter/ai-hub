@@ -49,12 +49,17 @@ export interface RichCallbacks {
 	onKeyDownCapture(event: KeyboardEvent): boolean;
 	/** A log was pasted as a code block (`asText` puts the text back), or the offer is over (null). */
 	onLogPaste(offer: { asText: () => void } | null): void;
+	/** What `↵` does outside a code block: send, or continue the block like `⇧↵` (a form, where only `⌘↵` submits). */
+	enter: "send" | "newline";
+	/** An edit that makes the Markdown longer than this is refused; one that does not make it longer is not. */
+	maxLength: number | undefined;
 }
 
 export interface RichEditor {
 	readonly dom: HTMLElement;
 	setMarkdown(markdown: string): void;
-	focus(): void;
+	/** Focus the editor; `atEnd` puts the caret after the text first, where a textarea that was given its text has it. */
+	focus(atEnd?: boolean): void;
 	/** `⇧↵` as a button. */
 	newParagraph(): void;
 	setEditable(editable: boolean): void;
@@ -196,7 +201,10 @@ function keysAndPaste(callbacks: () => RichCallbacks) {
 					}
 					if (inCode(view)) return false;
 					event.preventDefault();
-					if (!openFence(view)) callbacks().onSubmit();
+					if (openFence(view)) return true;
+					if (callbacks().enter === "newline")
+						return continueBlock(view.state, view.dispatch, view);
+					callbacks().onSubmit();
 					return true;
 				},
 				handlePaste: (view, event) => {
@@ -284,6 +292,23 @@ function reporting(callbacks: () => RichCallbacks, state: { reported: string; si
 }
 
 /**
+ * Refuses an edit that would take the Markdown over `maxLength`, as a textarea's `maxlength` does (a person's edits only: the
+ * document the owner sets, a draft that is already longer, is let in, and an edit that shortens it too).
+ */
+function limiting(callbacks: () => RichCallbacks, state: { reported: string; silent: boolean }) {
+	return $prose((ctx) => {
+		return new Plugin({
+			filterTransaction: (tr) => {
+				const max = callbacks().maxLength;
+				if (max === undefined || !tr.docChanged || state.silent) return true;
+				const markdown = ctx.get(serializerCtx)(tr.doc).replace(/\n$/, "");
+				return markdown.length <= max || markdown.length <= state.reported.length;
+			},
+		});
+	});
+}
+
+/**
  * The keys no preset has: strikethrough, the link (`⌘⇧K`, `⌘K` is the command centre) and the lists and the quote, which
  * the presets bind to digit chords (`⌘⌥8`, `⌘⇧B`) that are other keys on other layouts: `⌘⌥L`, `⌘⌥O` and `⌘⌥Q` instead.
  */
@@ -355,6 +380,7 @@ export async function createRichEditor(options: RichEditorOptions): Promise<Rich
 		.use(engineParts())
 		.use(history)
 		.use(keysAndPaste(options.callbacks))
+		.use(limiting(options.callbacks, state))
 		.use(reporting(options.callbacks, state))
 		.use(shortcuts(options.onLink))
 		.use(fenceInputRule)
@@ -379,7 +405,11 @@ export async function createRichEditor(options: RichEditorOptions): Promise<Rich
 					state.silent = false;
 				}
 			}),
-		focus: () => read((_ctx, view) => view.focus()),
+		focus: (atEnd) =>
+			read((_ctx, view) => {
+				if (atEnd) view.dispatch(view.state.tr.setSelection(Selection.atEnd(view.state.doc)));
+				view.focus();
+			}),
 		newParagraph: () =>
 			read((ctx, view) => {
 				const item = ctx.get(schemaCtx).nodes.list_item;

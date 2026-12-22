@@ -1,3 +1,4 @@
+import { markdownEditorLabels } from "@/core/i18n/markdown-editor-labels";
 import { translate } from "@/core/i18n/translate";
 import { ArgumentFieldsView } from "@/features/extensions";
 import { cx } from "@/shared/lib/cx";
@@ -7,11 +8,11 @@ import { fieldClass } from "@/shared/ui/field-styles";
 import { Icon } from "@/shared/ui/icon";
 import { Input } from "@/shared/ui/input";
 import { KeyCaps } from "@/shared/ui/key-caps";
+import { MarkdownEditor } from "@/shared/ui/markdown-editor";
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Select } from "@/shared/ui/select";
 import { Switch } from "@/shared/ui/switch";
 import { Tabs } from "@/shared/ui/tabs";
-import { Textarea } from "@/shared/ui/textarea";
 import type {
 	CommandFormViewModel,
 	NewThreadFormViewModel,
@@ -26,18 +27,31 @@ const focusRing = "border-focus! outline-2 outline-focus -outline-offset-1";
 
 function FieldLabel({
 	htmlFor,
+	id,
 	text,
 	mark,
 }: {
-	htmlFor: string;
+	/** The control this labels. A field that is not a form control (the Markdown editor) is named with `aria-labelledby` and `id` instead. */
+	htmlFor?: string;
+	id?: string;
 	text: string;
 	mark?: string | undefined;
 }) {
-	return (
-		<label htmlFor={htmlFor} className="flex items-baseline gap-2 font-medium">
+	const words = (
+		<>
 			<span>{text}</span>
 			{mark && <span className="font-normal text-ink-muted text-xs">{mark}</span>}
+		</>
+	);
+	const className = "flex items-baseline gap-2 font-medium";
+	return htmlFor ? (
+		<label htmlFor={htmlFor} id={id} className={className}>
+			{words}
 		</label>
+	) : (
+		<span id={id} className={className}>
+			{words}
+		</span>
 	);
 }
 
@@ -99,32 +113,38 @@ function MessagePanel({
 	form,
 	handlers,
 	idPrefix,
-	narrow,
 }: {
 	form: NewThreadFormViewModel;
 	handlers: NewThreadHandlers;
 	idPrefix: string;
-	narrow: boolean;
 }) {
 	const id = `${idPrefix}-message`;
 	const errorId = `${id}-error`;
 	const hintId = `${id}-hint`;
+	const labelId = `${id}-label`;
 	return (
 		<div className="flex flex-col gap-1 pt-3 text-sm">
 			<FieldLabel
-				htmlFor={id}
+				id={labelId}
 				text={translate("newThread.field.message")}
 				mark={translate("newThread.field.optional")}
 			/>
-			<Textarea
-				id={id}
-				rows={5}
-				maxLength={form.messageMax}
+			{/* A form: `↵` is a line, `⌘↵` starts the thread (the same key as in every other field of the form). */}
+			<MarkdownEditor
 				value={form.message}
-				aria-invalid={form.messageError !== ""}
-				aria-describedby={form.messageError !== "" ? errorId : hintId}
-				onChange={(event) => handlers.onMessageChange(event.target.value)}
-				className={cx(fieldClass, "resize-none", narrow && "text-base")}
+				onChange={handlers.onMessageChange}
+				onSubmit={handlers.onSend}
+				enter="newline"
+				label={translate("newThread.field.message")}
+				labels={markdownEditorLabels()}
+				toolbar
+				minLines={5}
+				maxLength={form.messageMax}
+				aria={{
+					"aria-labelledby": labelId,
+					"aria-invalid": form.messageError !== "",
+					"aria-describedby": form.messageError !== "" ? errorId : hintId,
+				}}
 			/>
 			{form.messageError !== "" ? (
 				<FieldError id={errorId}>{form.messageError}</FieldError>
@@ -387,9 +407,7 @@ export function NewThreadFormView({
 						{
 							value: "message",
 							label: translate("newThread.mode.message"),
-							content: (
-								<MessagePanel form={form} handlers={handlers} idPrefix={idPrefix} narrow={narrow} />
-							),
+							content: <MessagePanel form={form} handlers={handlers} idPrefix={idPrefix} />,
 						},
 						{
 							value: "command",

@@ -20,6 +20,7 @@ const noHandlers: NewThreadHandlers = {
 	onChooseRepo: () => undefined,
 	onResetRepo: () => undefined,
 	onToggleAgent: () => undefined,
+	onSend: () => undefined,
 	onSubmit: (event) => event.preventDefault(),
 	onKeyDown: () => undefined,
 	onCancel: () => undefined,

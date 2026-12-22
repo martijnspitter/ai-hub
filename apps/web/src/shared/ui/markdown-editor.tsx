@@ -36,6 +36,17 @@ export interface MarkdownEditorProps {
 	readonly disabled?: boolean;
 	/** Grows to this many lines, then scrolls (12). */
 	readonly maxLines?: number;
+	/** At least this many lines tall (2): a field of a form that wants room. */
+	readonly minLines?: number;
+	/** The longest the Markdown may be (UTF-16 units, as a textarea's `maxlength`): typing and pasting stop there. */
+	readonly maxLength?: number;
+	/**
+	 * What `↵` does outside a code block. `send` (the default, a chat): `↵` calls `onSubmit`, `⇧↵` continues. `newline` (a form):
+	 * `↵` continues like `⇧↵`, and only `⌘↵` calls `onSubmit`.
+	 */
+	readonly enter?: "send" | "newline";
+	/** Take the focus when drawn (a field that opens to be written in). */
+	readonly autoFocus?: boolean;
 	/** The formatting toolbar; on a phone it sits below the field, above the keyboard. */
 	readonly toolbar?: boolean;
 	/** ARIA the suggestions need: role, aria-expanded, aria-controls, aria-activedescendant, aria-autocomplete. */
@@ -91,6 +102,10 @@ export function MarkdownEditor({
 	placeholder,
 	disabled,
 	maxLines = 12,
+	minLines = 2,
+	maxLength,
+	enter = "send",
+	autoFocus,
 	toolbar = false,
 	aria,
 	implementation = "auto",
@@ -134,13 +149,22 @@ export function MarkdownEditor({
 		};
 	}, [wanted, Rich, broken]);
 
-	// The swap: only while the field is empty or out of focus, never mid-sentence. It waits for the send or the blur.
+	// The swap: only while the field is empty or out of focus, never mid-sentence. It waits for the send or the blur. A field
+	// that opened with the focus (`autoFocus`, an edit with its text) is let swap until the first change: nobody has started.
+	const edited = useRef(false);
 	useEffect(() => {
-		if (Rich && !rich && !broken && (value === "" || !focused)) {
+		if (Rich && !rich && !broken && (value === "" || !focused || (autoFocus && !edited.current))) {
 			focusOnSwap.current = focused;
 			setRichActive(true);
 		}
-	}, [Rich, rich, broken, value, focused]);
+	}, [Rich, rich, broken, value, focused, autoFocus]);
+	const changed = useCallback(
+		(markdown: string) => {
+			edited.current = true;
+			onChange(markdown);
+		},
+		[onChange],
+	);
 
 	const openLink = useCallback(() => {
 		const target = field.current?.linkAtSelection?.();
@@ -168,7 +192,7 @@ export function MarkdownEditor({
 
 	const common = {
 		value,
-		onChange,
+		onChange: changed,
 		onSubmit,
 		onCaretText,
 		onKeyDownCapture,
@@ -176,6 +200,10 @@ export function MarkdownEditor({
 		placeholder,
 		disabled,
 		maxLines,
+		minLines,
+		maxLength,
+		enter,
+		autoFocus,
 		aria,
 		onFocusChange: setFocused,
 		fieldRef: field,

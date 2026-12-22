@@ -20,6 +20,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { editorIn, expectRich, listCodeAndLink, mod, writeListCodeAndLink } from "./markdown-field";
 import { screenshotPath } from "./screenshots";
 
 type Card = components["schemas"]["Card"];
@@ -337,4 +338,131 @@ test("a pull request that isn't http(s) is not a link", async ({ page }) => {
 	const handoff = page.getByRole("region", { name: "Handoff" }).first();
 	await expect(handoff).toContainText("Done.");
 	await expect(handoff.getByRole("link")).toHaveCount(0);
+});
+
+// --- what the handoff should do is the Markdown editor (ADR-0040, #820) ---------------------------------------------------
+// `↵` is a line and `⌘↵` does nothing (as in the textarea before): the Ask button sends. On the rich field and on the textarea
+// it draws first.
+
+const what = (page: Page) => form(page).getByRole("textbox", { name: "What should it do?" });
+
+/** The form of a handoff to Bob's agent, open; the requests it sends are collected. */
+async function openRequest(page: Page, size = { width: 1440, height: 900 }) {
+	await page.setViewportSize(size);
+	await listAgents(page);
+	const sent = await mockCreateHandoff(page);
+	await openView(page);
+	await page.keyboard.type("payments");
+	await expect(rows(page)).toHaveText([/Bob's agent/]);
+	await page.keyboard.press("Enter");
+	await expect(form(page)).toBeVisible();
+	return sent;
+}
+
+test("what the handoff should do: the field has the focus, `↵` is a line, and `⌘↵` sends nothing (the textarea)", async ({
+	page,
+}) => {
+	const sent = await openRequest(page);
+	await expect(editorIn(form(page))).toHaveAttribute("data-implementation", "textarea");
+	await expect(what(page)).toBeFocused();
+	await page.keyboard.type("one");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("two");
+	await page.keyboard.press(`${mod}+Enter`);
+	await expect(what(page)).toHaveValue("one\ntwo");
+	expect(sent).toHaveLength(0);
+	await form(page).getByRole("button", { name: "Ask" }).click();
+	await expect.poll(() => sent.length).toBe(1);
+	expect(sent[0]).toMatchObject({ what: "one\ntwo" });
+});
+
+test.describe("the request on the rich field", () => {
+	test.use({ richEditor: true });
+
+	test("a list, a code block and a link made with the toolbar are asked for as the Markdown they are", async ({
+		page,
+	}) => {
+		const sent = await openRequest(page);
+		await expectRich(form(page));
+		await expect(what(page)).toBeFocused();
+		await writeListCodeAndLink(page, form(page), what(page));
+		await page.keyboard.press(`${mod}+Enter`);
+		expect(sent).toHaveLength(0);
+		await form(page).getByRole("button", { name: "Ask" }).click();
+
+		await expect.poll(() => sent.length).toBe(1);
+		expect(sent[0]).toEqual({
+			agent: "bob/agent",
+			thread_id: "msg_root",
+			what: listCodeAndLink,
+		});
+		await expect(form(page)).toHaveCount(0);
+	});
+
+	test("what is typed is asked for as typed; the limit of 2000 holds; a refusal keeps the text", async ({
+		page,
+	}) => {
+		await listAgents(page);
+		await mockCreateHandoff(page, () => ({
+			problem: {
+				type: "about:blank",
+				title: "Bad request",
+				status: 400,
+				code: "invalid_handoff_what",
+				hint: "Describe the work.",
+			},
+		}));
+		await openView(page);
+		await page.keyboard.type("payments");
+		await page.keyboard.press("Enter");
+		await expectRich(form(page));
+
+		await expect(form(page).getByRole("button", { name: "Ask" })).toBeDisabled();
+		await what(page).click();
+		await page.keyboard.insertText("a".repeat(2000));
+		await page.keyboard.type("b");
+		await expect(what(page)).toHaveText("a".repeat(2000));
+		await expect(form(page).getByRole("button", { name: "Ask" })).toBeEnabled();
+		await page.keyboard.press(`${mod}+a`);
+		await page.keyboard.type("- keep **this**");
+		await form(page).getByRole("button", { name: "Ask" }).click();
+
+		await expect(form(page).getByRole("alert")).toContainText("Couldn't ask this agent");
+		await expect(what(page).locator("ul > li")).toHaveText("keep this");
+		await expect(what(page).locator("strong")).toHaveText("this");
+	});
+
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the rich request field in ${theme}`, async ({ page }) => {
+			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+			await openRequest(page);
+			await expectRich(form(page));
+			await page.keyboard.type("Add the **retry column**.");
+			await page.screenshot({ path: screenshotPath(`820-handoff-rich-${theme}.png`) });
+		});
+	}
+
+	test("on a phone the toolbar sits below the field with 44px buttons, and Ask is reachable without `↵`", async ({
+		page,
+	}) => {
+		const sent = await openRequest(page, { width: 390, height: 844 });
+		await expectRich(form(page));
+		await what(page).click();
+		await page.keyboard.type("one");
+		const toolbar = form(page).getByRole("toolbar", { name: "Formatting" });
+		const field = await what(page).boundingBox();
+		const bar = await toolbar.boundingBox();
+		expect((bar?.y ?? 0) > (field?.y ?? 0)).toBe(true);
+		for (const name of ["Bold", "Bulleted list", "New paragraph"]) {
+			const box = await toolbar.getByRole("button", { name }).boundingBox();
+			expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
+		}
+		await toolbar.getByRole("button", { name: "New paragraph" }).click();
+		await page.keyboard.type("two");
+		await page.screenshot({ path: screenshotPath("820-handoff-rich-phone.png") });
+		await form(page).getByRole("button", { name: "Ask" }).click();
+
+		await expect.poll(() => sent.length).toBe(1);
+		expect(sent[0]).toMatchObject({ what: "one\n\ntwo" });
+	});
 });

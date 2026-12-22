@@ -54,8 +54,7 @@ export function useHandoffRequest(threadId: string) {
 			onOpen: () =>
 				void actions.runById("handoff.choose", contextOf({ threadId, threadInChannel: "true" })),
 			onClose: () => void service.changeDraft(threadId, closedDraft),
-			onWhatChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
-				void service.changeDraft(threadId, { what: event.target.value }),
+			onWhatChange: (what: string) => void service.changeDraft(threadId, { what }),
 			onRepoChange: (event: ChangeEvent<HTMLInputElement>) =>
 				void service.changeDraft(threadId, { repo: event.target.value }),
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {

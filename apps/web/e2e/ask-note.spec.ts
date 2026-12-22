@@ -7,7 +7,7 @@
 import type { components } from "../src/shared/api/schema.gen";
 import { mockAnswerThread } from "./answer-mocks";
 import { mockGetAsk } from "./ask-context-mocks";
-import { expect, type Page, test } from "./fixtures";
+import { expect, type Locator, type Page, test } from "./fixtures";
 import {
 	anna,
 	annasAgent,
@@ -27,6 +27,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { editorIn, expectRich, mod } from "./markdown-field";
 import { screenshotPath } from "./screenshots";
 
 type Card = components["schemas"]["Card"];
@@ -478,3 +479,133 @@ for (const theme of ["light", "dark", "high-contrast"] as const) {
 		await page.screenshot({ path: screenshotPath(`587-ask-note-${theme}.png`) });
 	});
 }
+
+// --- the note is the Markdown editor (ADR-0040, #820) ------------------------------------------------------------------
+// A line or two on a card: no toolbar, the keys and the typed syntax do the formatting; `↵` is a line and `⌘↵` does nothing
+// (the answer is an option's button). On the rich field and on the textarea it draws first.
+
+const noteField = (scope: Locator) => scope.getByRole("textbox", { name: "Note" });
+const richNote = "Run:\n\n```\ngo test ./...\n```\n\n[see the docs](https://example.com/docs)";
+
+test("the note: `↵` is a line and `⌘↵` sends nothing, the field takes the focus when it opens (the textarea)", async ({
+	page,
+}) => {
+	const { answers, card, buttons } = await openCard(page);
+
+	await card.getByRole("button", { name: "Add a note" }).click();
+	await expect(editorIn(card)).toHaveAttribute("data-implementation", "textarea");
+	await expect(noteField(card)).toBeFocused();
+	await page.keyboard.type("one");
+	await page.keyboard.press("Enter");
+	await page.keyboard.type("two");
+	await page.keyboard.press(`${mod}+Enter`);
+	await expect(noteField(card)).toHaveValue("one\ntwo");
+	await expect(card.getByRole("toolbar")).toHaveCount(0);
+	expect(answers).toHaveLength(0);
+	await buttons.filter({ hasText: "Approve" }).click();
+	await page.clock.runFor(6000);
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve", note: "one\ntwo" });
+});
+
+test.describe("on the rich field", () => {
+	test.use({ richEditor: true });
+
+	test("from the card: bold, a code block and a link by key and typed syntax go with the answer as Markdown", async ({
+		page,
+	}) => {
+		const { answers, card, buttons } = await openCard(page);
+
+		await card.getByRole("button", { name: "Add a note" }).click();
+		await expectRich(card);
+		await expect(noteField(card)).toBeFocused();
+		await expect(card.getByRole("toolbar")).toHaveCount(0);
+		await page.keyboard.type("Run:");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("```");
+		await page.keyboard.press("Enter");
+		await page.keyboard.type("go test ./...");
+		await page.keyboard.press("Shift+Enter");
+		await page.keyboard.type("see the docs");
+		for (let i = 0; i < "see the docs".length; i++) await page.keyboard.press("Shift+ArrowLeft");
+		await page.keyboard.press(`${mod}+Shift+k`);
+		const bar = card.getByRole("textbox", { name: "Link address" });
+		await bar.fill("https://example.com/docs");
+		await bar.press("Enter");
+		await expect(noteField(card).locator("pre")).toHaveText("go test ./...");
+		await expect(noteField(card).locator("a")).toHaveAttribute("href", "https://example.com/docs");
+		await page.keyboard.press(`${mod}+Enter`);
+		expect(answers).toHaveLength(0);
+
+		await buttons.filter({ hasText: "Approve" }).click();
+		await page.clock.runFor(6000);
+		await expect.poll(() => answers.length).toBe(1);
+		expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve", note: richNote });
+	});
+
+	test("a list typed as `- `, bold by `⌘B`; undo takes the note back and the field starts empty; the limit holds", async ({
+		page,
+	}) => {
+		const { answers, card, buttons } = await openCard(page);
+
+		await card.getByRole("button", { name: "Add a note" }).click();
+		await expectRich(card);
+		await page.keyboard.type("- keep ");
+		await page.keyboard.press(`${mod}+b`);
+		await page.keyboard.type("the old endpoint");
+		await expect(noteField(card).locator("ul > li strong")).toHaveText("the old endpoint");
+
+		await page.keyboard.press(`${mod}+a`);
+		await page.keyboard.press("Backspace");
+		await page.keyboard.insertText("a".repeat(4000));
+		await page.keyboard.type("b");
+		await expect(noteField(card)).toHaveText("a".repeat(4000));
+
+		await buttons.filter({ hasText: "Approve" }).click();
+		await page
+			.getByRole("status")
+			.filter({ hasText: "Answered:" })
+			.getByRole("button", { name: "Undo" })
+			.click();
+		await page.clock.runFor(6000);
+		expect(answers).toHaveLength(0);
+		await expect(card.getByRole("textbox", { name: "Note" })).toHaveCount(0);
+		await card.getByRole("button", { name: "Add a note" }).click();
+		await expectRich(card);
+		await expect(noteField(card)).toHaveText("");
+	});
+
+	test("in the inbox: `n` opens the note with the focus in it, and `a` sends the note typed so far", async ({
+		page,
+	}) => {
+		const { answers, entry } = await openInbox(page, askOf("approve", ["approve", "deny"]));
+
+		await expect(async () => {
+			await page.keyboard.press("j");
+			await page.keyboard.press("n");
+			await expect(noteField(entry)).toBeVisible({ timeout: 300 });
+		}).toPass();
+		await expectRich(entry);
+		await expect(noteField(entry)).toBeFocused();
+		await page.keyboard.type("only **for now**");
+		await noteField(entry).blur();
+		await expect(async () => {
+			await page.keyboard.press("a");
+			await expect(toast(page)).toContainText(", with a note", { timeout: 300 });
+		}).toPass();
+		await page.clock.runFor(6000);
+		await expect.poll(() => answers.length).toBe(1);
+		expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve", note: "only **for now**" });
+	});
+
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		test(`the rich note field in ${theme}`, async ({ page }) => {
+			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+			const { card } = await openCard(page);
+			await card.getByRole("button", { name: "Add a note" }).click();
+			await expectRich(card);
+			await page.keyboard.type("Approve, but keep the old endpoint **a week**.");
+			await page.screenshot({ path: screenshotPath(`820-ask-note-rich-${theme}.png`) });
+		});
+	}
+});

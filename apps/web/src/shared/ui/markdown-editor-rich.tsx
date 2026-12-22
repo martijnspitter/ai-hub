@@ -8,6 +8,33 @@ import { ScrollArea } from "./scroll-area";
 
 const noop = () => undefined;
 
+/** What a person put the focus on: a field or a control. Anything else (a dialog's popup, the page) is not a choice. */
+const takesFocus =
+	"input, textarea, select, button, a[href], [contenteditable='true'], [tabindex]:not([tabindex='-1'])";
+
+/**
+ * Focus the editor that has just taken the place of a focused textarea, and keep it for a few frames. A dialog's focus manager
+ * moves the focus to its popup when the textarea it holds is removed, and does so a frame later, after the editor has taken
+ * it: so for a moment the editor takes it back from whatever is not a field or a control. Returns what stops it.
+ */
+function focusAfterSwap(editor: RichEditor, root: HTMLElement): () => void {
+	editor.focus(true);
+	let frames = 4;
+	let frame = 0;
+	const look = () => {
+		const active = document.activeElement;
+		if (
+			!root.contains(active) &&
+			(active === null || active === document.body || !active.matches(takesFocus))
+		) {
+			editor.focus();
+		}
+		if (--frames > 0) frame = requestAnimationFrame(look);
+	};
+	frame = requestAnimationFrame(look);
+	return () => cancelAnimationFrame(frame);
+}
+
 /** Puts the aria props on the editable element, and takes off what an earlier render put there. */
 function applyAttributes(
 	element: HTMLElement,
@@ -49,6 +76,9 @@ export function RichMarkdownField({
 	placeholder,
 	disabled,
 	maxLines,
+	minLines,
+	maxLength,
+	enter,
 	aria,
 	onFocusChange,
 	fieldRef,
@@ -76,6 +106,8 @@ export function RichMarkdownField({
 		onCaretText: onCaretText ?? noop,
 		onKeyDownCapture: onKeyDownCapture ?? (() => false),
 		onLogPaste,
+		enter,
+		maxLength,
 	});
 	useLayoutEffect(() => {
 		latest.current = {
@@ -91,6 +123,8 @@ export function RichMarkdownField({
 			onCaretText: onCaretText ?? noop,
 			onKeyDownCapture: onKeyDownCapture ?? (() => false),
 			onLogPaste,
+			enter,
+			maxLength,
 		};
 	});
 
@@ -99,6 +133,7 @@ export function RichMarkdownField({
 		if (!element) return;
 		let cancelled = false;
 		let created: RichEditor | null = null;
+		let stopFocus: () => void = noop;
 		createRichEditor({
 			root: element,
 			value: latest.current.value,
@@ -113,7 +148,7 @@ export function RichMarkdownField({
 				}
 				created = next;
 				editor.current = next;
-				if (latest.current.autoFocus) next.focus();
+				if (latest.current.autoFocus) stopFocus = focusAfterSwap(next, element);
 				setReady(true);
 			},
 			() => {
@@ -122,6 +157,7 @@ export function RichMarkdownField({
 		);
 		return () => {
 			cancelled = true;
+			stopFocus();
 			editor.current = null;
 			setReady(false);
 			const toDestroy = created;
@@ -189,7 +225,7 @@ export function RichMarkdownField({
 			)}
 			<ScrollArea
 				axis="y"
-				style={{ maxHeight: `calc(${maxLines}lh + 1rem)`, minHeight: "calc(2lh + 1rem)" }}
+				style={{ maxHeight: `calc(${maxLines}lh + 1rem)`, minHeight: `calc(${minLines}lh + 1rem)` }}
 				viewportClassName="px-3 py-2 text-sm max-md:text-base"
 			>
 				<div ref={root} data-markdown-field="rich" />

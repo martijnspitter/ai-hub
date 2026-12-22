@@ -60,6 +60,11 @@ type Group = keyof typeof groupRoots;
  */
 async function open(page: Page, theme: (typeof themes)[number], group: Group, part?: string) {
 	await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+	// Only the Markdown editor's own specimens show the rich field: the forms (new thread, Send later) hold the textarea it
+	// draws first, whenever the chunk would have arrived.
+	if (group !== "markdown-editor") {
+		await page.route("**/assets/markdown-editor-rich-*.js", (route) => route.abort());
+	}
 	// Tall, so the whole page is on screen: the app scrolls its main area, not the document.
 	await page.setViewportSize({ width: 1440, height: 4000 });
 	await mockSession(page);

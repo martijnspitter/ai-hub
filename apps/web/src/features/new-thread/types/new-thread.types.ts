@@ -107,7 +107,9 @@ export interface NewThreadHandlers {
 	readonly onResetRepo: () => void;
 	readonly onToggleAgent: (checked: boolean) => void;
 	readonly onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-	/** `⌘↵` anywhere in the form starts the thread. */
+	/** `⌘↵` in the first message (the Markdown editor handles that key itself): start the thread. */
+	readonly onSend: () => void;
+	/** `⌘↵` anywhere else in the form starts the thread. */
 	readonly onKeyDown: (event: KeyboardEvent<HTMLFormElement>) => void;
 	readonly onCancel: () => void;
 }

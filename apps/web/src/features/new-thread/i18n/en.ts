@@ -12,7 +12,8 @@ export const en = {
 	"newThread.field.required": "Required",
 	"newThread.field.optional": "Optional",
 	"newThread.field.message": "First message",
-	"newThread.field.message.hint": "Markdown. @ mentions people and agents.",
+	"newThread.field.message.hint":
+		"Formatted as you type, sent as Markdown. @ mentions people and agents.",
 	"newThread.field.message.tooLong":
 		"The thread's first message is too long. Shorten the title or the message.",
 	"newThread.field.repo": "Repo",
