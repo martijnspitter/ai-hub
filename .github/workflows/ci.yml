@@ -143,6 +143,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-pnpm
         timeout-minutes: 10
+      # The e2e image is ~2 GB: fetched while lint and the unit tests run, not inside the e2e step (~16 s of it, #876).
+      # `docker run` joins a pull that is still going, and pulls itself if this one failed.
+      - run: nohup docker pull --quiet "$(sh apps/web/scripts/e2e-image.sh image)" >/dev/null 2>&1 &
       - run: make lint-web
       - run: make test-web
       - run: make build-web

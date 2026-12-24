@@ -43,6 +43,32 @@ args=$(cat "$tmp/args")
 has "$args" "E2E_ARGS=--project=phone" run
 has "$args" "CI=true" run
 
+# Inside the image on CI's platform (the host's node_modules are used as they are) nothing is installed first: no pnpm
+# from npm, no `pnpm install` (#876). Playwright is the workspace's own, with node_modules/.bin on PATH for its web server.
+cat >"$tmp/bin/uname" <<'STUB'
+#!/bin/sh
+echo "Linux x86_64"
+STUB
+cat >"$tmp/bin/docker" <<'STUB'
+#!/bin/sh
+# Keeps the script handed to the container (the last argument).
+for last; do :; done
+printf '%s' "$last" >"$DOCKER_ARGS"
+STUB
+chmod +x "$tmp/bin/uname"
+run sh "$here/e2e-image.sh" run
+mkdir -p "$tmp/work/apps/web/node_modules/.bin"
+for tool in npm pnpm; do
+	printf '#!/bin/sh\necho "%s $*" >>"%s/calls"\n' "$tool" "$tmp" >"$tmp/bin/$tool"
+	chmod +x "$tmp/bin/$tool"
+done
+printf '#!/bin/sh\necho "playwright $*" >>"%s/calls"\n' "$tmp" >"$tmp/work/apps/web/node_modules/.bin/playwright"
+chmod +x "$tmp/work/apps/web/node_modules/.bin/playwright"
+rm -f "$tmp/bin/uname"
+(cd "$tmp/work" && PATH="$tmp/bin:$PATH" INSTALL= E2E_ARGS=--project=phone HOST_UID="$(id -u)" HOST_GID="$(id -g)" sh -c "$(cat "$tmp/args")") >/dev/null 2>&1 || fail "the container's script failed"
+calls=$(cat "$tmp/calls")
+[ "$calls" = "playwright test --project=phone" ] || fail "in the image on linux/amd64 ran: $calls"
+
 # A mode that does not exist is a usage error.
 if sh "$here/e2e-image.sh" nonsense >/dev/null 2>&1; then fail "an unknown mode passed"; fi
 
@@ -50,6 +76,8 @@ if sh "$here/e2e-image.sh" nonsense >/dev/null 2>&1; then fail "an unknown mode 
 ci="$root/.github/workflows/ci.yml"
 grep -q -F "make e2e-image" "$ci" || fail "ci.yml does not run make e2e-image"
 if grep -q -F "playwright install" "$ci"; then fail "ci.yml installs its own Playwright browser"; fi
+# The image is fetched while the earlier steps run, by the script's own name for it (#876).
+grep -q -F 'docker pull --quiet "$(sh apps/web/scripts/e2e-image.sh image)"' "$ci" || fail "ci.yml does not fetch the image ahead"
 
 # `make e2e-image` starts without reading every tracked file (#876): the list of shell scripts is lint-release's, and
 # made at parse time it cost every make call ~10 s on CI.

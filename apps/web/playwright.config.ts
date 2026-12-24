@@ -46,7 +46,9 @@ export default defineConfig({
 		},
 	],
 	webServer: {
-		command: `VITE_COMMAND_SPY=1 VITE_WORKSHOP=1 pnpm build && pnpm preview --port ${port} --strictPort`,
+		// No typecheck here (`pnpm build` has one): `make lint` and CI's lint-web do it, and it was ~6 s before the first
+		// test (#876). vite is on PATH (node_modules/.bin), under `pnpm e2e` and in scripts/e2e-image.sh.
+		command: `VITE_COMMAND_SPY=1 VITE_WORKSHOP=1 vite build && vite preview --port ${port} --strictPort`,
 		port,
 		reuseExistingServer: !process.env.CI,
 	},
