@@ -1,6 +1,7 @@
 import { type TranslationKey, type TranslationParams, translate } from "@/core/i18n/translate";
 import type { FormFieldViewModel } from "@/features/extensions";
 import type { CommandFormViewModel, NewThreadFormViewModel } from "@/features/new-thread";
+import { maxMessageLength } from "@/shared/lib/message-length";
 import type {
 	ChannelSample,
 	FormSpecimen,
@@ -137,7 +138,7 @@ function form(key: FormState): FormSpecimen {
 		titleFocused: false,
 		titleMax: 120,
 		message: "",
-		messageMax: 10_000,
+		messageMax: maxMessageLength,
 		messageError: "",
 		repo,
 		channelRepo: repo,

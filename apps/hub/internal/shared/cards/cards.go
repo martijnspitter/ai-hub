@@ -19,7 +19,7 @@ import (
 // Limits.
 const (
 	MaxPerMessage = 5     // cards on one message
-	MaxDataBytes  = 10000 // a card's data as JSON, like a message body's 10,000 characters (MaxBytes: one type has more)
+	MaxDataBytes  = 10000 // a card's data as JSON (MaxBytes: one type has more)
 )
 
 // Card is a card on a message: its catalog entry (Type@Version) and its data (JSON).

@@ -8,6 +8,11 @@ export const en = {
 	"chat.answers.offSomeone": "This reply won't answer the question for you.",
 	"chat.answers.skip": "Reply without answering",
 	"chat.answers.restore": "Answer with this reply",
+	"chat.tooLong":
+		"Too long to send: a message holds up to {limit} characters. Shorten it, or send it in parts.",
+	"chat.tooLong.answer":
+		"Too long for an answer, which holds up to {limit} characters. Shorten it, or reply without answering.",
+	"chat.tooLong.over": "{count} over",
 	"chat.suggestions": "People and agents",
 	"actions.composer.mention": "Mention someone in the reply",
 	"actions.composer.quote": "Quote in the reply",

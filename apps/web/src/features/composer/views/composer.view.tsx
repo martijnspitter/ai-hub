@@ -38,6 +38,15 @@ export function ComposerView(props: ComposerProps) {
 				{translate("chat.send")}
 			</SplitButton>
 			<ScheduledLineView spaceId={viewModel.later.spaceId} threadId={viewModel.later.threadId} />
+			{viewModel.tooLong && (
+				<p
+					id={viewModel.tooLongId}
+					className="flex basis-full flex-wrap gap-x-2 text-danger text-xs"
+				>
+					<span role="alert">{viewModel.tooLong.line}</span>
+					<span className="tabular-nums">{viewModel.tooLong.over}</span>
+				</p>
+			)}
 			{viewModel.answers && (
 				<p className="flex basis-full items-center gap-2 text-ink-muted text-xs">
 					<span>{viewModel.answers.line}</span>

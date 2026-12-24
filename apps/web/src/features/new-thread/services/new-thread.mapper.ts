@@ -12,6 +12,7 @@ import {
 	slashIdOf,
 	toFormFields,
 } from "@/features/extensions";
+import { maxMessageLength, messageExcess } from "@/shared/lib/message-length";
 import { shortRepo } from "@/shared/lib/repos";
 import type {
 	CommandFormViewModel,
@@ -21,9 +22,6 @@ import type {
 
 /** A thread's title is the first line of its root, up to this many characters (`toThreadTitle`). */
 const maxTitle = 120;
-/** The hub's limit for a message's body. */
-export const maxBody = 10_000;
-
 /** The place of a refusal that names none of the declared arguments. */
 const onTitle = "@title";
 const onMessage = "@message";
@@ -135,7 +133,7 @@ export function problemsOf(
 	const body = messageBody({ ...draft, agentHandle });
 	return {
 		title: draft.title.trim() === "" ? translate("newThread.field.title.error") : "",
-		message: body.length > maxBody ? translate("newThread.field.message.tooLong") : "",
+		message: messageExcess(body) > 0 ? translate("newThread.field.message.tooLong") : "",
 		command: false,
 	};
 }
@@ -267,7 +265,7 @@ export function toFormViewModel(input: {
 		titleFocused: false,
 		titleMax: maxTitle,
 		message: draft.message,
-		messageMax: maxBody,
+		messageMax: maxMessageLength,
 		messageError: problems.message || refusedOn(draft.refusal, onMessage),
 		repo: shortRepo(draft.repo === "" ? input.channelRepo : draft.repo),
 		channelRepo: shortRepo(input.channelRepo),

@@ -55,4 +55,6 @@ export interface ComposerInputViewModel {
 	readonly expanded: boolean;
 	/** The id of the highlighted suggestion. */
 	readonly activeId: string | undefined;
+	/** The id of the line that says the text is too long to send; undefined while it isn't. */
+	readonly tooLongId: string | undefined;
 }

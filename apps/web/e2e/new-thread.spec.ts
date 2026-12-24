@@ -501,10 +501,10 @@ test("the first message keeps its length limit: nothing past it is typed or past
 	page,
 }) => {
 	await openForm(page);
-	await first(page).fill("a".repeat(10_000));
+	await first(page).fill("a".repeat(40_000));
 	await first(page).press("End");
 	await page.keyboard.type("b");
-	await expect(first(page)).toHaveValue("a".repeat(10_000));
+	await expect(first(page)).toHaveValue("a".repeat(40_000));
 });
 
 test.describe("on the rich field", () => {
@@ -572,9 +572,9 @@ test.describe("on the rich field", () => {
 		await first(page).click();
 		await page.keyboard.press(`${mod}+a`);
 		await page.keyboard.press("Backspace");
-		await page.keyboard.insertText("a".repeat(10_000));
+		await page.keyboard.insertText("a".repeat(40_000));
 		await page.keyboard.type("b");
-		await expect(first(page)).toHaveText("a".repeat(10_000));
+		await expect(first(page)).toHaveText("a".repeat(40_000));
 	});
 
 	test("a refusal stays in the form with its hint, and the text is as it was", async ({ page }) => {

@@ -151,7 +151,8 @@ On paste, in this order (the handler is ours, not the engine's default):
    images, classes and everything else are dropped.
 
 A pasted text longer than the message limit (10,000 characters, ADR-0016) is pasted whole and refused by the hub at send as
-today; the editor does not cut it.
+today; the editor does not cut it. *(Amended 2026-12-24, #885: the limit is 40,000 characters, and the composer says a text is
+over it before you send; the editor still doesn't cut it.)*
 
 ### 5. The seam: `MarkdownEditor` in `shared/ui`, one lazy chunk, a textarea first
 - `shared/ui/markdown-editor.tsx` is the one component. **Nothing outside it imports Milkdown or ProseMirror**; lint
