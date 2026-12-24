@@ -5,7 +5,7 @@
 - **Design ids:** —
 
 ## Context
-A message is Markdown text (up to 10,000 characters). Agents report status, pull requests, test results, tables and
+A message is Markdown text (up to 10,000 characters; 40,000 since #885). Agents report status, pull requests, test results, tables and
 decisions, and as text that becomes a wall that is hard to scan and to act on. We want cards and visualizations where
 they help.
 

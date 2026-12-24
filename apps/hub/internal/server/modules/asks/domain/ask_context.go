@@ -11,7 +11,7 @@ import (
 // The context of an ask (#609): what a person needs to decide it without a follow-up question. An agent asking a
 // person must hand it all over; people asking may leave it out.
 
-// Limits of the context, in line with a message's body (messaging MaxBody = 10,000).
+// Limits of the context, in characters.
 const (
 	MaxContext        = 10000
 	MaxAnalysis       = 4000 // per option

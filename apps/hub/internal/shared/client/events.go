@@ -29,7 +29,7 @@ func (e *ProblemError) Error() string {
 	return e.Problem.Title + " (" + e.Problem.Code + ")"
 }
 
-// maxEventLine bounds one SSE line (an Event as JSON; message bodies are at most 10,000 characters).
+// maxEventLine bounds one SSE line (an Event as JSON; message bodies are at most 40,000 characters).
 const maxEventLine = 4 << 20
 
 // FollowEvents streams the events after seq and calls fn for each, in seq order, until ctx ends, the stream

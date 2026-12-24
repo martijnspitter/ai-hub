@@ -477,6 +477,40 @@ test.describe("on the textarea (the chunk did not load)", () => {
 	});
 });
 
+test("a text over the message limit isn't sent: the composer says so before you send it, and the text stays", async ({
+	page,
+}) => {
+	const { posts } = await setup(page);
+	await open(page);
+	const send = page.getByRole("button", { name: "Send", exact: true });
+	const tooLong = page.getByRole("alert").filter({ hasText: "Too long to send" });
+
+	await composer(page).click();
+	await page.keyboard.insertText("a".repeat(40_000));
+	await expect(send).toBeEnabled();
+	await expect(tooLong).toHaveCount(0);
+	await page.keyboard.type("bc");
+	await expect(tooLong).toHaveText(
+		"Too long to send: a message holds up to 40,000 characters. Shorten it, or send it in parts.",
+	);
+	await expect(page.getByText("2 over", { exact: true })).toBeVisible();
+	await expect(composer(page)).toHaveAttribute("aria-invalid", "true");
+	await expect(send).toBeDisabled();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`885-composer-too-long-${theme}.png`) }),
+	);
+	await page.keyboard.press("Enter");
+	await expect(composer(page)).toHaveText(`${"a".repeat(40_000)}bc`);
+	expect(posts).toHaveLength(0);
+
+	await page.keyboard.press("Backspace");
+	await page.keyboard.press("Backspace");
+	await expect(tooLong).toHaveCount(0);
+	await page.keyboard.press("Enter");
+	await expect.poll(() => posts.length).toBe(1);
+	expect(bodyOf(posts)).toBe("a".repeat(40_000));
+});
+
 test("the composer in light, dark and high contrast: the field, its toolbar and the suggestions", async ({
 	page,
 }) => {

@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
+	messagingdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
@@ -167,6 +169,49 @@ func TestMessagingRulesAndRetries(t *testing.T) {
 	}
 	if r, _ := anna.ListThreadsWithResponse(ctx, "dev", &client.ListThreadsParams{}); r.JSON200 == nil || len(r.JSON200.Data) != 1 {
 		t.Fatalf("channel should stay readable after leaving: %s", r.Body)
+	}
+}
+
+// TestALongMessageGoesAllTheWay covers #885: a message of the most characters it may hold, all different words of multi-byte
+// characters (the worst case for the search index), is posted, streamed, read, found and edited; one more character is refused.
+func TestALongMessageGoesAllTheWay(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	createChannel(t, anna, "dev")
+	live := follow(t, anna, bootstrapSeq(t, anna))
+
+	var b strings.Builder
+	for i := 0; b.Len() < 4*messagingdomain.MaxBody; i++ {
+		fmt.Fprintf(&b, "é%d漢%d ", i, i*7919)
+	}
+	body := string([]rune(b.String())[:messagingdomain.MaxBody-7]) + " needle"
+
+	root := post(t, anna, "dev", body)
+	if root.Body != body {
+		t.Fatalf("post_message returned %d bytes, want %d", len(root.Body), len(body))
+	}
+	if e := next(t, live); e.Type != "message.posted" || e.Payload["body"] != body {
+		t.Fatal("the stream carries another body")
+	}
+	read, _ := anna.GetThreadWithResponse(ctx, root.Id, &client.GetThreadParams{})
+	if read.JSON200 == nil || read.JSON200.Messages[0].Body != body {
+		t.Fatalf("get_thread: %d", read.StatusCode())
+	}
+	found, _ := anna.SearchWithResponse(ctx, &client.SearchParams{Q: "needle"})
+	if found.JSON200 == nil || len(found.JSON200.Data) != 1 {
+		t.Fatalf("search: %s", found.Body)
+	}
+
+	over := body + "s"
+	refused, _ := anna.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: over})
+	wantProblem(t, "one character more", http.StatusUnprocessableEntity, "message_too_long", refused, refused.ApplicationproblemJSONDefault)
+	edit := editMessage(anna, root.Id, `"1"`, client.EditMessageRequest{Body: &over})
+	wantProblem(t, "an edit to one character more", http.StatusUnprocessableEntity, "message_too_long", edit, edit.ApplicationproblemJSONDefault)
+	last := strings.TrimSuffix(body, "needle") + "thread"
+	if edit = editMessage(anna, root.Id, `"1"`, client.EditMessageRequest{Body: &last}); edit.JSON200 == nil || edit.JSON200.Body != last {
+		t.Fatalf("edit_message: %d", edit.StatusCode())
 	}
 }
 

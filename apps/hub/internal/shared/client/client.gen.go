@@ -13003,7 +13003,7 @@ type ClientInterface interface {
 	// PostMessageWithBody Start a thread
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
-	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -13017,7 +13017,7 @@ type ClientInterface interface {
 	// PostMessage Start a thread
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
-	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -13310,7 +13310,7 @@ type ClientInterface interface {
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -13329,7 +13329,7 @@ type ClientInterface interface {
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -14529,7 +14529,7 @@ type ClientInterface interface {
 	// EditScheduledMessageWithBody Edit or reschedule a scheduled message
 	//
 	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 	// ahead, at most 30 days).
 	//
 	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -14545,7 +14545,7 @@ type ClientInterface interface {
 	// EditScheduledMessage Edit or reschedule a scheduled message
 	//
 	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 	// ahead, at most 30 days).
 	//
 	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -17323,7 +17323,7 @@ func (c *Client) LeaveChannel(ctx context.Context, channel ChannelRef, params *L
 // PostMessageWithBody Start a thread
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
-// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -17347,7 +17347,7 @@ func (c *Client) PostMessageWithBody(ctx context.Context, channel ChannelRef, pa
 // PostMessage Start a thread
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
-// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -17820,7 +17820,7 @@ func (c *Client) GetDirectConversation(ctx context.Context, conversationId Conve
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 // participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 // `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -17849,7 +17849,7 @@ func (c *Client) PostDirectMessageWithBody(ctx context.Context, conversationId C
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 // participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 // `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -19899,7 +19899,7 @@ func (c *Client) CancelScheduledMessage(ctx context.Context, scheduledId Schedul
 // EditScheduledMessageWithBody Edit or reschedule a scheduled message
 //
 // Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 // ahead, at most 30 days).
 //
 // `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -19925,7 +19925,7 @@ func (c *Client) EditScheduledMessageWithBody(ctx context.Context, scheduledId S
 // EditScheduledMessage Edit or reschedule a scheduled message
 //
 // Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 // ahead, at most 30 days).
 //
 // `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -34786,7 +34786,7 @@ type ClientWithResponsesInterface interface {
 	// PostMessageWithBodyWithResponse Start a thread
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
-	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -34800,7 +34800,7 @@ type ClientWithResponsesInterface interface {
 	// PostMessageWithResponse Start a thread
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
-	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 	// With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -35103,7 +35103,7 @@ type ClientWithResponsesInterface interface {
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -35122,7 +35122,7 @@ type ClientWithResponsesInterface interface {
 	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 	// a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 	// participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-	// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+	// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 	//
 	// **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 	// `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -36402,7 +36402,7 @@ type ClientWithResponsesInterface interface {
 	// EditScheduledMessageWithBodyWithResponse Edit or reschedule a scheduled message
 	//
 	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 	// ahead, at most 30 days).
 	//
 	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -36418,7 +36418,7 @@ type ClientWithResponsesInterface interface {
 	// EditScheduledMessageWithResponse Edit or reschedule a scheduled message
 	//
 	// Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-	// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+	// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 	// ahead, at most 30 days).
 	//
 	// `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -47371,7 +47371,7 @@ func (c *ClientWithResponses) LeaveChannelWithResponse(ctx context.Context, chan
 // PostMessageWithBodyWithResponse Start a thread
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
-// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -47391,7 +47391,7 @@ func (c *ClientWithResponses) PostMessageWithBodyWithResponse(ctx context.Contex
 // PostMessageWithResponse Start a thread
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
-// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// Bodies are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012).
 // With `send_at` it is **scheduled** instead (send later, #309): 202 and a `ScheduledMessage`, posted by the hub at that time.
 // A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
 // A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
@@ -47802,7 +47802,7 @@ func (c *ClientWithResponses) GetDirectConversationWithResponse(ctx context.Cont
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 // participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 // `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -47827,7 +47827,7 @@ func (c *ClientWithResponses) PostDirectMessageWithBodyWithResponse(ctx context.
 // Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
 // a participant adds them, and they see the whole history (ADR-0007), except a personal agent whose owner is a
 // participant: it is part of its owner's unit, so a mention wakes it without adding it (ADR-0008, #833). Bodies
-// are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
+// are Markdown, up to 40,000 characters. Content that looks like a secret is rejected (ADR-0012). With `send_at` it is scheduled instead (202, send later, #309).
 //
 // **Who it is for** (#833): a personal agent is not a participant of its owner's conversations (see
 // `create_direct_conversation`), so a message for it does not reach it by itself. `addressed` lists the handles
@@ -49617,7 +49617,7 @@ func (c *ClientWithResponses) CancelScheduledMessageWithResponse(ctx context.Con
 // EditScheduledMessageWithBodyWithResponse Edit or reschedule a scheduled message
 //
 // Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 // ahead, at most 30 days).
 //
 // `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit
@@ -49639,7 +49639,7 @@ func (c *ClientWithResponses) EditScheduledMessageWithBodyWithResponse(ctx conte
 // EditScheduledMessageWithResponse Edit or reschedule a scheduled message
 //
 // Changes the body and/or the time (`send_at`) of your own pending scheduled message (#309). Fields you leave out stay as they
-// are. The body is checked like a post (the secret check, 10,000 characters), the time like when scheduling (at least 1 minute
+// are. The body is checked like a post (the secret check, 40,000 characters), the time like when scheduling (at least 1 minute
 // ahead, at most 30 days).
 //
 // `If-Match` is required: the `version` from the `ScheduledMessage`, as an entity tag (`"1"`). If it changed since, the edit

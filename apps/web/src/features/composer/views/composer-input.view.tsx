@@ -41,6 +41,8 @@ export function ComposerInputView({
 				"aria-controls": viewModel.listboxId,
 				"aria-autocomplete": "list",
 				"aria-activedescendant": viewModel.activeId,
+				"aria-invalid": viewModel.tooLongId !== undefined,
+				"aria-describedby": viewModel.tooLongId,
 			}}
 			handle={handlers.onEditor}
 			className="min-w-0 flex-1"
