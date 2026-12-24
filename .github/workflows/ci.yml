@@ -155,7 +155,7 @@ jobs:
       # The specs' screenshots are review material (#301): the artifact below, linked from a PR comment, replaces
       # committing PNGs. DESIGN_SCREENSHOTS also writes the per-theme screens.
       # The step stops before the job does (#827): a job that times out is cancelled with the steps below it, and the
-      # screenshots artifact (the Linux baselines a PR with new shots needs) was never uploaded. The run takes ~7 min
+      # screenshots artifact (the Linux baselines a PR with new shots needs) was never uploaded. The run takes ~8 min
       # on the runner, so 12 is a stop for a run that has gone wrong, not a budget to grow into.
       - run: make e2e-image
         timeout-minutes: 12

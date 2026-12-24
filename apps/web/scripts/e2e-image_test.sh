@@ -65,7 +65,7 @@ done
 printf '#!/bin/sh\necho "playwright $*" >>"%s/calls"\n' "$tmp" >"$tmp/work/apps/web/node_modules/.bin/playwright"
 chmod +x "$tmp/work/apps/web/node_modules/.bin/playwright"
 rm -f "$tmp/bin/uname"
-(cd "$tmp/work" && PATH="$tmp/bin:$PATH" INSTALL= E2E_ARGS=--project=phone HOST_UID="$(id -u)" HOST_GID="$(id -g)" sh -c "$(cat "$tmp/args")") >/dev/null 2>&1 || fail "the container's script failed"
+(cd "$tmp/work" && PATH="$tmp/bin:$PATH" INSTALL="" E2E_ARGS=--project=phone HOST_UID="$(id -u)" HOST_GID="$(id -g)" sh -c "$(cat "$tmp/args")") >/dev/null 2>&1 || fail "the container's script failed"
 calls=$(cat "$tmp/calls")
 [ "$calls" = "playwright test --project=phone" ] || fail "in the image on linux/amd64 ran: $calls"
 
@@ -77,6 +77,7 @@ ci="$root/.github/workflows/ci.yml"
 grep -q -F "make e2e-image" "$ci" || fail "ci.yml does not run make e2e-image"
 if grep -q -F "playwright install" "$ci"; then fail "ci.yml installs its own Playwright browser"; fi
 # The image is fetched while the earlier steps run, by the script's own name for it (#876).
+# shellcheck disable=SC2016 # the workflow's text, not to be expanded here
 grep -q -F 'docker pull --quiet "$(sh apps/web/scripts/e2e-image.sh image)"' "$ci" || fail "ci.yml does not fetch the image ahead"
 
 # `make e2e-image` starts without reading every tracked file (#876): the list of shell scripts is lint-release's, and
