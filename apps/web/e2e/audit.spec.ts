@@ -12,6 +12,7 @@ import {
 	serverInfoExample,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const member = {
 	...bootstrapExample,
@@ -123,13 +124,12 @@ test("a member has no Audit log in Settings, and the direct URL says admins only
 	expect(requests).toHaveLength(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`screenshot of the audit log (${theme})`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockSession(page);
-		await mockAuditLog(page, log);
-		await page.goto("/settings/audit");
-		await expect(entries(page)).toHaveCount(2);
-		await page.screenshot({ path: screenshotPath(`326-audit-log-${theme}.png`), fullPage: true });
-	});
-}
+test("screenshot of the audit log (light, dark and high contrast)", async ({ page }) => {
+	await mockSession(page);
+	await mockAuditLog(page, log);
+	await page.goto("/settings/audit");
+	await expect(entries(page)).toHaveCount(2);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`326-audit-log-${theme}.png`), fullPage: true }),
+	);
+});

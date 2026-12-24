@@ -9,6 +9,7 @@ import {
 	serverInfoExample,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const member = {
 	...bootstrapExample,
@@ -148,16 +149,17 @@ test("a failing hub info read shows an error on About", async ({ page }) => {
 	);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`screenshot: settings in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockSession(page);
-		await page.setViewportSize({ width: 1280, height: 800 });
-		await page.goto("/settings/profile");
-		await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`283-settings-profile-${theme}.png`) });
-		await page.goto("/settings/appearance");
-		await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`283-settings-appearance-${theme}.png`) });
-	});
-}
+test("screenshot: settings in light, dark and high contrast", async ({ page }) => {
+	await mockSession(page);
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto("/settings/profile");
+	await expect(page.getByRole("heading", { level: 1, name: "Profile" })).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`283-settings-profile-${theme}.png`) }),
+	);
+	await page.goto("/settings/appearance");
+	await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`283-settings-appearance-${theme}.png`) }),
+	);
+});

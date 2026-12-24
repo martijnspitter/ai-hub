@@ -21,6 +21,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const hub = { type: "system", id: "sys_hub", handle: "hub", display_name: "Hub" } as const;
@@ -310,51 +311,49 @@ test("a long run of event lines is folded into one line that opens them", async 
 	await expect(fold.locator('[data-reference-tag-state="Draft"]')).toHaveCount(1);
 });
 
-const themes = ["light", "dark", "high-contrast"] as const;
-for (const theme of themes) {
-	for (const size of [
-		{ name: "wide", width: 1440, height: 900, panel: false },
-		{ name: "390", width: 390, height: 844, panel: true },
-	]) {
-		test(`live state in ${theme}, ${size.name}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			const lines = [
-				eventLine("msg_e1", "2026-12-01T10:10:00Z", "opened", "open"),
-				eventLine("msg_e2", "2026-12-01T10:20:00Z", "merged", "merged"),
-			];
-			await open(
-				page,
-				overviewOf("msg_root", {
-					references: [
-						reference({ state: "merged" }),
-						issue,
-						reference({
-							number: 9,
-							label: "acme/web-app#9",
-							url: "https://github.com/acme/web-app/pull/9",
-							title: undefined,
-							withheld: ["title"],
-							state: "draft",
-							reviewers: [],
-						}),
-					],
-					live_events: false,
-				}),
-				[root, ...lines],
-			);
-			await page.setViewportSize({ width: size.width, height: size.height });
-			await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(
-				2,
-			);
-			await expect(messages(page).locator("[data-reference-state]")).toHaveCount(1);
-			await page.screenshot({ path: screenshotPath(`linked-items-${size.name}-${theme}.png`) });
-			if (size.panel) {
-				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-			}
-			await expect(page.getByText("No live events")).toBeVisible();
-			await page.screenshot({
+for (const size of [
+	{ name: "wide", width: 1440, height: 900, panel: false },
+	{ name: "390", width: 390, height: 844, panel: true },
+]) {
+	test(`live state in light, dark and high contrast, ${size.name}`, async ({ page }) => {
+		const lines = [
+			eventLine("msg_e1", "2026-12-01T10:10:00Z", "opened", "open"),
+			eventLine("msg_e2", "2026-12-01T10:20:00Z", "merged", "merged"),
+		];
+		await open(
+			page,
+			overviewOf("msg_root", {
+				references: [
+					reference({ state: "merged" }),
+					issue,
+					reference({
+						number: 9,
+						label: "acme/web-app#9",
+						url: "https://github.com/acme/web-app/pull/9",
+						title: undefined,
+						withheld: ["title"],
+						state: "draft",
+						reviewers: [],
+					}),
+				],
+				live_events: false,
+			}),
+			[root, ...lines],
+		);
+		await page.setViewportSize({ width: size.width, height: size.height });
+		await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(2);
+		await expect(messages(page).locator("[data-reference-state]")).toHaveCount(1);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`linked-items-${size.name}-${theme}.png`) }),
+		);
+		if (size.panel) {
+			await page.goto("/channels/dev/threads/msg_root?panel=overview");
+		}
+		await expect(page.getByText("No live events")).toBeVisible();
+		await inEachTheme(page, (theme) =>
+			page.screenshot({
 				path: screenshotPath(`linked-items-${size.name}-${theme}-panel.png`),
-			});
-		});
-	}
+			}),
+		);
+	});
 }

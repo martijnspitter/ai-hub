@@ -22,6 +22,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const webApp = "github.com/acme/web-app";
 const api = "github.com/acme/api";
@@ -193,19 +194,16 @@ test.describe("a channel's repo", () => {
 		).toBeVisible();
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the view reads in ${theme}`, async ({ page }) => {
-			await mockLiveEventStream(page);
-			await page.goto("/channels/dev");
-			await header(page).getByRole("button", { name: "Channel #dev" }).click();
-			await page.getByRole("menuitem", { name: "Repo…" }).click();
-			await expect(rows(page)).toHaveCount(4);
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`522-channel-repo-${theme}.png`) });
-		});
-	}
+	test("the view reads in light, dark and high contrast", async ({ page }) => {
+		await mockLiveEventStream(page);
+		await page.goto("/channels/dev");
+		await header(page).getByRole("button", { name: "Channel #dev" }).click();
+		await page.getByRole("menuitem", { name: "Repo…" }).click();
+		await expect(rows(page)).toHaveCount(4);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`522-channel-repo-${theme}.png`) }),
+		);
+	});
 });
 
 test.describe("a new thread's repo", () => {
@@ -325,18 +323,17 @@ test.describe("a new thread's repo", () => {
 		await expect(repo).toHaveAttribute("title", `The repo this thread works in: ${api}`);
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the form with another repo chosen reads in ${theme}`, async ({ page }) => {
-			await open(page);
-			await repoField(page).click();
-			await rows(page).filter({ hasText: "acme/api" }).click();
-			await expect(repoField(page)).toContainText("acme/api");
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`604-channel-header-${theme}.png`) });
-		});
-	}
+	test("the form with another repo chosen reads in light, dark and high contrast", async ({
+		page,
+	}) => {
+		await open(page);
+		await repoField(page).click();
+		await rows(page).filter({ hasText: "acme/api" }).click();
+		await expect(repoField(page)).toContainText("acme/api");
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`604-channel-header-${theme}.png`) }),
+		);
+	});
 });
 
 test("on a phone: the header tag and menu open the view, and ↵ sets", async ({ page }) => {

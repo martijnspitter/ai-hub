@@ -26,6 +26,7 @@ import {
 } from "./hub-mocks";
 import { mockScheduledHub } from "./scheduled-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Command = components["schemas"]["Command"];
 
@@ -476,18 +477,19 @@ test.describe("on the textarea (the chunk did not load)", () => {
 	});
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the composer in ${theme}: the field, its toolbar and the suggestions`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await setup(page);
-		await open(page);
+test("the composer in light, dark and high contrast: the field, its toolbar and the suggestions", async ({
+	page,
+}) => {
+	await setup(page);
+	await open(page);
 
-		await composer(page).click();
-		await page.keyboard.type("**Plan** for #812, ask @bo");
-		await expect(suggestions(page)).toHaveCount(2);
-		await page.screenshot({ path: screenshotPath(`820-composer-${theme}.png`) });
-	});
-}
+	await composer(page).click();
+	await page.keyboard.type("**Plan** for #812, ask @bo");
+	await expect(suggestions(page)).toHaveCount(2);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`820-composer-${theme}.png`) }),
+	);
+});
 
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

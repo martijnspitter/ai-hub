@@ -23,6 +23,7 @@ import {
 	starSpaces,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Swarm = components["schemas"]["Swarm"];
 type AgentProfile = components["schemas"]["AgentProfile"];
@@ -523,16 +524,19 @@ test("the agents directory has keyboard selection: j and k move it, enter opens 
 	await expect(page).toHaveURL(/\/agents\/agt_bob$/);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`screenshots of the swarm list and the agents directory (${theme})`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await page.goto("/swarms");
-		await expect(page.getByRole("tabpanel").getByRole("listitem")).toHaveCount(5);
-		await page.keyboard.press("j");
-		await page.screenshot({ path: screenshotPath(`233-swarm-list-${theme}.png`) });
-		await page.goto("/agents");
-		await expect(page.getByRole("list", { name: "Agents" }).getByRole("listitem")).toHaveCount(1);
-		await page.keyboard.press("j");
-		await page.screenshot({ path: screenshotPath(`233-agents-directory-${theme}.png`) });
-	});
-}
+test("screenshots of the swarm list and the agents directory (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await page.goto("/swarms");
+	await expect(page.getByRole("tabpanel").getByRole("listitem")).toHaveCount(5);
+	await page.keyboard.press("j");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`233-swarm-list-${theme}.png`) }),
+	);
+	await page.goto("/agents");
+	await expect(page.getByRole("list", { name: "Agents" }).getByRole("listitem")).toHaveCount(1);
+	await page.keyboard.press("j");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`233-agents-directory-${theme}.png`) }),
+	);
+});

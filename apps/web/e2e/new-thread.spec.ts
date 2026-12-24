@@ -24,6 +24,7 @@ import {
 import { editorIn, expectRich, listCodeAndLink, mod, writeListCodeAndLink } from "./markdown-field";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 type Command = components["schemas"]["Command"];
 
@@ -436,27 +437,28 @@ test("a command with no thread and no channel open still says it needs a thread"
 	expect(asked).toHaveLength(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the form in ${theme}: filled, then with a command`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await setup(page);
-		await page.goto("/channels/dev");
-		await page.getByRole("button", { name: "New thread" }).click();
-		await titleField(page).fill("Retry queue: two retries finish together");
-		await form(page)
-			.getByRole("textbox", { name: /First message/ })
-			.fill("The upload queue can finish two retries at the same time.");
-		await expect(dialog(page)).toBeVisible();
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`769-new-thread-${theme}.png`) });
+test("the form in light, dark and high contrast: filled, then with a command", async ({ page }) => {
+	await setup(page);
+	await page.goto("/channels/dev");
+	await page.getByRole("button", { name: "New thread" }).click();
+	await titleField(page).fill("Retry queue: two retries finish together");
+	await form(page)
+		.getByRole("textbox", { name: /First message/ })
+		.fill("The upload queue can finish two retries at the same time.");
+	await expect(dialog(page)).toBeVisible();
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`769-new-thread-${theme}.png`) }),
+	);
 
-		await form(page).getByRole("tab", { name: "Run a command" }).click();
-		await form(page)
-			.getByRole("textbox", { name: /Ticket/ })
-			.fill("430");
-		await page.screenshot({ path: screenshotPath(`769-new-thread-command-${theme}.png`) });
-	});
-}
+	await form(page).getByRole("tab", { name: "Run a command" }).click();
+	await form(page)
+		.getByRole("textbox", { name: /Ticket/ })
+		.fill("430");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`769-new-thread-command-${theme}.png`) }),
+	);
+});
 
 // --- the first message is the Markdown editor (ADR-0040, #820) -----------------------------------------------------------
 // A form: `↵` is a line and `⌘↵` starts the thread, on the rich field and on the textarea it draws first.
@@ -597,18 +599,17 @@ test.describe("on the rich field", () => {
 		await expect(first(page).locator("ul > li")).toHaveText("one");
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the rich message field in ${theme}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			await openForm(page);
-			await expectRich(form(page));
-			await titleField(page).fill("Retry queue: two retries finish together");
-			await first(page).click();
-			await page.keyboard.type("The queue can **finish** two retries.");
-			await animationsDone(page);
-			await page.screenshot({ path: screenshotPath(`820-new-thread-rich-${theme}.png`) });
-		});
-	}
+	test("the rich message field in light, dark and high contrast", async ({ page }) => {
+		await openForm(page);
+		await expectRich(form(page));
+		await titleField(page).fill("Retry queue: two retries finish together");
+		await first(page).click();
+		await page.keyboard.type("The queue can **finish** two retries.");
+		await animationsDone(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`820-new-thread-rich-${theme}.png`) }),
+		);
+	});
 
 	test.describe("on a phone", () => {
 		test.use({ hasTouch: true, isMobile: true });

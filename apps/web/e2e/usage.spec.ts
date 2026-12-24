@@ -18,6 +18,7 @@ import {
 	usageTotals,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Usage = components["schemas"]["Usage"];
 type WorkItem = components["schemas"]["WorkItem"];
@@ -97,48 +98,47 @@ test.beforeEach(async ({ page }) => {
 	await mockChannels(page, []);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`Work in progress shows usage per session and swarm, and the week (${theme})`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockLiveEventStream(page);
-		await mockUsage(page, () => usage);
-		await mockWorkStatus(page, () => [session, second], {
-			swarms: () => [
-				{
-					id: "swm_1",
-					agent: annasAgent,
-					title: "Migrate the billing tests",
-					channel_id: "spc_swarm",
-					state: "working",
-					max_sub_agents: 2,
-					key_hash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-					sub_agents: [],
-					created_at: "2026-12-01T10:30:00Z",
-					updated_at: "2026-12-01T10:30:00Z",
-				},
-			],
-		});
-
-		await page.goto("/");
-
-		const week = page.getByTestId("usage-summary");
-		await expect(week).toContainText("Usage, last 7 days");
-		await expect(week).toContainText("162k in · 13k out");
-		await expect(week).toContainText("$0.84 + 2 without cost");
-		await expect(page.getByTestId("usage-session")).toHaveCount(2);
-		await expect(page.getByTestId("usage-session").first()).toContainText("81k in · 6.4k out");
-		await expect(page.getByTestId("usage-session").first()).toContainText("$0.42");
-		// A session with no turn reported yet says so, it isn't a zero.
-		await expect(page.getByTestId("usage-session").nth(1)).toHaveText("No usage reported yet");
-		// A swarm whose turns reported no cost: no cost, never $0.
-		const swarms = page.getByRole("region", { name: "Swarms" });
-		await expect(swarms.getByTestId("usage-swarm")).toContainText("no cost reported");
-		await expect(swarms.getByTestId("usage-swarm")).not.toContainText("$0");
-		await page.screenshot({ path: screenshotPath(`322-work-usage-${theme}.png`), fullPage: true });
+test("Work in progress shows usage per session and swarm, and the week (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	await mockUsage(page, () => usage);
+	await mockWorkStatus(page, () => [session, second], {
+		swarms: () => [
+			{
+				id: "swm_1",
+				agent: annasAgent,
+				title: "Migrate the billing tests",
+				channel_id: "spc_swarm",
+				state: "working",
+				max_sub_agents: 2,
+				key_hash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+				sub_agents: [],
+				created_at: "2026-12-01T10:30:00Z",
+				updated_at: "2026-12-01T10:30:00Z",
+			},
+		],
 	});
-}
+
+	await page.goto("/");
+
+	const week = page.getByTestId("usage-summary");
+	await expect(week).toContainText("Usage, last 7 days");
+	await expect(week).toContainText("162k in · 13k out");
+	await expect(week).toContainText("$0.84 + 2 without cost");
+	await expect(page.getByTestId("usage-session")).toHaveCount(2);
+	await expect(page.getByTestId("usage-session").first()).toContainText("81k in · 6.4k out");
+	await expect(page.getByTestId("usage-session").first()).toContainText("$0.42");
+	// A session with no turn reported yet says so, it isn't a zero.
+	await expect(page.getByTestId("usage-session").nth(1)).toHaveText("No usage reported yet");
+	// A swarm whose turns reported no cost: no cost, never $0.
+	const swarms = page.getByRole("region", { name: "Swarms" });
+	await expect(swarms.getByTestId("usage-swarm")).toContainText("no cost reported");
+	await expect(swarms.getByTestId("usage-swarm")).not.toContainText("$0");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`322-work-usage-${theme}.png`), fullPage: true }),
+	);
+});
 
 test("Work in progress reads the usage again when a turn is reported", async ({ page }) => {
 	const stream = await mockLiveEventStream(page);

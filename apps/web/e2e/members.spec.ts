@@ -16,6 +16,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 const member = {
 	...bootstrapExample,
@@ -380,37 +381,39 @@ test.describe("on a phone", () => {
 });
 
 test.describe("screenshots", () => {
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the row menu's sheet reads at 390 px in ${theme} (#673)`, async ({ page }) => {
-			await page.setViewportSize({ width: 390, height: 844 });
-			await openTab(page);
-			await openMembers(page);
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await menuOf(page, "Bob").click();
-			await expect(page.getByRole("dialog", { name: "Actions for Bob" })).toBeVisible();
-			await animationsDone(page);
-			await page.screenshot({ path: screenshotPath(`673-members-sheet-390-${theme}.png`) });
-		});
+	test("the row menu's sheet reads at 390 px in light, dark and high contrast (#673)", async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openTab(page);
+		await openMembers(page);
+		await menuOf(page, "Bob").click();
+		await expect(page.getByRole("dialog", { name: "Actions for Bob" })).toBeVisible();
+		await animationsDone(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`673-members-sheet-390-${theme}.png`) }),
+		);
+	});
 
-		test(`the page and the question read in ${theme}`, async ({ page }) => {
-			await page.setViewportSize({ width: 1440, height: 900 });
-			await openTab(page);
-			await openMembers(page);
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`649-members-${theme}.png`) });
-			await menuOf(page, "Bob").click();
-			await animationsDone(page);
-			await page.screenshot({ path: screenshotPath(`649-members-menu-${theme}.png`) });
-			await page.getByRole("menuitem", { name: "Deactivate…" }).click();
-			await expect(page.getByRole("dialog", { name: "Deactivate Bob?" })).toBeVisible();
-			await animationsDone(page);
-			await page.screenshot({ path: screenshotPath(`649-members-question-${theme}.png`) });
-		});
-	}
+	test("the page and the question read in light, dark and high contrast", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await openTab(page);
+		await openMembers(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`649-members-${theme}.png`) }),
+		);
+		await menuOf(page, "Bob").click();
+		await animationsDone(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`649-members-menu-${theme}.png`) }),
+		);
+		await page.getByRole("menuitem", { name: "Deactivate…" }).click();
+		await expect(page.getByRole("dialog", { name: "Deactivate Bob?" })).toBeVisible();
+		await animationsDone(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`649-members-question-${theme}.png`) }),
+		);
+	});
 
 	test("the page and the sheet read at 390 px", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });

@@ -23,6 +23,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { readsSettled } from "./settle";
+import { inEachTheme } from "./themes";
 
 type InboxItem = components["schemas"]["InboxItem"];
 
@@ -311,15 +312,11 @@ test("a failed read shows in place of the list with a retry, and the list follow
 	await expect(page.getByText("Couldn't load your inbox.")).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the inbox as a list on hairlines, ${theme} (#233)`, async ({ page }) => {
-		await mockInbox(page, [item, { ...item, id: "inb_2", message_id: "msg_ask" }]);
-		await page.goto("/inbox");
-		await page.evaluate(
-			(value) => document.documentElement.setAttribute("data-theme", value),
-			theme,
-		);
-		await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(2);
-		await page.screenshot({ path: screenshotPath(`233-inbox-${theme}.png`), fullPage: true });
-	});
-}
+test("the inbox as a list on hairlines, light, dark and high contrast (#233)", async ({ page }) => {
+	await mockInbox(page, [item, { ...item, id: "inb_2", message_id: "msg_ask" }]);
+	await page.goto("/inbox");
+	await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(2);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`233-inbox-${theme}.png`), fullPage: true }),
+	);
+});

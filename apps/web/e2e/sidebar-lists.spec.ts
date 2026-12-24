@@ -25,6 +25,7 @@ import {
 	user,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Actor = components["schemas"]["Actor"];
 
@@ -185,25 +186,22 @@ test("Channels lists every channel you are in, alphabetically; ones you are not 
 	await expect(nav(page).getByRole("link", { name: /All channels/ })).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`screenshots in ${theme}: the sidebar`, async ({ page }) => {
-		await starSpaces(page, "spc_dm_3", "spc_ops");
-		await mockConversations(page, conversations);
-		await mockChannels(page, [
-			channel("dev"),
-			channel("ops"),
-			channel("random"),
-			otherChannel("design", "Pixels and tokens", 5),
-			otherChannel("release", "What ships when", 3),
-		]);
-		await page.goto("/");
-		await expect(dmLinks(page)).toHaveCount(11);
-		await page.evaluate((value) => {
-			document.documentElement.dataset.theme = value;
-		}, theme);
-		await page.screenshot({ path: screenshotPath(`282-sidebar-${theme}.png`) });
-	});
-}
+test("screenshots in light, dark and high contrast: the sidebar", async ({ page }) => {
+	await starSpaces(page, "spc_dm_3", "spc_ops");
+	await mockConversations(page, conversations);
+	await mockChannels(page, [
+		channel("dev"),
+		channel("ops"),
+		channel("random"),
+		otherChannel("design", "Pixels and tokens", 5),
+		otherChannel("release", "What ships when", 3),
+	]);
+	await page.goto("/");
+	await expect(dmLinks(page)).toHaveCount(11);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`282-sidebar-${theme}.png`) }),
+	);
+});
 
 test.describe("the Starred section (#655)", () => {
 	const dev = channel("dev");

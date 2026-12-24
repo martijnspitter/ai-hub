@@ -20,6 +20,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type WorkItem = components["schemas"]["WorkItem"];
 type InboxItem = components["schemas"]["InboxItem"];
@@ -107,37 +108,34 @@ async function shoot(page: Page, theme: (typeof themes)[number], name: string) {
 	await page.screenshot({ path: screenshotPath(`214-${name}-${theme}.png`) });
 }
 
-for (const theme of themes) {
-	test(`main screens in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await mockSession(page);
-		await mockServerInfo(page);
-		await mockLiveEventStream(page);
-		await mockChannels(page, [dev]);
-		await mockChannelThreads(page, dev, [
-			thread(root, 1, reply.created_at),
-			thread(other, 0, other.created_at),
-		]);
-		await mockThread(page, thread(root, 1, reply.created_at), [root, reply]);
-		await mockWorkStatus(page, () => [base, waitingForMe]);
-		await mockInbox(page, [inboxItem]);
+test("main screens in light, dark and high contrast", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await mockSession(page);
+	await mockServerInfo(page);
+	await mockLiveEventStream(page);
+	await mockChannels(page, [dev]);
+	await mockChannelThreads(page, dev, [
+		thread(root, 1, reply.created_at),
+		thread(other, 0, other.created_at),
+	]);
+	await mockThread(page, thread(root, 1, reply.created_at), [root, reply]);
+	await mockWorkStatus(page, () => [base, waitingForMe]);
+	await mockInbox(page, [inboxItem]);
 
-		await page.goto("/");
-		await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
-		await shoot(page, theme, "home");
+	await page.goto("/");
+	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
+	await inEachTheme(page, (theme) => shoot(page, theme, "home"));
 
-		await page.goto("/inbox");
-		await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
-		await shoot(page, theme, "inbox");
+	await page.goto("/inbox");
+	await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+	await inEachTheme(page, (theme) => shoot(page, theme, "inbox"));
 
-		await page.goto("/channels/dev/threads/msg_root");
-		await expect(page.getByRole("article").first()).toBeVisible();
-		await page.evaluate(() => document.fonts.ready);
-		await shoot(page, theme, "thread");
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(page.getByRole("article").first()).toBeVisible();
+	await page.evaluate(() => document.fonts.ready);
+	await inEachTheme(page, (theme) => shoot(page, theme, "thread"));
 
-		await page.keyboard.press("ControlOrMeta+k");
-		await expect(page.getByRole("dialog")).toBeVisible();
-		await shoot(page, theme, "command");
-	});
-}
+	await page.keyboard.press("ControlOrMeta+k");
+	await expect(page.getByRole("dialog")).toBeVisible();
+	await inEachTheme(page, (theme) => shoot(page, theme, "command"));
+});

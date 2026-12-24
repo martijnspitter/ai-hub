@@ -17,6 +17,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { quietPeriod } from "./settle";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -26,8 +27,6 @@ const root = message(
 	"## Plan\n\nShip it.",
 	"2026-12-01T10:05:00Z",
 );
-
-const themes = ["light", "dark", "high-contrast"] as const;
 
 test.beforeEach(async ({ page }) => {
 	await mockSession(page);
@@ -105,21 +104,24 @@ test("an API outside the compatibility window blocks the page until it is reload
 	await expect(notice.getByRole("button", { name: "Reload" })).toBeVisible();
 });
 
-for (const theme of themes) {
-	test(`screenshots of the toast and the notice (${theme})`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockServerInfo(page, serverInfoExample, { ...serverInfoExample, version: "0.1.1" });
-		await page.goto("/channels/dev/threads/msg_root");
-		await expect(toast(page)).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`284-version-toast-${theme}.png`) });
+test("screenshots of the toast and the notice (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await mockServerInfo(page, serverInfoExample, { ...serverInfoExample, version: "0.1.1" });
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(toast(page)).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`284-version-toast-${theme}.png`) }),
+	);
 
-		await page.unroute("**/v1/info");
-		await mockServerInfo(page, {
-			...serverInfoExample,
-			version: "0.5.0",
-			api_version: "0.5.0",
-		});
-		await expect(page.getByRole("dialog", { name: "This page is out of date" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`284-version-notice-${theme}.png`) });
+	await page.unroute("**/v1/info");
+	await mockServerInfo(page, {
+		...serverInfoExample,
+		version: "0.5.0",
+		api_version: "0.5.0",
 	});
-}
+	await expect(page.getByRole("dialog", { name: "This page is out of date" })).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`284-version-notice-${theme}.png`) }),
+	);
+});
