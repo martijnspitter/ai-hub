@@ -37,6 +37,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -120,9 +121,40 @@ func WithPushClient(c *http.Client, retries []time.Duration) Option {
 	return func(o *options) { o.pushClient, o.pushRetries = c, retries }
 }
 
-// New connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,
-// wire_services.go, wire_http.go); a dependency that is still unbound at the end fails New (bind.go).
+// Embedded is what New reads from the files built into the binary: the same for every hub of one build, and only read.
+type Embedded struct {
+	// hub is the hub's own extension, checked, its prompts through the secret guard (ADR-0038 amendment 1).
+	hub extensionsdomain.HubExtension
+	// doc is the OpenAPI document: what the hub serves, and where the rules of its operations come from.
+	doc map[string]any
+}
+
+// LoadEmbedded reads and checks the embedded files.
+func LoadEmbedded() (*Embedded, error) {
+	hub, err := hubcommands.Load()
+	if err != nil {
+		return nil, err
+	}
+	doc, err := apispec.Document()
+	if err != nil {
+		return nil, err
+	}
+	return &Embedded{hub: hub, doc: doc}, nil
+}
+
+// New reads the embedded files and builds the server with NewFrom.
 func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
+	embedded, err := LoadEmbedded()
+	if err != nil {
+		return nil, err
+	}
+	return NewFrom(ctx, embedded, cfg, logger, opts...)
+}
+
+// NewFrom connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,
+// wire_services.go, wire_http.go); a dependency that is still unbound at the end fails it (bind.go). Reading the
+// embedded files is the caller's, so that a test binary that starts hundreds of hubs reads them once (#880).
+func NewFrom(ctx context.Context, embedded *Embedded, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
@@ -131,7 +163,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	if err != nil {
 		return nil, err
 	}
-	s, err := wire(ctx, cfg, logger, o, pool)
+	s, err := wire(ctx, embedded, cfg, logger, o, pool)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -140,12 +172,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 }
 
 // wire runs the construction phases in order. The caller closes pool when it fails.
-func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
-	// The commands every member has (ADR-0038 amendment 1): checked, prompts through the secret guard, before anything else.
-	hub, err := hubcommands.Load()
-	if err != nil {
-		return nil, err
-	}
+func wire(ctx context.Context, embedded *Embedded, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
 	// The data directory (ADR-0039): a hub that can't keep artifact content doesn't start, and says which setting to fix.
 	blobs, err := blobstore.NewDisk(cfg.DataDir)
 	if err != nil {
@@ -159,7 +186,7 @@ func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options
 		return nil, err
 	}
 	d := newDeps(cfg, logger, o, pool, instanceID)
-	d.hubExtension = hub
+	d.hubExtension, d.apiDoc = embedded.hub, embedded.doc
 	d.blobs = blobs
 	if err := d.wireStores(ctx); err != nil {
 		return nil, err
@@ -186,6 +213,8 @@ type deps struct {
 	binder     *binder
 	// hubExtension is the hub's own extension, embedded (internal/server/hubcommands).
 	hubExtension extensionsdomain.HubExtension
+	// apiDoc is the embedded OpenAPI document (apispec.Document), only read.
+	apiDoc map[string]any
 	// blobs holds the content of artifacts, in the data directory (HUB_DATA_DIR).
 	blobs *blobstore.Disk
 
