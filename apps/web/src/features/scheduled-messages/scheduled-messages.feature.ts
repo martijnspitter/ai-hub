@@ -61,7 +61,7 @@ function registerScheduledMessagesFeature(container: Container, bus: CommandBus)
 /**
  * Send later (#309): a message written now and posted by the hub later, as you. The composer's "Send later" and its time
  * picker, the "Scheduled (n)" line under a composer and the sidebar's row while something is scheduled; the Scheduled
- * list itself is `features/scheduled-list`. Holding a message is the chat's `post_message`, `post_direct_message` and
+ * list itself is `features/scheduled-list`. Holding a message is the messages feature's `post_message`, `post_direct_message` and
  * `reply_to_thread` with a `sendAt`; what is held arrives as events on your own stream.
  */
 export const scheduledMessagesFeature = defineFeature({

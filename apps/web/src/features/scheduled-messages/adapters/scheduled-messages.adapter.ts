@@ -5,7 +5,7 @@ import type { EditScheduledInput, ScheduledMessage } from "../types/scheduled-me
 
 /**
  * What the scheduled-messages feature asks of the hub (#309). Holding a message for later is `post_message`,
- * `post_direct_message` and `reply_to_thread` with `send_at` (the chat feature's commands); this is the rest.
+ * `post_direct_message` and `reply_to_thread` with `send_at` (the messages feature's commands); this is the rest.
  */
 export interface IScheduledMessagesAdapter {
 	/** Your own scheduled messages, the pending and the failed ones (`list_scheduled_messages`, all pages). */
