@@ -47,6 +47,9 @@ func start(t testing.TB) {
 			// Tests run in parallel and every test server has its own pool: the default of 100 connections runs out.
 			// Raising the limit (rather than capping pools or -parallel) keeps the tests and the server's pool config as production.
 			testcontainers.WithCmd("postgres", "-c", "max_connections=2000", "-c", "fsync=off"),
+			// No password check: every test server opens new connections, and SCRAM's key derivation costs the client
+			// seconds of CPU under the race detector (#880). The container is throwaway and listens for this process's tests.
+			testcontainers.WithEnv(map[string]string{"POSTGRES_HOST_AUTH_METHOD": "trust"}),
 			postgres.BasicWaitStrategies(),
 		)
 		if err != nil {

@@ -31,9 +31,11 @@ type Placer func(ctx context.Context, a auth.Actor, ref string) (threadID, scope
 // for an actor who may read it (overview decides): what a `reference` argument is resolved against (#732).
 type ThreadReferences func(ctx context.Context, a auth.Actor, ref string) (domain.ThreadReferences, error)
 
-// Runners says whether an agent has a runner connected, inside the command's transaction (identity implements it).
+// Runners says whether an agent has a runner connected, and whether a runner was removed, inside the command's transaction
+// (identity implements it).
 type Runners interface {
 	HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error)
+	RunnerRemoved(ctx context.Context, tx pgx.Tx, runnerID string) (bool, error)
 }
 
 // Admins says who may change the hub's extensions (identity implements it).
@@ -596,7 +598,10 @@ func toInvocation(row store.CommandInvocation, profiles map[string]auth.Profile)
 func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, invocationID string) (Invocation, error) {
 	prompt := ""
 	inv, err := s.advance(ctx, a, "start_command_invocation", idemKey, invocationID, "",
-		func(ctx context.Context, _ pgx.Tx, q *store.Queries, row store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error) {
+		func(ctx context.Context, tx pgx.Tx, q *store.Queries, row store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error) {
+			if err := s.checkTaker(ctx, tx, a.RunnerID); err != nil {
+				return nil, nil, err
+			}
 			now, text, err := s.hubNow(ctx, q, row)
 			if err != nil {
 				return nil, nil, err
@@ -625,6 +630,23 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, invocationID
 	}
 	inv.Prompt = prompt
 	return inv, nil
+}
+
+// checkTaker refuses a runner removed since its request was authorized: the removal has ended its runs already, or will, and a
+// start committed after it would run for good (#877). It takes the append lock first, so no removal commits between this read and
+// the start; the invocation's row is locked before, the order every end of a run takes them in.
+func (s *Service) checkTaker(ctx context.Context, tx pgx.Tx, runnerID string) error {
+	if runnerID == "" {
+		return nil
+	}
+	if err := eventstore.LockAppends(ctx, tx); err != nil {
+		return err
+	}
+	removed, err := s.runners.RunnerRemoved(ctx, tx, runnerID)
+	if err != nil {
+		return err
+	}
+	return domain.CheckTaker(removed)
 }
 
 // hubNow is what the hub holds now of the hub command an invocation recorded, and its prompt in the version the hub holds: the
@@ -661,12 +683,20 @@ func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, invocationI
 	return s.advance(ctx, a, "finish_command_invocation", idemKey, invocationID, state+"\x00"+reason,
 		func(ctx context.Context, tx pgx.Tx, _ *store.Queries, _ store.CommandInvocation, inv domain.Invocation) ([]kernel.Event, []eventstore.NewEvent, error) {
 			events, err := domain.Finish(inv, a.RunnerID, state, reason)
-			if err != nil || len(events) == 0 || inv.ResultMessageID == "" {
-				return events, nil, err
+			if err != nil {
+				return nil, nil, err
 			}
-			card, err := s.finishedCard(ctx, tx, inv.ResultMessageID, events[0].(domain.CommandFinished))
+			card, err := s.cardOfEnd(ctx, tx, inv, events)
 			return events, card, err
 		})
+}
+
+// cardOfEnd is what an end of a run (events: none, or its command.finished) changes of the result card it posted, if any.
+func (s *Service) cardOfEnd(ctx context.Context, tx pgx.Tx, inv domain.Invocation, events []kernel.Event) ([]eventstore.NewEvent, error) {
+	if len(events) == 0 || inv.ResultMessageID == "" {
+		return nil, nil
+	}
+	return s.finishedCard(ctx, tx, inv.ResultMessageID, events[0].(domain.CommandFinished))
 }
 
 // finishedCard updates the result card of an invocation that ended: its frame says done or failed.
@@ -705,10 +735,6 @@ func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invoca
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			thread := ""
-			if row.ThreadID != nil {
-				thread = *row.ThreadID
-			}
 			inv, err := domainInvocation(row)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -717,20 +743,25 @@ func (s *Service) advance(ctx context.Context, a auth.Actor, op, idemKey, invoca
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			subject := "extension:" + row.UserID
-			if thread != "" {
-				subject = "thread:" + thread
-			}
-			out := make([]eventstore.NewEvent, len(events))
-			for i, e := range events {
-				out[i] = eventstore.NewEvent{Subject: subject, Scope: row.Scope, Data: e}
-			}
-			return eventstore.Decision[string]{Events: append(out, others...), Result: invocationID}, nil
+			return eventstore.Decision[string]{Events: append(ofInvocation(row, events), others...), Result: invocationID}, nil
 		})
 	if err != nil {
 		return Invocation{}, err
 	}
 	return s.invocation(ctx, invocationID)
+}
+
+// ofInvocation puts an invocation's events in its thread (or its installer's catalog, for one with none), in its scope.
+func ofInvocation(row store.CommandInvocation, events []kernel.Event) []eventstore.NewEvent {
+	subject := "extension:" + row.UserID
+	if row.ThreadID != nil && *row.ThreadID != "" {
+		subject = "thread:" + *row.ThreadID
+	}
+	out := make([]eventstore.NewEvent, len(events))
+	for i, e := range events {
+		out[i] = eventstore.NewEvent{Subject: subject, Scope: row.Scope, Data: e}
+	}
+	return out
 }
 
 // domainInvocation is what the decisions need of a recorded invocation.

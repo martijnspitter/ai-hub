@@ -5,8 +5,7 @@
 import { mockAnswerThread } from "./answer-mocks";
 import { expect, type Page, test } from "./fixtures";
 import { screenshotPath } from "./screenshots";
-
-const themes = ["light", "dark", "high-contrast"] as const;
+import { inEachTheme } from "./themes";
 
 const panel = (page: Page) => page.getByRole("region", { name: "Thread" });
 const lines = (page: Page) => panel(page).getByTestId("answer-line");
@@ -50,12 +49,11 @@ test("an answer by reply keeps the words under a small link; a deleted question 
 	await expect(lines(page).nth(4).getByRole("link")).toHaveCount(0);
 });
 
-for (const theme of themes) {
-	test(`answers in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockAnswerThread(page);
-		await page.goto("/channels/dev/threads/msg_root");
-		await expect(lines(page)).toHaveCount(5);
-		await page.screenshot({ path: screenshotPath(`387-answers-${theme}.png`) });
-	});
-}
+test("answers in light, dark and high contrast", async ({ page }) => {
+	await mockAnswerThread(page);
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(lines(page)).toHaveCount(5);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`387-answers-${theme}.png`) }),
+	);
+});

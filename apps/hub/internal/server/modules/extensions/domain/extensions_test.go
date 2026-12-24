@@ -151,6 +151,33 @@ func TestOnlyTheRunnerThatTookAnInvocationEndsIt(t *testing.T) {
 	kerneltest.Given(t, state{}, none).When(finish(loose, "run_2")).Then(ended)
 }
 
+// A removed runner never comes back to end what it took, so the hub ends it (#877): its own running runs, and nothing else.
+func TestTheRunsOfARemovedRunnerEndFailed(t *testing.T) {
+	taken := Invocation{ID: "cmi_1", AgentID: "agt_anna", ThreadID: "msg_1", State: StateRunning, RunnerID: "run_1"}
+	removed := func(i Invocation, runner string) func(state) ([]kernel.Event, error) {
+		return func(state) ([]kernel.Event, error) { return EndOfRemovedRunner(i, runner) }
+	}
+	kerneltest.Given(t, state{}, none).When(removed(taken, "run_1")).Then(
+		CommandFinished{InvocationID: "cmi_1", AgentID: "agt_anna", State: StateFailed, Reason: ReasonRunnerRemoved, ThreadID: "msg_1"})
+	// Another runner's run, one taken with no runner, a queued one and one that ended are left as they are.
+	kerneltest.Given(t, state{}, none).When(removed(taken, "run_2")).Then()
+	loose, queued, done, failed := taken, taken, taken, taken
+	loose.RunnerID, queued.State, queued.RunnerID, done.State, failed.State = "", StateQueued, "", StateDone, StateFailed
+	for _, i := range []Invocation{loose, queued, done, failed} {
+		kerneltest.Given(t, state{}, none).When(removed(i, "run_1")).Then()
+	}
+	kerneltest.Given(t, state{}, none).When(removed(loose, "")).Then()
+}
+
+// A removed runner takes nothing more: the request was authorized before the removal committed (#877).
+func TestARemovedRunnerTakesNoInvocation(t *testing.T) {
+	takes := func(removed bool) func(state) ([]kernel.Event, error) {
+		return func(state) ([]kernel.Event, error) { return nil, CheckTaker(removed) }
+	}
+	kerneltest.Given(t, state{}, none).When(takes(false)).Then()
+	kerneltest.Given(t, state{}, none).When(takes(true)).ThenError("runner_removed")
+}
+
 func TestNobodyLinksAnExtensionUnderTheHubsOwnID(t *testing.T) {
 	m := manifest()
 	m.ID = HubExtensionID

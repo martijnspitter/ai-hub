@@ -23,6 +23,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const hub = { type: "system", id: "sys_hub", handle: "hub", display_name: "Hub" } as const;
@@ -481,42 +482,40 @@ const bareIssue: Reference = {
 	url: "https://linear.app/acme/issue/ENG-5",
 };
 
-const themes = ["light", "dark", "high-contrast"] as const;
-for (const theme of themes) {
-	for (const size of [
-		{ name: "wide", width: 1440, height: 900 },
-		{ name: "390", width: 390, height: 844 },
-	]) {
-		test(`Linear in the thread in ${theme}, ${size.name}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			const lines = [
-				statusLine("msg_e1", "2026-12-01T10:10:00Z", "In progress"),
-				linearLine("msg_e2", "2026-12-01T10:20:00Z", "Linear · anna commented on ENG-1234", {
-					change: "commented",
-					comment_id: "c1",
-					author: "anna",
-					body: "Reproduced it on staging.\nThe redirect drops the query string.",
-				}),
-				statusLine("msg_e3", "2026-12-01T10:30:00Z", "Done", "closed"),
-			];
-			await open(
-				page,
-				overviewOf("msg_root", {
-					references: [issue({ status: "Done", state: "closed" }), bareIssue],
-					live_events: true,
-				}),
-				[root, ...lines],
-			);
-			await page.setViewportSize({ width: size.width, height: size.height });
-			await expect(messages(page).getByRole("region", { name: "Event from Linear" })).toHaveCount(
-				3,
-			);
-			await page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}.png`) });
-			if (size.name === "390") {
-				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-			}
-			await expect(page.getByTestId("reference-row")).toHaveCount(2);
-			await page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}-panel.png`) });
-		});
-	}
+for (const size of [
+	{ name: "wide", width: 1440, height: 900 },
+	{ name: "390", width: 390, height: 844 },
+]) {
+	test(`Linear in the thread in light, dark and high contrast, ${size.name}`, async ({ page }) => {
+		const lines = [
+			statusLine("msg_e1", "2026-12-01T10:10:00Z", "In progress"),
+			linearLine("msg_e2", "2026-12-01T10:20:00Z", "Linear · anna commented on ENG-1234", {
+				change: "commented",
+				comment_id: "c1",
+				author: "anna",
+				body: "Reproduced it on staging.\nThe redirect drops the query string.",
+			}),
+			statusLine("msg_e3", "2026-12-01T10:30:00Z", "Done", "closed"),
+		];
+		await open(
+			page,
+			overviewOf("msg_root", {
+				references: [issue({ status: "Done", state: "closed" }), bareIssue],
+				live_events: true,
+			}),
+			[root, ...lines],
+		);
+		await page.setViewportSize({ width: size.width, height: size.height });
+		await expect(messages(page).getByRole("region", { name: "Event from Linear" })).toHaveCount(3);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}.png`) }),
+		);
+		if (size.name === "390") {
+			await page.goto("/channels/dev/threads/msg_root?panel=overview");
+		}
+		await expect(page.getByTestId("reference-row")).toHaveCount(2);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`linear-${size.name}-${theme}-panel.png`) }),
+		);
+	});
 }

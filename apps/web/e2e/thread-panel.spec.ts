@@ -24,6 +24,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone, quietPeriod, readsSettled } from "./settle";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -369,97 +370,95 @@ test("a failed read says so and tries again", async ({ page }) => {
 	await expect(panel(page).getByText("Agents: 0")).toBeVisible();
 });
 
-const themes = ["light", "dark", "high-contrast"] as const;
-for (const theme of themes) {
-	test(`a busy thread in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await open(page, {
-			current: overviewOf("msg_root", {
-				topics: {
-					counts: { total: 4, done: 1, in_progress: 1, not_started: 0, stuck: 0, waiting: 1 },
-					items: [
-						{
-							kind: "open_point",
-							title: "Wording",
-							bucket: "in_progress",
-							state: "in_progress",
-							who: [],
-							id: "msg_review",
-						},
-						askTopic,
-						{
-							kind: "reference",
-							title: "acme/web-app#12",
-							bucket: "done",
-							state: "merged",
-							who: [],
-							id: "msg_9",
-						},
-						{
-							kind: "mystery" as never,
-							title: "Odd one",
-							bucket: "parked" as never,
-							state: "?",
-							who: [],
-							id: "x_1",
-						},
-					],
-				},
-				agents: [
+test("a busy thread in light, dark and high contrast", async ({ page }) => {
+	await open(page, {
+		current: overviewOf("msg_root", {
+			topics: {
+				counts: { total: 4, done: 1, in_progress: 1, not_started: 0, stuck: 0, waiting: 1 },
+				items: [
 					{
-						agent: annasAgent,
-						state: "working",
-						runner_offline: false,
-						since: "2026-12-01T10:35:00Z",
-						queued_count: 2,
-						queued_message_ids: ["msg_a", "msg_b"],
+						kind: "open_point",
+						title: "Wording",
+						bucket: "in_progress",
+						state: "in_progress",
+						who: [],
+						id: "msg_review",
+					},
+					askTopic,
+					{
+						kind: "reference",
+						title: "acme/web-app#12",
+						bucket: "done",
+						state: "merged",
+						who: [],
+						id: "msg_9",
+					},
+					{
+						kind: "mystery" as never,
+						title: "Odd one",
+						bucket: "parked" as never,
+						state: "?",
+						who: [],
+						id: "x_1",
 					},
 				],
-				waiting_on: [asking, { ...asking, kind: "handoff", id: "hnd_1", title: "Fix CI", who: [] }],
-				references: [
-					{
-						kind: "pull_request",
-						repo: "acme/web-app",
-						number: 12,
-						url: "https://github.com/acme/web-app/pull/12",
-						label: "acme/web-app#12",
-						title: "Retry migration",
-						state: "open",
-					},
-					{
-						kind: "either",
-						repo: "acme/web-app",
-						number: 7,
-						url: "https://github.com/acme/web-app/issues/7",
-						label: "acme/web-app#7",
-						state: "unknown",
-					},
-				],
-				participants: [annasAgent, bob],
-				overview: {
-					version: 3,
-					status: "running",
-					agent_status: "running",
-					goal: "The Overview shows where the thread stands",
-					decisions: [],
-					open_points: [],
-					steps: [],
+			},
+			agents: [
+				{
+					agent: annasAgent,
+					state: "working",
+					runner_offline: false,
+					since: "2026-12-01T10:35:00Z",
+					queued_count: 2,
+					queued_message_ids: ["msg_a", "msg_b"],
 				},
-			}),
-		});
-		await expect(panel(page).getByText("Agents: 1")).toBeVisible();
-		await expect(panel(page).getByText("Waiting on you: 1")).toBeVisible();
-		await expect(panel(page).getByText("Odd one")).toBeVisible();
-		// Links are the pull requests' and issues' one place: Progress has no row for them.
-		await expect(
-			panel(page).locator('[data-section="progress"]').getByText("acme/web-app#12"),
-		).toHaveCount(0);
-		await expect(
-			panel(page).locator('[data-section="references"] [data-reference-title]'),
-		).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`390-thread-panel-${theme}.png`) });
+			],
+			waiting_on: [asking, { ...asking, kind: "handoff", id: "hnd_1", title: "Fix CI", who: [] }],
+			references: [
+				{
+					kind: "pull_request",
+					repo: "acme/web-app",
+					number: 12,
+					url: "https://github.com/acme/web-app/pull/12",
+					label: "acme/web-app#12",
+					title: "Retry migration",
+					state: "open",
+				},
+				{
+					kind: "either",
+					repo: "acme/web-app",
+					number: 7,
+					url: "https://github.com/acme/web-app/issues/7",
+					label: "acme/web-app#7",
+					state: "unknown",
+				},
+			],
+			participants: [annasAgent, bob],
+			overview: {
+				version: 3,
+				status: "running",
+				agent_status: "running",
+				goal: "The Overview shows where the thread stands",
+				decisions: [],
+				open_points: [],
+				steps: [],
+			},
+		}),
 	});
-}
+	await expect(panel(page).getByText("Agents: 1")).toBeVisible();
+	await expect(panel(page).getByText("Waiting on you: 1")).toBeVisible();
+	await expect(panel(page).getByText("Odd one")).toBeVisible();
+	// Links are the pull requests' and issues' one place: Progress has no row for them.
+	await expect(
+		panel(page).locator('[data-section="progress"]').getByText("acme/web-app#12"),
+	).toHaveCount(0);
+	await expect(
+		panel(page).locator('[data-section="references"] [data-reference-title]'),
+	).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`390-thread-panel-${theme}.png`) }),
+	);
+});
 
 test("the head says where the thread stands, and a thread.overview_updated event updates it live (#548)", async ({
 	page,
@@ -754,33 +753,34 @@ test("the agents tag counts a lead between turns and its sub-agents, and lists t
 	await expect(popover.locator("[data-sub-agent]")).toHaveCount(2);
 });
 
-for (const theme of themes) {
-	test(`the agents popover of a lead with two sub-agents in ${theme} (#690)`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const carasAgent = {
-			type: "agent" as const,
-			id: "agt_cara",
-			handle: "cara/agent",
-			display_name: "Cara's agent",
-		};
-		await open(page, {
-			current: overviewOf("msg_root", {
-				participants: [anna, annasAgent, bob, carasAgent],
-				agents: [
-					{
-						agent: annasAgent,
-						state: "working",
-						runner_offline: false,
-						since: "2026-12-01T10:35:00Z",
-					},
-				],
-				sub_agents: subAgents,
-			}),
-		});
-		await panel(page).getByRole("button", { name: "Agents: 4 · 2 working" }).click();
-		const popover = page.getByRole("dialog", { name: "Agents in this thread" });
-		await expect(popover.getByText("Cara's agent · idle")).toBeVisible();
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`690-agents-popover-${theme}.png`) });
+test("the agents popover of a lead with two sub-agents in light, dark and high contrast (#690)", async ({
+	page,
+}) => {
+	const carasAgent = {
+		type: "agent" as const,
+		id: "agt_cara",
+		handle: "cara/agent",
+		display_name: "Cara's agent",
+	};
+	await open(page, {
+		current: overviewOf("msg_root", {
+			participants: [anna, annasAgent, bob, carasAgent],
+			agents: [
+				{
+					agent: annasAgent,
+					state: "working",
+					runner_offline: false,
+					since: "2026-12-01T10:35:00Z",
+				},
+			],
+			sub_agents: subAgents,
+		}),
 	});
-}
+	await panel(page).getByRole("button", { name: "Agents: 4 · 2 working" }).click();
+	const popover = page.getByRole("dialog", { name: "Agents in this thread" });
+	await expect(popover.getByText("Cara's agent · idle")).toBeVisible();
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`690-agents-popover-${theme}.png`) }),
+	);
+});

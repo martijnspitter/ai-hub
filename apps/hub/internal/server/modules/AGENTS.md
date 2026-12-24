@@ -56,6 +56,8 @@ or the spec disagree (property names, required = no `omitempty`, types, a JSON r
 - Domain: `kerneltest.Given(…).When(…).Then(…)` — fast, no DB.
 - App: real Postgres via `testpg.Database(t)`.
 - API: drive the real server with the generated client (`internal/server/*_test.go`).
+- A test that starts a hub uses `server.NewFrom` with what `server.LoadEmbedded` read, once per test binary. Work a
+  hub does at every start is paid by hundreds of tests: put what is the same for every hub in `server.Embedded` (#880).
 - **Direct conversations are invisible to outsiders in every operation**: `TestDirectConversationsAreInvisibleToOutsidersInEveryOperation`
   (`internal/server/visibility_walk_test.go`) walks the spec: every operation with a thread, message, conversation, channel or ask id
   (path, query or body) must answer Carol and Carol's agent exactly as for an unknown id. A new operation passes it or goes into
@@ -195,6 +197,12 @@ runs), nothing else.
   caller's catalog, then the offers (a member who linked the id, before or after it was offered, keeps their own: your own wins, and
   unlinking brings the offer back; only `hub` is refused, `invalid_manifest`); `domain.Start` ends a queued one whose extension changed version, was withdrawn or whose command was turned off
   since (`HubNow`).
+- **Who ends a run** (#848, #877): only the runner that took it (`domain.Finish`). A removed runner never does, so the reactor
+  `extensions.removed_runner_runs` (on identity's `runner.revoked`) ends its `running` runs as the hub (`domain.EndOfRemovedRunner`, same
+  `command.finished`, same card update). A reactor, not an in-tx policy: every write on an invocation locks its row, then appends; a policy
+  holds the append lock already and would deadlock with a run's own finish. A new reactor reads the log from seq 0, so it also ended what was
+  stuck before. `start_command_invocation` with a runner token checks the runner under `LockAppends` (`runner_removed`), so no start lands after
+  the removal. Anything else a removed runner must leave behind goes the same two ways.
 - **Personal**: every query is keyed by the installer (a person, or an agent's owner). Someone else's command is `command_not_found` (404), the
   same answer as for one that doesn't exist. Linking is `x-person-only`.
 - **`run_command` records `command.invoked`** (state `queued`, read model `command_invocations`) for the invoker's own agent. No inbox item, no wake:

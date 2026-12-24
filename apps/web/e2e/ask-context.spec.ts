@@ -24,6 +24,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev");
 
@@ -247,16 +248,12 @@ test.describe("an approval card whose ask is not in the inbox", () => {
 	});
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the open ask card in the ${theme} theme`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-		const item = await openInbox(page);
-		await page.evaluate((value) => {
-			document.documentElement.dataset.theme = value;
-		}, theme);
-		await item.getByRole("button", { name: "Show context" }).click();
-		const diagram = item.locator('[data-visualization="mermaid"]');
-		await expect(diagram).toHaveAttribute("data-state", "drawn");
-		await item.screenshot({ path: screenshotPath(`621-ask-context-${theme}.png`) });
-	});
-}
+test("the open ask card in light, dark and high contrast", async ({ page }) => {
+	const item = await openInbox(page);
+	await item.getByRole("button", { name: "Show context" }).click();
+	const diagram = item.locator('[data-visualization="mermaid"]');
+	await expect(diagram).toHaveAttribute("data-state", "drawn");
+	await inEachTheme(page, (theme) =>
+		item.screenshot({ path: screenshotPath(`621-ask-context-${theme}.png`) }),
+	);
+});

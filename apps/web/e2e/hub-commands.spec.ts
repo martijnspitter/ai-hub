@@ -15,6 +15,7 @@ import {
 	mockUsers,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type HubExtension = components["schemas"]["HubExtension"];
 type Command = components["schemas"]["Command"];
@@ -315,17 +316,14 @@ test.describe("a member", () => {
 });
 
 test.describe("screenshots", () => {
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the page reads in ${theme}`, async ({ page }) => {
-			await page.setViewportSize({ width: 1440, height: 900 });
-			const { stream } = await openAsAdmin(page);
-			stream.publish(turnedOff(10, "hub", "standup"));
-			await expect(page.getByRole("switch", { name: "Write my standup" })).not.toBeChecked();
-			await commandRow(page, "hub/summarize").getByText("Show prompt").click();
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`738-hub-commands-${theme}.png`) });
-		});
-	}
+	test("the page reads in light, dark and high contrast", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const { stream } = await openAsAdmin(page);
+		stream.publish(turnedOff(10, "hub", "standup"));
+		await expect(page.getByRole("switch", { name: "Write my standup" })).not.toBeChecked();
+		await commandRow(page, "hub/summarize").getByText("Show prompt").click();
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`738-hub-commands-${theme}.png`) }),
+		);
+	});
 });

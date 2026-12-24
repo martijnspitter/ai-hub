@@ -22,6 +22,7 @@ import {
 	user,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Actor = components["schemas"]["Actor"];
 type Runner = components["schemas"]["Runner"];
@@ -396,22 +397,23 @@ test("a runner shows keeping awake while its daemon holds the assertion, and off
 	await expect(runner).not.toContainText("keeping awake");
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the runner line with the keep-awake switch in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockLiveEventStream(page);
-		await mockAgentPresence(page, () => "working");
-		await mockRunners(page, [
-			{ ...laptop, presence: "working", keep_awake: true, keeping_awake: true },
-			{ ...laptop, id: "run_desk", name: "hub daemon on anna-desk", presence: "offline" },
-		]);
-		await mockThreadSessions(page, []);
-		await mockWakeGrants(page);
+test("the runner line with the keep-awake switch in light, dark and high contrast", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "working");
+	await mockRunners(page, [
+		{ ...laptop, presence: "working", keep_awake: true, keeping_awake: true },
+		{ ...laptop, id: "run_desk", name: "hub daemon on anna-desk", presence: "offline" },
+	]);
+	await mockThreadSessions(page, []);
+	await mockWakeGrants(page);
 
-		await page.goto("/sessions");
-		const runners = page.getByRole("list", { name: "Runners" });
-		await expect(runners).toContainText("keeping awake");
-		await expect(runners.getByRole("switch")).toHaveCount(2);
-		await runners.screenshot({ path: screenshotPath(`597-keep-awake-${theme}.png`) });
-	});
-}
+	await page.goto("/sessions");
+	const runners = page.getByRole("list", { name: "Runners" });
+	await expect(runners).toContainText("keeping awake");
+	await expect(runners.getByRole("switch")).toHaveCount(2);
+	await inEachTheme(page, (theme) =>
+		runners.screenshot({ path: screenshotPath(`597-keep-awake-${theme}.png`) }),
+	);
+});

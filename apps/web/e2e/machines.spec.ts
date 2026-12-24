@@ -16,6 +16,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { quietPeriod } from "./settle";
+import { inEachTheme } from "./themes";
 
 type Runner = components["schemas"]["Runner"];
 
@@ -297,20 +298,15 @@ test("while the machines load the card says so", async ({ page }) => {
 	await expect(card(page).getByText("Loading…")).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the Your machines card in ${theme}`, async ({ page }) => {
-		await openSettings(page, [
-			current,
-			{ ...outdated, id: "run_srv", name: "anna-server" },
-			{ ...current, id: "run_pc", name: "anna-desktop", presence: "offline" },
-		]);
-		await page.goto("/settings/agent");
-		await page.evaluate(
-			(value) => document.documentElement.setAttribute("data-theme", value),
-			theme,
-		);
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await expect(card(page).locator("[data-machine]")).toHaveCount(3);
-		await card(page).screenshot({ path: screenshotPath(`813-your-machines-${theme}.png`) });
-	});
-}
+test("the Your machines card in light, dark and high contrast", async ({ page }) => {
+	await openSettings(page, [
+		current,
+		{ ...outdated, id: "run_srv", name: "anna-server" },
+		{ ...current, id: "run_pc", name: "anna-desktop", presence: "offline" },
+	]);
+	await page.goto("/settings/agent");
+	await expect(card(page).locator("[data-machine]")).toHaveCount(3);
+	await inEachTheme(page, (theme) =>
+		card(page).screenshot({ path: screenshotPath(`813-your-machines-${theme}.png`) }),
+	);
+});

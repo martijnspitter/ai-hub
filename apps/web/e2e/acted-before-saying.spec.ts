@@ -29,6 +29,7 @@ import {
 	user,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type ThreadSession = components["schemas"]["ThreadSession"];
 type WorkItem = components["schemas"]["WorkItem"];
@@ -208,27 +209,30 @@ test("My agent says none acted first when none did", async ({ page }) => {
 	await expect(notes(page)).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`Work in progress and My agent with the note (${theme})`, async ({ page }) => {
-		await mockLiveEventStream(page);
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockThreadSessions(page, [acted, quiet]);
-		await mockWorkStatus(page, () => [
-			item(acted, "Fix the sync test"),
-			item(quiet, "Tidy the docs"),
-		]);
-		await page.goto("/");
-		await expect(notes(page)).toHaveText(noteText);
-		await page.screenshot({
+test("Work in progress and My agent with the note (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	await mockThreadSessions(page, [acted, quiet]);
+	await mockWorkStatus(page, () => [
+		item(acted, "Fix the sync test"),
+		item(quiet, "Tidy the docs"),
+	]);
+	await page.goto("/");
+	await expect(notes(page)).toHaveText(noteText);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({
 			path: screenshotPath(`632-acted-work-${theme}.png`),
 			fullPage: true,
-		});
+		}),
+	);
 
-		await page.goto("/agent");
-		await expect(page.getByTestId("acted-count")).toBeVisible();
-		await page.screenshot({
+	await page.goto("/agent");
+	await expect(page.getByTestId("acted-count")).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({
 			path: screenshotPath(`632-acted-agent-${theme}.png`),
 			fullPage: true,
-		});
-	});
-}
+		}),
+	);
+});

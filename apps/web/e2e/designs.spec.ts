@@ -25,12 +25,12 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 type Card = components["schemas"]["Card"];
 type DesignCardV1 = components["schemas"]["DesignCardV1"];
 
 const dev = channel("dev");
-const themes = ["light", "dark", "high-contrast"] as const;
 
 /** A `design@1` card (ADR-0039). */
 function designCard(...artifacts: DesignCardV1["artifacts"]): Card {
@@ -410,25 +410,25 @@ test.describe("the hostile design (ADR-0039, decision 4)", () => {
 	});
 });
 
-for (const theme of themes) {
-	test(`the card and the full-size view in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockDesignContent(page);
-		await mockInbox(page, []);
-		await openThread(page, [designCard(...variants)]);
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await expect(
-			frameIn(page, "Preview of C · Tabs").getByRole("heading", { name: "Uploads" }),
-		).toBeAttached();
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`786-designs-card-${theme}.png`) });
+test("the card and the full-size view in light, dark and high contrast", async ({ page }) => {
+	await mockDesignContent(page);
+	await mockInbox(page, []);
+	await openThread(page, [designCard(...variants)]);
+	await expect(
+		frameIn(page, "Preview of C · Tabs").getByRole("heading", { name: "Uploads" }),
+	).toBeAttached();
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`786-designs-card-${theme}.png`) }),
+	);
 
-		await tile(page, tabs.id).getByRole("link").click();
-		await expect(frameIn(page, "C · Tabs").getByRole("button", { name: "Finished" })).toBeVisible();
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`786-designs-viewer-${theme}.png`) });
-	});
-}
+	await tile(page, tabs.id).getByRole("link").click();
+	await expect(frameIn(page, "C · Tabs").getByRole("button", { name: "Finished" })).toBeVisible();
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`786-designs-viewer-${theme}.png`) }),
+	);
+});
 
 test.describe("on a phone", () => {
 	test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });

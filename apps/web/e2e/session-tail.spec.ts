@@ -26,6 +26,7 @@ import {
 	user,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Actor = components["schemas"]["Actor"];
 type Runner = components["schemas"]["Runner"];
@@ -218,14 +219,15 @@ test("a session of another person's agent shows no action", async ({ page }) => 
 	await expect(copy(page)).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`Work in progress with the copy action and its toast (${theme})`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockWorkStatus(page, () => [work]);
-		await page.goto("/");
-		await copy(page).click();
-		await expect(toast(page).getByText("Copied. Run it on hub daemon on anna-mbp")).toBeVisible();
+test("Work in progress with the copy action and its toast (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await mockWorkStatus(page, () => [work]);
+	await page.goto("/");
+	await copy(page).click();
+	await expect(toast(page).getByText("Copied. Run it on hub daemon on anna-mbp")).toBeVisible();
 
-		await page.screenshot({ path: screenshotPath(`413-copy-tail-${theme}.png`), fullPage: true });
-	});
-}
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`413-copy-tail-${theme}.png`), fullPage: true }),
+	);
+});

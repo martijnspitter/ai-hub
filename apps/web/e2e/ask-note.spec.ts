@@ -29,6 +29,7 @@ import {
 } from "./hub-mocks";
 import { editorIn, expectRich, mod } from "./markdown-field";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Card = components["schemas"]["Card"];
 type Ask = components["schemas"]["Ask"];
@@ -446,39 +447,35 @@ test("the answer line shows the note under the choice, as Markdown", async ({ pa
 	await expect(shown.locator("b")).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the answered card with its note, and the toast, in the ${theme} theme`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-		const { answers, card, buttons, stream } = await openCard(page);
-		await page.evaluate((value) => {
-			document.documentElement.dataset.theme = value;
-		}, theme);
-		await card.getByRole("button", { name: "Add a note" }).click();
-		await card.getByRole("textbox", { name: "Note" }).fill(note);
-		await buttons.filter({ hasText: "Approve" }).click();
-		await expect(toast(page)).toContainText("with a note");
-		await page.screenshot({ path: screenshotPath(`734-answer-toast-${theme}.png`) });
-		await page.clock.runFor(6000);
-		await expect.poll(() => answers.length).toBe(1);
-		publishAnswered(stream, note);
-		await expect(card.getByRole("blockquote", { name: "Note with the answer" })).toHaveText(note);
-		await card.screenshot({ path: screenshotPath(`734-answered-card-${theme}.png`) });
-	});
+test("the answered card with its note, and the toast, in light, dark and high contrast", async ({
+	page,
+}) => {
+	const { answers, card, buttons, stream } = await openCard(page);
+	await card.getByRole("button", { name: "Add a note" }).click();
+	await card.getByRole("textbox", { name: "Note" }).fill(note);
+	await buttons.filter({ hasText: "Approve" }).click();
+	await expect(toast(page)).toContainText("with a note");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`734-answer-toast-${theme}.png`) }),
+	);
+	await page.clock.runFor(6000);
+	await expect.poll(() => answers.length).toBe(1);
+	publishAnswered(stream, note);
+	await expect(card.getByRole("blockquote", { name: "Note with the answer" })).toHaveText(note);
+	await inEachTheme(page, (theme) =>
+		card.screenshot({ path: screenshotPath(`734-answered-card-${theme}.png`) }),
+	);
+});
 
-	test(`the note field on a card in the ${theme} theme`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-		const { card } = await openCard(page);
-		await page.evaluate((value) => {
-			document.documentElement.dataset.theme = value;
-		}, theme);
-		await card.getByRole("button", { name: "Add a note" }).click();
-		await card.getByRole("textbox", { name: "Note" }).fill(note);
-		await expect(card.getByRole("textbox", { name: "Note" })).toHaveValue(note);
-		await page.screenshot({ path: screenshotPath(`587-ask-note-${theme}.png`) });
-	});
-}
+test("the note field on a card in light, dark and high contrast", async ({ page }) => {
+	const { card } = await openCard(page);
+	await card.getByRole("button", { name: "Add a note" }).click();
+	await card.getByRole("textbox", { name: "Note" }).fill(note);
+	await expect(card.getByRole("textbox", { name: "Note" })).toHaveValue(note);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`587-ask-note-${theme}.png`) }),
+	);
+});
 
 // --- the note is the Markdown editor (ADR-0040, #820) ------------------------------------------------------------------
 // A line or two on a card: no toolbar, the keys and the typed syntax do the formatting; `↵` is a line and `⌘↵` does nothing
@@ -598,14 +595,13 @@ test.describe("on the rich field", () => {
 		expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve", note: "only **for now**" });
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the rich note field in ${theme}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			const { card } = await openCard(page);
-			await card.getByRole("button", { name: "Add a note" }).click();
-			await expectRich(card);
-			await page.keyboard.type("Approve, but keep the old endpoint **a week**.");
-			await page.screenshot({ path: screenshotPath(`820-ask-note-rich-${theme}.png`) });
-		});
-	}
+	test("the rich note field in light, dark and high contrast", async ({ page }) => {
+		const { card } = await openCard(page);
+		await card.getByRole("button", { name: "Add a note" }).click();
+		await expectRich(card);
+		await page.keyboard.type("Approve, but keep the old endpoint **a week**.");
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`820-ask-note-rich-${theme}.png`) }),
+		);
+	});
 });

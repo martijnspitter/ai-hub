@@ -26,16 +26,12 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/webembed"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 )
 
 // Phase 3, HTTP: handlers, routes and the reactor runner. Every service exists by now.
 
 func (d *deps) wireHTTP() error {
-	doc, err := apispec.Document()
-	if err != nil {
-		return err
-	}
+	doc := d.apiDoc
 	system, err := newSystemHandlers(d.instanceID, d.cfg.Dev, onboardingConfig(d.cfg, d.o), doc)
 	if err != nil {
 		return err
@@ -63,7 +59,7 @@ func (d *deps) wireHTTP() error {
 
 // reactors lists the async reactors. A new module with a reactor adds it here.
 func (d *deps) reactors() []eventstore.Reactor {
-	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher(), d.artifacts.Eraser(), d.artifacts.PullRequestVersions()})
+	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher(), d.artifacts.Eraser(), d.artifacts.PullRequestVersions(), d.extensions.RemovedRunnerRuns()})
 }
 
 // pushReactors: an inbox item that notifies a person also reaches their subscribed browsers, with a pointer and no content.

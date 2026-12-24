@@ -20,7 +20,7 @@
 
 ## 1. Today
 
-Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`, `shell.mapper.ts`), `features/chat/views/chat-nav.view.tsx`,
+Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`, `shell.mapper.ts`), `features/spaces/views/chat-nav.view.tsx`,
 `features/command-centre`, and [`actions.md`](actions.md).
 
 - **Sidebar, top to bottom:** app name + connection badge; command-centre button + `?`; **Inbox** (count); **Starred** (only when something is starred, #655: starred channels alphabetical, then starred conversations latest first; Starred is a shortcut on top, not a new home (#682): a starred space is here *and* in its own section, and a starred conversation counts towards Direct's 10; the two rows are separate for `j`/`k` and for unfolding threads); **Direct** (the 10 most recent

@@ -17,6 +17,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -264,35 +265,35 @@ test.describe("the panel toggle", () => {
 	});
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the thread header with its icons in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/channels/dev/threads/msg_root");
-		await expect(panel(page)).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`546-thread-icons-${theme}.png`) });
-		const unnamed = await pane(page)
-			.getByRole("button")
-			.evaluateAll(
-				(buttons) =>
-					buttons.filter((b) => !b.getAttribute("aria-label") && !(b.textContent ?? "").trim())
-						.length,
-			);
-		expect(unnamed).toBe(0);
-	});
-}
+test("the thread header with its icons in light, dark and high contrast", async ({ page }) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(panel(page)).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`546-thread-icons-${theme}.png`) }),
+	);
+	const unnamed = await pane(page)
+		.getByRole("button")
+		.evaluateAll(
+			(buttons) =>
+				buttons.filter((b) => !b.getAttribute("aria-label") && !(b.textContent ?? "").trim())
+					.length,
+		);
+	expect(unnamed).toBe(0);
+});
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the Overview's own hide icon, and the header's show icon once hidden, in ${theme} (#605)`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await page.goto("/channels/dev/threads/msg_root");
-		await expect(panel(page).getByRole("button", { name: "Hide the Overview" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`605-overview-hide-${theme}.png`) });
-		await panel(page).getByRole("button", { name: "Hide the Overview" }).click();
-		await expect(pane(page).getByRole("button", { name: "Show the Overview" })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`605-header-show-${theme}.png`) });
-	});
-}
+test("the Overview's own hide icon, and the header's show icon once hidden, in light, dark and high contrast (#605)", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(panel(page).getByRole("button", { name: "Hide the Overview" })).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`605-overview-hide-${theme}.png`) }),
+	);
+	await panel(page).getByRole("button", { name: "Hide the Overview" }).click();
+	await expect(pane(page).getByRole("button", { name: "Show the Overview" })).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`605-header-show-${theme}.png`) }),
+	);
+});

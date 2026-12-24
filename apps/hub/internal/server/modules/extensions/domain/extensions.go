@@ -34,6 +34,9 @@ const (
 	StateFailed  = "failed"
 )
 
+// ReasonRunnerRemoved is how a run ends whose runner was removed: it never comes back to end it itself (#877).
+const ReasonRunnerRemoved = "the runner that ran this was removed; run it again"
+
 // MaxReasonRunes bounds the reason a failed invocation carries.
 const MaxReasonRunes = 300
 
@@ -156,6 +159,8 @@ var (
 		"Send state done, or failed with a short reason.")
 	ErrInvocationOfAnotherRunner = kernel.Forbidden("invocation_of_another_runner", "another runner took this invocation, and only that runner ends it",
 		"Each daemon ends the invocations it took itself; see CommandInvocation.runner_id.")
+	ErrRunnerRemoved = kernel.Forbidden("runner_removed", "this runner was removed, so it takes no more invocations",
+		"Register the machine again with hub daemon login; a queued invocation waits for another runner of the agent.")
 	ErrTooManyExtensions = kernel.Conflict("too_many_extensions", "you have linked 20 extensions already",
 		"Unlink one you don't use (hub extension unlink <id>) before linking another.")
 	ErrExtensionNotFound = kernel.NotFound("extension_not_found", "no such extension linked by you",
@@ -381,4 +386,23 @@ func Finish(inv Invocation, runnerID, state, reason string) ([]kernel.Event, err
 		reason = string(r[:MaxReasonRunes-1]) + "…"
 	}
 	return []kernel.Event{CommandFinished{InvocationID: inv.ID, AgentID: inv.AgentID, State: state, Reason: reason, ThreadID: inv.ThreadID}}, nil
+}
+
+// CheckTaker refuses a runner that was removed, so it takes nothing that nobody would end (EndOfRemovedRunner ran or will).
+func CheckTaker(runnerRemoved bool) error {
+	if runnerRemoved {
+		return ErrRunnerRemoved
+	}
+	return nil
+}
+
+// EndOfRemovedRunner decides what the removal of runnerID means for an invocation: a running one that runner took ends failed
+// (ReasonRunnerRemoved), by the same decision as any end (Finish). Anything else is left: a queued one waits for another runner,
+// a run another runner took is that runner's to end (#848), and one that ended stays as it ended, so deciding twice ends once.
+// A run taken with a token of no runner isn't a removed runner's.
+func EndOfRemovedRunner(inv Invocation, runnerID string) ([]kernel.Event, error) {
+	if runnerID == "" || inv.RunnerID != runnerID || inv.State != StateRunning {
+		return nil, nil
+	}
+	return Finish(inv, runnerID, StateFailed, ReasonRunnerRemoved)
 }

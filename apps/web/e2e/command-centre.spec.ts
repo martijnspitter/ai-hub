@@ -22,6 +22,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { quietPeriod } from "./settle";
+import { inEachTheme } from "./themes";
 
 type Ask = components["schemas"]["Ask"];
 type InboxItem = components["schemas"]["InboxItem"];
@@ -166,21 +167,19 @@ test("in the inbox the first section is Inbox, with the selected item's actions 
 	expect((await headingsOf(page))[0]).toBe("Inbox");
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the command centre is wider than tall, ${theme} (#666)`, async ({ page }) => {
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await open(page, "/channels/dev/threads/msg_root");
-		await page.evaluate(
-			(value) => document.documentElement.setAttribute("data-theme", value),
-			theme,
-		);
-		await openPalette(page);
-		const size = await palette(page).boundingBox();
-		expect(size).not.toBeNull();
-		expect((size?.width ?? 0) / (size?.height ?? 1)).toBeGreaterThanOrEqual(1.5);
-		await page.screenshot({ path: screenshotPath(`666-command-centre-${theme}.png`) });
-	});
-}
+test("the command centre is wider than tall, light, dark and high contrast (#666)", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await open(page, "/channels/dev/threads/msg_root");
+	await openPalette(page);
+	const size = await palette(page).boundingBox();
+	expect(size).not.toBeNull();
+	expect((size?.width ?? 0) / (size?.height ?? 1)).toBeGreaterThanOrEqual(1.5);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`666-command-centre-${theme}.png`) }),
+	);
+});
 
 test("typing makes one flat list without subheadings; each row's hint says its group", async ({
 	page,

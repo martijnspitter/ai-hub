@@ -24,9 +24,9 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone, quietPeriod } from "./settle";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev");
-const themes = ["light", "dark", "high-contrast"] as const;
 
 const small = "art_fixture_small_2";
 const large = "art_fixture_large";
@@ -386,28 +386,32 @@ test("the keyboard help lists the diff's keys", async ({ page }) => {
 	await expect(help).toContainText("Mark the file as viewed, or not");
 });
 
-for (const theme of themes) {
-	test(`${theme}: the panel and the page, for the reviewer's eyes`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await openThread(page, "?panel=diff%3Aart_fixture_small_2");
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await expect(panel(page)).toBeVisible();
-		await highlighted(page);
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`diff-panel-${theme}.png`) });
+test("light, dark and high contrast: the panel and the page, for the reviewer's eyes", async ({
+	page,
+}) => {
+	await openThread(page, "?panel=diff%3Aart_fixture_small_2");
+	await expect(panel(page)).toBeVisible();
+	await highlighted(page);
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`diff-panel-${theme}.png`) }),
+	);
 
-		await page.goto(pageUrl(small, "?file=src%2Fjobs%2Fexport-job.ts&mode=split"));
-		await expect(stream(page)).toBeVisible();
-		await highlighted(page);
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`diff-page-split-${theme}.png`) });
-		await page.goto(pageUrl(small, "?file=src%2Fjobs%2Fexport-job.ts"));
-		await expect(stream(page)).toBeVisible();
-		await highlighted(page);
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`diff-page-${theme}.png`) });
-	});
-}
+	await page.goto(pageUrl(small, "?file=src%2Fjobs%2Fexport-job.ts&mode=split"));
+	await expect(stream(page)).toBeVisible();
+	await highlighted(page);
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`diff-page-split-${theme}.png`) }),
+	);
+	await page.goto(pageUrl(small, "?file=src%2Fjobs%2Fexport-job.ts"));
+	await expect(stream(page)).toBeVisible();
+	await highlighted(page);
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`diff-page-${theme}.png`) }),
+	);
+});
 
 test.describe("on a phone", () => {
 	test.use({

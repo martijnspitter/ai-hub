@@ -31,6 +31,7 @@ import { diffCodeFeature } from "@/features/diff-code";
 import { diffComparisonsFeature } from "@/features/diff-comparisons";
 import { diffsFeature } from "@/features/diffs";
 import { diffsSpecimensFeature } from "@/features/diffs-specimens";
+import { directConversationsFeature } from "@/features/direct-conversations";
 import { extensionsFeature } from "@/features/extensions";
 import { handoffsFeature } from "@/features/handoffs";
 import { hubCommandsFeature } from "@/features/hub-commands";
@@ -39,6 +40,7 @@ import { machinesFeature } from "@/features/machines";
 import { machinesSpecimensFeature } from "@/features/machines-specimens";
 import { markdownEditorSpecimensFeature } from "@/features/markdown-editor-specimens";
 import { membersFeature } from "@/features/members";
+import { messagesFeature } from "@/features/messages";
 import { newThreadFeature } from "@/features/new-thread";
 import { newThreadSpecimensFeature } from "@/features/new-thread-specimens";
 import { noticesFeature } from "@/features/notices";
@@ -62,12 +64,14 @@ import { serverInfoFeature } from "@/features/server-info";
 import { sessionFeature } from "@/features/session";
 import { settingsFeature } from "@/features/settings";
 import { shellFeature } from "@/features/shell";
+import { spacesFeature } from "@/features/spaces";
 import { splitButtonSpecimensFeature } from "@/features/split-button-specimens";
 import { starsFeature } from "@/features/stars";
 import { swarmsFeature } from "@/features/swarms";
 import { themeFeature } from "@/features/theme";
 import { threadLifecycleFeature } from "@/features/thread-lifecycle";
 import { threadOverviewFeature } from "@/features/thread-overview";
+import { threadsFeature } from "@/features/threads";
 import { usageFeature } from "@/features/usage";
 import { visualizationFeature } from "@/features/visualization";
 import { workFeature } from "@/features/work";
@@ -107,6 +111,11 @@ export const features = [
 	addressedFeature,
 	addressedSpecimensFeature,
 	composerFeature,
+	// The conversation actions, then the spaces', messages', threads' and chat's: the order the command centre lists them in.
+	directConversationsFeature,
+	spacesFeature,
+	messagesFeature,
+	threadsFeature,
 	chatFeature,
 	commandResultsFeature,
 	newThreadFeature,
