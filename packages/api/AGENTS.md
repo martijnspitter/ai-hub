@@ -120,7 +120,7 @@ The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCa
 1. Add its schema with `x-card`, limits and `examples`, and list it in the `anyOf` of `CardInput.data` and `Card.data`.
 2. Add its entry to `apps/hub/internal/shared/cards` (`catalog`: the schema name, a check that mirrors the schema and refuses control
    characters, and its text version). `TestCatalogMatchesTheSpec` fails until spec and catalog agree.
-3. Add its component in the web (`shared/ui`, picked by `type@version` in `features/chat/views/card.view.tsx`);
+3. Add its component in the web (`shared/ui`, picked by `type@version` in `features/cards/views/card.view.tsx`);
    other clients print `text`, which the hub renders.
 - `command_result@1` (ADR-0026 amendment 1) is made of **elements** from a second catalog (`CommandResultElement`, a `oneOf` by
   `kind`; `shared/cards/elements.go`). A new element is the same three steps: its schema in the `oneOf` and the
