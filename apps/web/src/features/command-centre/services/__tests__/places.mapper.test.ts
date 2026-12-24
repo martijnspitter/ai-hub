@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Actor } from "@/features/channels";
-import type { ChatMe, DirectConversation } from "@/features/chat";
+import type { ChatMe, DirectConversation } from "@/features/direct-conversations";
 import { toPlaces } from "../places.mapper";
 
 const actor = (type: Actor["type"], id: string, handle: string, name: string): Actor => ({

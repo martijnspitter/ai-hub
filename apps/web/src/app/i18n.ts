@@ -26,6 +26,7 @@ import { en as diffCode } from "@/features/diff-code/i18n/en";
 import { en as diffComparisons } from "@/features/diff-comparisons/i18n/en";
 import { en as diffs } from "@/features/diffs/i18n/en";
 import { en as diffsSpecimens } from "@/features/diffs-specimens/i18n/en";
+import { en as directConversations } from "@/features/direct-conversations/i18n/en";
 import { en as extensions } from "@/features/extensions/i18n/en";
 import { en as handoffs } from "@/features/handoffs/i18n/en";
 import { en as hubCommands } from "@/features/hub-commands/i18n/en";
@@ -34,6 +35,7 @@ import { en as machines } from "@/features/machines/i18n/en";
 import { en as machinesSpecimens } from "@/features/machines-specimens/i18n/en";
 import { en as markdownEditorSpecimens } from "@/features/markdown-editor-specimens/i18n/en";
 import { en as members } from "@/features/members/i18n/en";
+import { en as messages } from "@/features/messages/i18n/en";
 import { en as newThread } from "@/features/new-thread/i18n/en";
 import { en as newThreadSpecimens } from "@/features/new-thread-specimens/i18n/en";
 import { en as notices } from "@/features/notices/i18n/en";
@@ -57,12 +59,14 @@ import { en as serverInfo } from "@/features/server-info/i18n/en";
 import { en as session } from "@/features/session/i18n/en";
 import { en as settings } from "@/features/settings/i18n/en";
 import { en as shell } from "@/features/shell/i18n/en";
+import { en as spaces } from "@/features/spaces/i18n/en";
 import { en as splitButtonSpecimens } from "@/features/split-button-specimens/i18n/en";
 import { en as stars } from "@/features/stars/i18n/en";
 import { en as swarms } from "@/features/swarms/i18n/en";
 import { en as theme } from "@/features/theme/i18n/en";
 import { en as threadLifecycle } from "@/features/thread-lifecycle/i18n/en";
 import { en as threadOverview } from "@/features/thread-overview/i18n/en";
+import { en as threads } from "@/features/threads/i18n/en";
 import { en as usage } from "@/features/usage/i18n/en";
 import { en as visualization } from "@/features/visualization/i18n/en";
 import { en as work } from "@/features/work/i18n/en";
@@ -80,6 +84,10 @@ export const translations = mergeTranslations(
 	channels,
 	channelThreads,
 	chat,
+	directConversations,
+	spaces,
+	messages,
+	threads,
 	composer,
 	commandCentre,
 	commandResults,

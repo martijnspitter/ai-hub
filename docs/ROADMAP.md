@@ -328,7 +328,7 @@ says the grip is back.
     web feature, `features/extensions`. An argument refusal names its argument in the problem's `errors` (`/args/<id>`, #680, **done**;
     API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
-    and a command without a thread; a runner removed for good still leaves its runs `running`. A daemon that crashed mid-run no longer does (#848, API 0.4.44): the next daemon of that runner ends it `failed`, and the card offers Run again.
+    and a command without a thread; A daemon that crashed mid-run no longer leaves its run `running` (#848, API 0.4.44): the next daemon of that runner ends it `failed`, and the card offers Run again. Neither does a removed runner (#877, **done**): the hub ends the runs it took `failed` ("the runner that ran this was removed; run it again"), those of runners removed before the upgrade too.
   - **Default commands for everyone (#737, ADR-0038 amendment 1 slice 1, **done**; API 0.4.25, migration 00076):** `hub-server`
     embeds the hub extension `hub` (`packages/hub-commands`, copied by `make assets`): nine read-only prompt commands (`gate`, `standup`,
     `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`; since, a tenth, `show-me-branch`, for a branch with
@@ -572,6 +572,10 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
 - **Done:** the composer moved out of `features/chat` into `features/composer` (#846, round 20), before #820's Markdown editor
   replaces its textarea: views, use case, drafts, `@` and `/` suggestions, `people`, copy and tests; `features/chat` went from
   5860 to 4977 lines (its size-budget exception is lowered to that, and the next split is #854). No behaviour or copy changed.
+- **Done:** `features/chat` is split by concern (#854, round 21): `chat` is the page of a channel or direct conversation, with
+  new features `threads` (the open thread), `messages` (showing and sending a message), `spaces` (the sidebar, the command
+  centre's views of channels and direct conversations, `useSpace`) and `direct-conversations` (their projection and who you
+  are). The one big use case is several. All fit the size budget, so `FEATURE_EXCEPTIONS` is empty. No behaviour or copy changed.
 - **Done:** `MarkdownEditor` in `shared/ui` (#820, ADR-0040, build PR 1 of 3, round 20): the textarea first and a rich editor (Milkdown, a lazy
   chunk) swapped in while the field is empty or out of focus, one shared Markdown pipeline with the renderer, the serializer rules and their
   corpus, the paste rule for logs, the toolbar and link bar, the workshop specimens and the design-language section. No caller yet: the composer
@@ -580,8 +584,9 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
   `⇧↵`, `@`, `/`, drafts, Send and Send later keep working on the new field; the `composer.*` format actions (bold, italic, code,
   strike, link, lists, block quote, code block) are one `FormatDraftCommand` behind a composer editor adapter, in `⌘K` and `?`. Merged on the owner's go before the real-device pass (Dec 21): the pass runs on the release, on the shared hub.
 - **Done:** the other Markdown fields on `MarkdownEditor` (#820, ADR-0040, build PR 3 of 3, round 20): New thread's first message, Send later's edit, the ask note and the handoff request,
-  with `↵` a line and `⌘↵` submitting (as before), their length limits, their focus and a toolbar where there is room. What is left of #820 is its dogfood line: the owner writes a list, a code
-  block and a link without typing syntax on the shared hub after a release.
+  with `↵` a line and `⌘↵` submitting (as before), their length limits, their focus and a toolbar where there is room. Released in
+  v0.1.2; the owner wrote with it on the shared hub (Dec 22), which closed #820. The phone checklist on #820 was not run: if typing on a
+  phone goes wrong, the fallback is the textarea with the toolbar on phones.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

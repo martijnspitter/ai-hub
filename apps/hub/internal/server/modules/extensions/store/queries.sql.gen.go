@@ -689,6 +689,36 @@ func (q *Queries) MarkInvocationStarted(ctx context.Context, arg MarkInvocationS
 	return err
 }
 
+const runningInvocationsOfRunner = `-- name: RunningInvocationsOfRunner :many
+SELECT id FROM command_invocations WHERE agent_id = $1 AND state = 'running' AND runner_id = $2::text ORDER BY created_at, id
+`
+
+type RunningInvocationsOfRunnerParams struct {
+	AgentID  string
+	RunnerID string
+}
+
+// What a removed runner leaves running (#877): the hub ends these.
+func (q *Queries) RunningInvocationsOfRunner(ctx context.Context, arg RunningInvocationsOfRunnerParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, runningInvocationsOfRunner, arg.AgentID, arg.RunnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setInvocationResult = `-- name: SetInvocationResult :exec
 UPDATE command_invocations SET result_message_id = $2 WHERE id = $1
 `

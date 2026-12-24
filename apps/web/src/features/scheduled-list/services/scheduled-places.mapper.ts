@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { type Channel, type ThreadSummary, toThreadTitle } from "@/features/channels";
-import { type ChatMe, conversationLabel, type DirectConversation } from "@/features/chat";
+import type { ChatMe, DirectConversation } from "@/features/direct-conversations";
+import { conversationLabel } from "@/features/direct-conversations";
 import type { ScheduledMessage } from "@/features/scheduled-messages";
 
 /** Where a scheduled message goes, as the list says it. */

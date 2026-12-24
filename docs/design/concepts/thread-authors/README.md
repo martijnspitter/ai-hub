@@ -95,7 +95,7 @@ If the owner prefers zero new tokens and the least change, **C** is the fallback
 ## What D costs to build
 
 - **Tokens:** `surface-person` in `tokens.json` for the light, dark and high-contrast themes, regenerated with `make gen-tokens`; add ink and muted ≥ 4.5 on it to the generator tests.
-- **Views:** `features/chat` `AuthorView` / message block: a `data-kind` (person, me, agent, hub) from `author.mapper.ts` (which already decides the kind), with the tint on person and me, and the indent, hexagon size (20px) and header weight on agent and hub. The high-contrast outline goes in the same style.
+- **Views:** `features/messages` `AuthorView` / message block: a `data-kind` (person, me, agent, hub) from `author.mapper.ts` (which already decides the kind), with the tint on person and me, and the indent, hexagon size (20px) and header weight on agent and hub. The high-contrast outline goes in the same style.
 - **Other places that show authored blocks:** the inbox preview and the narrow-screen thread (indent 22px should become 12px there) need a check; the composer, the panel and the directory are unchanged.
 - **Tests:** a Playwright screenshot check per theme (the existing unit-colour check stays) and a Vitest case that the mapper exposes the kind. No API or domain change; no migration.
 - **Size:** one small slice, about a day: one token, one component's styles, tests.

@@ -197,6 +197,15 @@ func (TxActors) HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) 
 	return store.New(tx).AgentHasOnlineRunner(ctx, agentID)
 }
 
+// RunnerRemoved reports whether the runner was revoked, read through tx: a command start checks it under the append lock (#877).
+func (TxActors) RunnerRemoved(ctx context.Context, tx pgx.Tx, runnerID string) (bool, error) {
+	r, err := store.New(tx).RunnerByID(ctx, runnerID)
+	if err != nil {
+		return false, err
+	}
+	return r.RevokedAt != nil, nil
+}
+
 // TxRepos answers whether a repo is on the org's list through a transaction (messaging's channels and threads, #291).
 type TxRepos struct{}
 

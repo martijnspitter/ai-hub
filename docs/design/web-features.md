@@ -34,14 +34,6 @@ Reference event projection of spaces (channels and direct conversations), thread
   nothing and take `open` ("run a command, then open the result").
 - `toThreadTitle` and `toStateLabel` (a thread's title and its "Closed"/"Archived" mark) live here; the sidebar's thread rows (`channel-threads`) and
   the lists share them.
-- The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; a shortcut, not a move: #682, the spaces stay in their own sections too),
-  then direct conversations (10 most recent, starred or not, plus unread, open: `directNavEntries`) and every channel you are in. A Starred copy has its own row key
-  (`NavEntryViewModel.rowKey`, `starred:<spaceId>`) for the `j`/`k` selection and for the fold of its threads (`UiPrefs.unfolded`, `starredRowPrefix`), so unfolding or selecting one never touches the other; star and active mark show on both. `j`/`k` run Starred, Direct, Channels;
-  `⌘K` offers `sidebar.toggleStar` ("Star or unstar this space") in a channel or conversation (the open space is published by `useSpaceStar`).
-  Stars are the hub's (see `stars`); folds stay in this browser (`UiPrefs`).
-  "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
-  All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
-  `/direct` and `/channels` redirect home.
 - A thread has a `state` (`open`, `closed`, `archived`) kept by `thread.closed|reopened|archived|unarchived` (a reply to an
   archived thread arrives as `unarchived` then `reopened`). `nothingOpen` is the hub's suggestion, withdrawn by a reply. Reopen
   predicts nothing (closing and archiving are the `thread-lifecycle` feature); `thread.leave` is `Esc`. Lists use `selectLiveThreadsInChannel`; "Archived" is `?archived=true`
@@ -82,19 +74,57 @@ projection. The fold is `UiPrefs.unfolded` (per channel, per browser; the local 
 the `sidebar-row` context exists only while focus is in the sidebar, then `j`/`k`/`↵`, `sidebar.*`, win over the list's).
 
 ## chat
-Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a
-compact thread list. Cards a message carries are drawn by the `cards` feature (`CardView`, `toCardViewModels`; the thread's rows come from `toEventRuns`, the hub's event lines apart and folded when many, #636); `ThreadReferenceStatesView` (thread-overview) wraps the thread's messages so a link to a pull request or issue the hub knows shows as one reference tag with its state and CI (#729); chat passes it the context (who is looking, a pending answer) and the approval handlers. A message with `answers`
-(`asks`' `toAnswerLine` and `AnswerLineView`, moved there from chat in #752) shows "↳ answer to <question>: <label>" and links to the question (`?message=`); deleting the question
-empties `question` on its answers. The answer's `note` (#406) shows under the choice as Markdown. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the real link). A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
+The page of a channel or direct conversation (`ChatView`): with no thread open its timeline (`useTimeline`: top-level messages oldest first,
+messages on their way, the header with its actions, and in a direct conversation the composer), with one open the `threads` feature's
+`OpenThreadView`. A thread in a timeline opens by clicking anywhere on its row (`Selectable` `onOpen`, #552; the "N replies" link stays the
+real link), `j`/`k`/`↵` move through the rows. `channel.toggleArchived` switches the channel's "Archived" filter.
+
+## threads
+The open thread (`OpenThreadView`, `useOpenThread`): it fills the page beside a compact list of the space's threads (`[` hides it) and opens
+scrolled to `?message=<id>` (`FollowScroll` `focusId`). `ThreadReferenceStatesView` (thread-overview) wraps the thread's messages so a link to a
+pull request or issue the hub knows shows as one reference tag with its state and CI (#729); the thread's rows come from `cards`' `toEventRuns`
+(the hub's event lines apart and folded when many, #636). Actions: `thread.leave|next|previous|first|last|overview|toggleList`; an open thread
+you are looking at is marked read (`useThreadActions`, #238).
+
+## messages
+Showing and sending a message. `MessageView` draws it with its author (`author.mapper.ts`, #160), reactions and cards: the `cards` feature
+draws those (`CardView`, `toCardViewModels`), and `useApprovalCards` passes it who is looking, a pending answer and the approval handlers. A message
+with `answers` (`asks`' `toAnswerLine` and `AnswerLineView`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`);
+deleting the question empties `question` on its answers. The answer's `note` (#406) shows under the choice as Markdown.
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
 `shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
 `code-highlighter.ts`, css-variables theme over `--color-code-*`). A drawn diagram or chart has an expand button
 (`visualization.expand`, `shift+f` on the block under the pointer or focus): see `visualization`.
-A new thread in a direct conversation carries `addressed` (the handles of the agents it is for) when its composer shows chips: see `addressed`. The autocomplete list under the composer is `shared/ui/suggestions-list.tsx`. The composer under a thread or a conversation is `composer`'s `ComposerView` (moved out of chat in #846); chat passes it where the message goes (`target`), the space and thread, the label, where it is (`where`) and `startConversation`, how the first message to your own agent starts that conversation (the chat owns conversations, so the composer asks it).
+Sending is `message.send` (`post_message`, `post_direct_message`, `reply_to_thread`; optimistic `messageSending`, confirmed by
+`message.posted`), a refused one stays with "Retry" and "Discard" (`usePendingSends`, `message.discard`). A new thread in a direct
+conversation carries `addressed` (the handles of the agents it is for) when its composer shows chips: see `addressed`. The composer under
+a thread or a conversation is `composer`'s `ComposerView` (#846); the page passes it where the message goes (`target`), the space and thread,
+the label, where it is (`where`) and `startConversation`, how the first message to your own agent starts that conversation (`useSpace`).
+
+## spaces
+How you get to a space, and what a page of one reads about it (`useSpace`: its name, where a message goes, its threads and the older ones;
+`SpaceLinkView`, `spacePath`).
+- The sidebar lists starred spaces first (`starredNavEntries`, #655: channels, then conversations; a shortcut, not a move: #682, the spaces stay in their own sections too),
+  then direct conversations (10 most recent, starred or not, plus unread, open: `directNavEntries`) and every channel you are in. A Starred copy has its own row key
+  (`NavEntryViewModel.rowKey`, `starred:<spaceId>`) for the `j`/`k` selection and for the fold of its threads (`UiPrefs.unfolded`, `starredRowPrefix`), so unfolding or selecting one never touches the other; star and active mark show on both. `j`/`k` run Starred, Direct, Channels;
+  `⌘K` offers `sidebar.toggleStar` ("Star or unstar this space") in a channel or conversation (the open space is published by `useSpaceStar`).
+  Stars are the hub's (see `stars`); folds stay in this browser (`UiPrefs`).
+  "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
+  All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
+  `/direct` and `/channels` redirect home.
+
+The sidebar (`ChatNavView`, `MeNavView`) and the command centre's views of channels (`chat.channels`) and of people and agents (`chat.direct`,
+reading `composer`'s `people`) live here.
+
+## direct-conversations
+Your direct conversations and who you are and act as: the projection (`list_direct_conversations`, `direct_conversation.created|participant_added`,
+`message.posted` for the order; `useConversationsRepository`, `useChatMeRepository`, `conversationLabel`, which the command centre, search and the
+scheduled list read). Actions `conversation.new` (`g d`), `conversation.start` (`create_direct_conversation`) and `conversation.loadOlderThreads`
+(`list_direct_conversation_threads`).
 
 ## composer
-Writing a message (moved out of `chat` in #846, behaviour unchanged). `ComposerView` is the always-visible composer under a conversation or an open thread, and `chat` is its only caller, through `index.ts`: `enter` sends, `shift+enter` adds a line, `@` suggests people and agents (`suggest`, over the `people` projection and `profiles`' mentionable agents), `/` at the start suggests the extensions' commands (`useSlashCommands`), the split Send button's menu holds Send later (`scheduled-messages`), the "For Anna's agent" chip is `addressed`'s, and a quiet line says when the reply answers an open text ask (#271, `message.toggleAnswer`, `mod+alt+a`). **The input is one view**, `ComposerInputView`, on `MarkdownEditor` (#820, ADR-0040, PR 2): the draft's `text` is the Markdown string, the field is the suggestions' combobox (the `aria` prop), the toolbar is on, and it grows to about twelve lines. The editor tells the composer the text before the caret in its block (`onCaretText`: `before` and `atStart` in the draft, which is all `@` and `/` read; `/` only in the first block), a picked suggestion is `CompleteMentionCommand` (the editor replaces what was typed and reports the new text), and the open suggestions take the arrows, `↵`, `Tab` and `Esc` first (`onKeyDownCapture`). `⌘⇧↵` (Send later) is run by the composer itself, since a ProseMirror view keeps every `↵` from the page. **The editor adapter** (`adapters/composer-editor.adapter.ts`, by view scope) is the only layer that touches the mounted editor's handle; the view hands the handle over through `useComposerEditor` (`attach_composer_editor`). Actions: the nine **format actions** `composer.bold`, `italic`, `code`, `strike`, `link`, `bulletList`, `orderedList`, `blockquote` (the block quote; `composer.quote` is the other, below) and `codeBlock` (`⌘B` `⌘I` `⌘E` `⌘⇧X` `⌘⇧K` `⌘⌥L` `⌘⌥O` `⌘⌥Q` `⌘⌥C`, while typing in the composer), each one `FormatDraftCommand({ scope, kind })`: the key, the toolbar's button and `⌘K` run the same command, and the editor stops the key it handles so the binding does not run twice. `composer.mention` ("Add someone" in the thread panel) and `composer.quote` (#752) append to the published draft through `append_to_draft`, `message.toggleAnswer` changes it; the composer publishes the `composer` context (and `composer-ask`) with its draft `scope`. Sending runs `chat`'s `message.send` through `IActionService` with the context `toSendContext` builds (also used by chat's retry), after marking the space's inbox items done. **State:** `drafts` (what is typed, by the composer's view scope; local commands `change_draft`, `restore_draft`, `append_to_draft` (it also puts the caret in the field); a draft holds `before` and `atStart` instead of a caret offset; kept per tab in session storage under `composer:<space>:<thread|new>`, #284), `people` (everyone in the org for `@`: `list_users`, kept live by `user.joined`; chat's "start a direct conversation" view reads it too, through `usePeopleRepository` and `ListUsersCommand`) and `composerMe` (who you act as and your agent's handle, seeded from the bootstrap, follows a rename, #402; the composer keeps its own like `new-thread` does, so it never imports `chat`). Operation: `list_users`. Events: `user.joined`. Public surface: `ComposerView`, `ComposerProps`, `toSendContext`, `SendTarget`, `Person`, `usePeopleRepository`, `ListUsersCommand`, `composerFeature`.
+Writing a message (moved out of `chat` in #846, behaviour unchanged). `ComposerView` is the always-visible composer under a conversation or an open thread, and `chat` and `threads` call it, through `index.ts`: `enter` sends, `shift+enter` adds a line, `@` suggests people and agents (`suggest`, over the `people` projection and `profiles`' mentionable agents), `/` at the start suggests the extensions' commands (`useSlashCommands`), the split Send button's menu holds Send later (`scheduled-messages`), the "For Anna's agent" chip is `addressed`'s, and a quiet line says when the reply answers an open text ask (#271, `message.toggleAnswer`, `mod+alt+a`). **The input is one view**, `ComposerInputView`, on `MarkdownEditor` (#820, ADR-0040, PR 2): the draft's `text` is the Markdown string, the field is the suggestions' combobox (the `aria` prop), the toolbar is on, and it grows to about twelve lines. The editor tells the composer the text before the caret in its block (`onCaretText`: `before` and `atStart` in the draft, which is all `@` and `/` read; `/` only in the first block), a picked suggestion is `CompleteMentionCommand` (the editor replaces what was typed and reports the new text), and the open suggestions take the arrows, `↵`, `Tab` and `Esc` first (`onKeyDownCapture`). `⌘⇧↵` (Send later) is run by the composer itself, since a ProseMirror view keeps every `↵` from the page. **The editor adapter** (`adapters/composer-editor.adapter.ts`, by view scope) is the only layer that touches the mounted editor's handle; the view hands the handle over through `useComposerEditor` (`attach_composer_editor`). Actions: the nine **format actions** `composer.bold`, `italic`, `code`, `strike`, `link`, `bulletList`, `orderedList`, `blockquote` (the block quote; `composer.quote` is the other, below) and `codeBlock` (`⌘B` `⌘I` `⌘E` `⌘⇧X` `⌘⇧K` `⌘⌥L` `⌘⌥O` `⌘⌥Q` `⌘⌥C`, while typing in the composer), each one `FormatDraftCommand({ scope, kind })`: the key, the toolbar's button and `⌘K` run the same command, and the editor stops the key it handles so the binding does not run twice. `composer.mention` ("Add someone" in the thread panel) and `composer.quote` (#752) append to the published draft through `append_to_draft`, `message.toggleAnswer` changes it; the composer publishes the `composer` context (and `composer-ask`) with its draft `scope`. Sending runs `messages`' `message.send` through `IActionService` with the context `toSendContext` builds (also used by `messages`' retry), after marking the space's inbox items done. **State:** `drafts` (what is typed, by the composer's view scope; local commands `change_draft`, `restore_draft`, `append_to_draft` (it also puts the caret in the field); a draft holds `before` and `atStart` instead of a caret offset; kept per tab in session storage under `composer:<space>:<thread|new>`, #284), `people` (everyone in the org for `@`: `list_users`, kept live by `user.joined`; `spaces`' "start a direct conversation" view reads it too, through `usePeopleRepository` and `ListUsersCommand`) and `composerMe` (who you act as and your agent's handle, seeded from the bootstrap, follows a rename, #402; the composer keeps its own like `new-thread` does, so it never imports the pages). Operation: `list_users`. Events: `user.joined`. Public surface: `ComposerView`, `ComposerProps`, `toSendContext`, `SendTarget`, `Person`, `usePeopleRepository`, `ListUsersCommand`, `composerFeature`.
 
 ## addressed
 Who a direct conversation's messages are for (#833). An agent counts as its owner in a direct conversation (ADR-0008), so a person who opens a conversation through `anna/agent` (the "message" action, `create_direct_conversation`) lands in the conversation with Anna, and a message there does not wake her agent unless it names it. The feature's settler (`addressedSettlers`, on `create_direct_conversation`) notes the agent handles the conversation was opened with, by conversation id (`addressed` slice), and the composer of a new thread there (`useAddressed`, called by `composer`'s `useComposer`; a reply, a channel and the conversation with your own agent have none) shows a removable chip "For Anna's agent" above the input (`AddressedChipsView`, on `shared/ui/removable-chip.tsx`). While it is there every message, and every scheduled one, sends `addressed: [anna/agent]` (`post_direct_message`; a failed message keeps it for the retry); removing the chip (`change_addressed`) makes the messages go to Anna only, and opening the conversation through her agent again brings it back. The chip is kept for the tab like a draft (`keep_addressed` writes, `restore_addressed` reads, session storage under the conversation, `adapters/addressed-storage.adapter.ts`). Typing `@anna/agent` keeps working as a mention. Operations: `create_direct_conversation`, `post_direct_message`. The specimens are their own feature, `addressed-specimens` (the chip alone, with several agents, on a phone; three themes).
@@ -103,7 +133,7 @@ Who a direct conversation's messages are for (#833). An agent counts as its owne
 Closing and archiving a thread (#287, #545, #584). Operations `close_thread`, `archive_thread` (both with `open_asks`), events
 `thread.closed|archived` (the thread's state itself is the channels projection; this feature only ends a pending question).
 Actions: `thread.close` (`x`) and `thread.archive` (`shift+e`) on the open thread (`thread` context), `thread.closeSelected` and
-`thread.archiveSelected` on the thread selected in a channel's list (`thread-row` context, published by the chat's list rows),
+`thread.archiveSelected` on the thread selected in a channel's list (`thread-row` context, published by the chat timeline's rows),
 and the header's Close button and Archive icon button (`ThreadLifecycleButtonsView`). The commands send `open_asks: refuse`
 first: the adapter turns the 409 `thread_has_open_asks` into the open asks (so no problem notice), and the handler's one
 dispatch is the confirmation (`closeConfirmations` slice, by thread). It shows as a banner in the thread
@@ -117,7 +147,7 @@ list change when the events arrive.
 Draws the cards a message carries (ADR-0026, GLOSSARY "Card"): `services/card.mapper.ts` maps a card's `type@version` and data to a
 view model (a card of an unknown type or with data of the wrong shape isn't drawn: the message body stands for it), and
 `views/card.view.tsx` picks the design-system component (`views/*-card.view.tsx`: approval, handoff, facts, link, table,
-chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600; a `command_result@1` card is handed, with its message's id, to `command-runs`' `CommandResultCardView`, #752; a `design@1` card is handed its entries to `designs`' `DesignCardView`, #786). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `chat` passes in (its
+chart; an old `status@1` card is `status-note.view.tsx`, one line to the thread's Overview, #600; a `command_result@1` card is handed, with its message's id, to `command-runs`' `CommandResultCardView`, #752; a `design@1` card is handed its entries to `designs`' `DesignCardView`, #786). Copy is `card.*`. No events, commands or state of its own: the approval card's buttons call handlers `messages`' `useApprovalCards` gives (its
 `answer_ask` actions and confirmation), and the `handoff@1` and `approval@1` cards arrive as `message.card_updated|posted`, which
 `channels` projects. The hub-only `external_event@1` card (#636, ADR-0037 decision 2) is an **event line**: `external-event-card.view.tsx`
 draws one compact, source-marked entry ("GitHub · merged", then the item as one reference tag with its title, its state now and, after a finished CI, its
@@ -157,10 +187,10 @@ says the disk its clones use (`formatBytes`) and each row whether the repo is ch
 Empty: no runner; no org repos (a link to Settings → Repos). Loading and error with Try again.
 
 ## asks
-How an ask looks to the person answering (#621, #609), and how a message that answers one says so (`toAnswerLine`, `AnswerLineView`, #387, drawn by chat): `AskView` (answers, confirmation, note field `AskNoteFieldView`, and the context) on
+How an ask looks to the person answering (#621, #609), and how a message that answers one says so (`toAnswerLine`, `AnswerLineView`, #387, drawn by `messages`): `AskView` (answers, confirmation, note field `AskNoteFieldView`, and the context) on
 the inbox item, `AskContextView` and `toAskContextViewModel` shared with the `approval@1` card in `cards`. An agent's ask carries a
 context, an analysis per option and a recommendation (the `Ask` resource, `ask.created`; the `inbox` slice keeps them as the ask's
-`detail`, and `useAskDetailsRepository` hands them to the chat's cards by ask id). Folded: the recommendation (two lines at most) and
+`detail`, and `useAskDetailsRepository` hands them to the message cards by ask id). Folded: the recommendation (two lines at most) and
 "Show context" (`aria-expanded`). Open: the context and each option's analysis (a grid, side by side where there is room), through
 `Markdown`; `no_code_reason` as a quiet line. Below 768 px the open context is a `Dialog` sheet and the answers are **pinned at its
 bottom**; an answer on its way folds it. State: `askContexts` slice (ask id → open), `change_ask_context` (local), action
@@ -179,7 +209,7 @@ deleted in its thread by the person who answered drops it), so the note never ou
 send gives the ask back); `pagehide` sends what waits. Irreversible asks confirm first (`change_ask_confirmation`, the
 `askConfirmations` slice by view scope) and run `answer_ask` at once. A choice or approve ask takes a note: "Add a note"
 (`ask.note`, `n`) opens a field, the text is a draft (`change_ask_note`, the `askNotes` slice by ask id) that goes with the
-answer as `note`; the draft leaves with the answer, so Undo takes the note back with it, and the toast says "Answered: B, with a note". The inbox and chat read these
+answer as `note`; the draft leaves with the answer, so Undo takes the note back with it, and the toast says "Answered: B, with a note". The inbox and the message cards read these
 through `useAskConfirmationRepository`, `useAskNotesRepository` and `usePendingAnswersByAskRepository` and change them through
 `AsksService`.
 
@@ -206,7 +236,7 @@ opted in and the app is not in view. **Web Push** is the second opt-in: `get_pus
 drops the subscription), `push.disable` runs `remove_push_subscription`. The subscription id is kept per browser and per person
 (`push-browser.adapter`); the sign-out hook removes it while the session can still authorize that. The worker is a plain file (no
 build, tokens, cookies, caching or requests): it picks text from the push's `kind` (a push never carries content), with its texts
-passed in its URL (`/push-sw.js?t=<json>`, `toPushTexts`) so the words stay in `translate`. It also owns the mute and follow menu of a channel or thread (#295: `NotifyMenuView`, `toNotifyViewModel`, copy `notify.*`), which `chat` draws in its headers and sidebar.
+passed in its URL (`/push-sw.js?t=<json>`, `toPushTexts`) so the words stay in `translate`. It also owns the mute and follow menu of a channel or thread (#295: `NotifyMenuView`, `toNotifyViewModel`, copy `notify.*`), which `chat` and `threads` draw in their headers and `spaces` in the sidebar.
 
 ## references
 The pull requests and issues a thread references (#636, ADR-0037), as the Overview lists them and as the tags of their links. `references` of
@@ -337,7 +367,7 @@ the adapter is the only place that tells absent from `null`), for a diff line, a
   range's last line or the hunk's `@@`, live from the event stream. **Other versions:** a comment made on v1 shows on v2 as "1 comment on v1" (a link to v1 at the line)
   only when every quoted line is still there with the same number and the same text (`isUnchanged`: a plain match, no re-anchoring; a withheld row never matches),
   else it is listed under "Outdated · n" at the end of the stream with the way back to its version.
-- **In the thread** (`QuoteView`, built by `toQuoteViewModel` in chat's message mapper): the quote above the text (path, place, the rows without `context`, withheld rows say so, "cut short"
+- **In the thread** (`QuoteView`, built by `toQuoteViewModel` in `messages`' message mapper): the quote above the text (path, place, the rows without `context`, withheld rows say so, "cut short"
   when truncated) and "Open in the diff", the panel beside the thread at `?file=<path>&line=R9` (`DiffSearch.line`: `R9`, `L9` or `@-14,9+14,17`; the view puts the keyboard on the hunk it is in).
 - **Search results:** `search.askAgent` (in `⌘K` on a result of a channel or a direct conversation) asks your agent about the message that matched, then opens its thread
   (`withThenOpen`, the path comes with the command, `OpenPathOf` may answer null: nothing opens).
@@ -409,7 +439,7 @@ the org (`list_users`, all pages; personal agents follow their owner and aren't 
 The row's ⋯ menu offers **Make admin** or **Make member** (`set_user_role`), **Deactivate…** (`deactivate_user`) and, on a deactivated
 person, **Reactivate** (`reactivate_user`); on a phone the menu is a sheet with 44px items (`Menu`'s `sheet`, in `shared/ui` and the workshop).
 The words are the hub's own: deactivate and reactivate, never "suspend". The slice is seeded by `list_members` (a `defineReadCommand` over
-`list_users`; the chat feature owns the `list_users` command type) and projected from `user.joined`, `user.role_changed`, `user.deactivated`,
+`list_users`; the composer feature owns the `list_users` command type) and projected from `user.joined`, `user.role_changed`, `user.deactivated`,
 `user.reactivated` and renames (merged by id; what an event said stays over an older snapshot; reset on `signedOut`), so a change made with the
 CLI shows without a reload. Nothing is optimistic: `set_user_role`, `deactivate_user` and `reactivate_user` are remote commands that dispatch
 nothing, the row moves when the event arrives. **Asking first:** `members.askDeactivate` and, for your own row, `members.askMakeMember`
@@ -457,7 +487,7 @@ specimens (`CommandResultSpecimensView`): the frame queued, running, failed and 
 A channel is a list of threads and **New thread** is a form (#769, owner's pick A: a dialog, on a phone the usual sheet). **The channel
 without a composer** (`chat`'s `ChatView`): name, repo tag, star, then the **New thread** button (`NewThreadHeaderButtonView`, key `C`;
 full width under the topic on a phone), members and notifications, the topic and the threads as before; an empty channel says how to
-start one. Direct conversations and a thread's replies keep their composer. **The form** (`NewThreadDialogView`, mounted by the chat in a
+start one. Direct conversations and a thread's replies keep their composer. **The form** (`NewThreadDialogView`, mounted by the channel's page in a
 channel, with or without a thread open): **Title** (required, the first line of the root, at most 120 characters; optional with a
 command, whose line then stands in), then **Message** (First message, Markdown, optional) or **Run a command** (the command picked from
 `useExtensionCommands`, its arguments as the argument form's fields, `ArgumentFieldsView` of `extensions`, with no thread to pick a pull
@@ -624,7 +654,7 @@ time picker (`SchedulePickerDialogView`, drawn by `ScheduleLaterView`, which dra
 Monday morning 09:00, left out when Monday is tomorrow) and **At…** with a date and a time, all in the viewer's time zone (named under the
 fields), the chosen time in words, a refusal in words (nothing chosen, incomplete, less than a minute ahead, more than 30 days ahead,
 or what the hub refused with: `problem.schedule_too_soon|schedule_too_far|too_many_scheduled_messages|secret_detected|…` in our words,
-shown in the dialog where it was asked). **Holding a message is the chat's own commands** (`message.send` is `chat`'s action): the picker's button runs `message.send` with
+shown in the dialog where it was asked). **Holding a message is the sending commands** (`message.send` is `messages`' action): the picker's button runs `message.send` with
 a `sendAt` and `form` (quiet failure), which makes `post_message`, `post_direct_message` or `reply_to_thread` with `send_at`; the hub answers 202
 and nothing is shown or stored until `message.scheduled` arrives (no optimistic message). The composer clears its text only once the hub
 accepted it, and starts the conversation with your agent first when it is not there yet. Under the composer, while something is waiting
@@ -638,7 +668,7 @@ sent one is not brought back by an older read); `message.scheduled` adds one, `m
 that carries `scheduled_id` remove it. `edit_scheduled_message` (`If-Match` the `version` the picker was opened at),
 `cancel_scheduled_message` and `send_scheduled_message_now` dispatch nothing: the change arrives as the event. A posted message the hub
 sent more than 2 minutes late carries `scheduled_for`, and the message says "scheduled for Dec 16, 2026, 4:45 PM" next to its time
-(`channels`' `Message.scheduledFor`, `chat`'s message meta). The picker's draft is a slice by view scope (`scheduleDrafts`, the local
+(`channels`' `Message.scheduledFor`, `messages`' message meta). The picker's draft is a slice by view scope (`scheduleDrafts`, the local
 `change_schedule_draft` command; ends with its view), and so is the question before a cancel (`scheduledCancellations`,
 `change_scheduled_cancellation`). Model: `ScheduledMessage` (`id` `sch_…`, `spaceId`, `threadId` or null for a new thread, `body`, `sendAt`,
 `version`, `state` `pending|failed`, `failure`), port `IScheduledMessagesAdapter` (`list`, `edit`, `cancel`, `sendNow`; the stand-in of
@@ -650,7 +680,7 @@ publishes their events; `postDue` plays the hub's timer, `fail` a failure).
 ## scheduled-list
 The Scheduled page (#309): `/scheduled` (`ScheduledListView`; `g q`, `nav.scheduled`), a place of its own and a work queue, not a preference,
 so it is not in Settings. Its own feature (the state, commands and actions are `scheduled-messages`') so that it can name where a message
-goes with the chat's channel and conversation names without the chat, the composer and this page importing each other. Rows soonest first,
+goes with the channel and conversation names (`direct-conversations`) without the composer and this page importing each other. Rows soonest first,
 each with where it goes (`#dev`, the person; `placeOf`), the thread's title (read when the store lacks the thread) or "New thread", the
 first line, when it goes out and how far off, and **Edit** (`scheduled.edit`, `e`: the text and the time in the same picker),
 **Reschedule** (`scheduled.reschedule`, `t`), **Send now** (`scheduled.sendNow`, `s`) and **Cancel**, also as the selected row's keys
@@ -665,7 +695,7 @@ states and on a phone, the list in each state (with a failed row), the line.
 
 ## command-runs
 A command's run in a thread (#752, ADR-0038 amendment 2, point 5), live. **The result card:** a message with a `command_result@1` card
-is drawn by `CommandResultCardView` (the `cards` feature hands it the message id; chat leaves the body out, the card holds the headline),
+is drawn by `CommandResultCardView` (the `cards` feature hands it the message id; `messages` leaves the body out, the card holds the headline),
 from the messages projection (`message.posted`, `message.edited` when the agent replaces it, `message.card_updated` when the run ends),
 so nothing is read again. It is **superseded** once the thread holds a newer run of the same command with the same arguments (a result
 card's or a `command.invoked`'s; invocation ids sort by time). **The frame of a run without its result** (`ThreadCommandRunsView`, under

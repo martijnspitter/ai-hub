@@ -19,7 +19,7 @@ interface HandoffsState {
 const initialState: HandoffsState = { me: null, agents: null, drafts: {} };
 
 // The agents come from list_agents (not event-sourced, so the response is stored); the form's draft is closed (and
-// forgotten) by the form itself. A handoff itself is only ever seen as its card, which the chat feature projects.
+// forgotten) by the form itself. A handoff itself is only ever seen as its card, which the channels feature projects.
 const handoffsSlice = createSlice({
 	name: "handoffs",
 	initialState,

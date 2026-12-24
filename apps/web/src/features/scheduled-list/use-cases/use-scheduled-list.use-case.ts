@@ -12,7 +12,7 @@ import {
 	useChannelsRepository,
 	useThreadsRepository,
 } from "@/features/channels";
-import { useChatMeRepository, useConversationsRepository } from "@/features/chat";
+import { useChatMeRepository, useConversationsRepository } from "@/features/direct-conversations";
 import {
 	inSendOrder,
 	ScheduledMessagesServiceToken,

@@ -59,7 +59,7 @@ func (d *deps) wireHTTP() error {
 
 // reactors lists the async reactors. A new module with a reactor adds it here.
 func (d *deps) reactors() []eventstore.Reactor {
-	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher(), d.artifacts.Eraser(), d.artifacts.PullRequestVersions()})
+	return slices.Concat(d.pushReactors(), []eventstore.Reactor{d.connections.Fetcher(), d.artifacts.Eraser(), d.artifacts.PullRequestVersions(), d.extensions.RemovedRunnerRuns()})
 }
 
 // pushReactors: an inbox item that notifies a person also reaches their subscribed browsers, with a pointer and no content.
