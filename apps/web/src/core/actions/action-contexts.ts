@@ -5,7 +5,7 @@
 
 /** Pairs of contexts that exclude each other. */
 export const excludedContexts: readonly (readonly [string, string])[] = [
-	// A list publishes no rows while a thread is open (`use-chat.use-case.ts`: the thread actions move through the threads).
+	// A list publishes no rows while a thread is open (`use-open-thread.use-case.ts`: the thread actions move through the threads).
 	["list", "thread"],
 	// A sidebar row with focus takes `j`/`k`/`↵` first (the shell registers those actions before the list's), and
 	// ends its selection when focus leaves (#553).

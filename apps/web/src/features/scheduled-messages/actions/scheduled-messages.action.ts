@@ -23,7 +23,7 @@ const openedPicker = {
 /**
  * Send later (#309). While a composer with something to send is on screen it publishes `scheduleScope` (the scope of its
  * time picker), `scheduleWhere` (where the message goes, for the picker to name) and `canSchedule`: `composer.sendLater`
- * opens the picker, and the picker's button runs the chat's `message.send` with a `sendAt` (RFC 3339).
+ * opens the picker, and the picker's button runs the messages feature's `message.send` with a `sendAt` (RFC 3339).
  *
  * The Scheduled list publishes each row's `scheduledId`, `version`, `state` (`pending` or `failed`), `body`, `snippet`,
  * `where`, `date`, `time` and the picker's `scope` (`scheduled-message`): `scheduled.edit` and `scheduled.reschedule` open the

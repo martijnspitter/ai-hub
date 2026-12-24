@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Actor, ThreadSummary } from "@/features/channels";
-import type { ChatMe, DirectConversation } from "@/features/chat";
+import type { ChatMe, DirectConversation } from "@/features/direct-conversations";
 import { maxRecentThreads, toRecentThreadItems } from "../search.mapper";
 
 const actor = (type: Actor["type"], id: string, handle: string, name: string): Actor => ({

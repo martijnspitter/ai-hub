@@ -1,7 +1,6 @@
 import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { PendingAnswersView } from "@/features/asks";
-import { ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
@@ -13,6 +12,7 @@ import { ScheduledNavView } from "@/features/scheduled-messages";
 import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
+import { ChatNavView, MeNavView } from "@/features/spaces";
 import { VisualizationViewerView } from "@/features/visualization";
 import { StopConfirmationView, SwarmsNavView } from "@/features/work";
 import { cx } from "@/shared/lib/cx";

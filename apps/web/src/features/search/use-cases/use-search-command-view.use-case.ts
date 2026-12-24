@@ -4,7 +4,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useChannelsRepository, useThreadsRepository } from "@/features/channels";
-import { useChatMeRepository, useConversationsRepository } from "@/features/chat";
+import { useChatMeRepository, useConversationsRepository } from "@/features/direct-conversations";
 import { useSearchResultsRepository } from "../repositories/use-search.repository";
 import {
 	maxRecentThreads,

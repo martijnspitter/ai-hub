@@ -8,7 +8,7 @@ type ApiRunner = components["schemas"]["OnboardingRunnerRef"];
 
 /**
  * The port of the proof steps (#800). Sending the test message isn't here: it is a normal message from the person to
- * their agent, which the chat's own commands post (`conversation.start`, `message.send`).
+ * their agent, which the app's own commands post (`conversation.start`, `message.send`).
  */
 export interface IProofAdapter {
 	/** What the hub says about the machine, the agent's presence and checks, and the test message (`get_onboarding_proof`). */

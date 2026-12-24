@@ -1,12 +1,5 @@
-// Public surface of the chat feature: talking in direct conversations and channels. Other features and the app shell
-// import only from here.
+// Public surface of the chat feature: the page of a channel or direct conversation, with a thread open or not. Other
+// features and the app shell import only from here.
 
 export { chatFeature } from "./chat.feature";
-export { useChatMeRepository } from "./repositories/use-chat-me.repository";
-export { useConversationsRepository } from "./repositories/use-conversations.repository";
-export { conversationLabel } from "./services/conversation-label.mapper";
-
-export type { ChatMe, DirectConversation } from "./types/chat.types";
 export { ChatView } from "./views/chat.view";
-export { ChatNavView } from "./views/chat-nav.view";
-export { MeNavView } from "./views/me-nav.view";
