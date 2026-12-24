@@ -3,8 +3,8 @@ import { translate } from "@/core/i18n/translate";
 import type { CardContext } from "@/features/cards";
 import type { ThreadSummary } from "@/features/channels";
 import { toStateLabel } from "@/features/channels";
-import type { MessageViewModel } from "../types/message.types";
-import { toMessageViewModel } from "./message.mapper";
+import type { MessageViewModel } from "@/features/messages";
+import { toMessageViewModel } from "@/features/messages";
 
 /** A top-level message of a chat: it starts a thread, with how many replies it has and when the last came. */
 export interface TimelineItemViewModel {

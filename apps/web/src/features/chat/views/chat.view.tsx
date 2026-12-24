@@ -2,13 +2,17 @@ import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { ComposerView } from "@/features/composer";
 import { DiffPanelView } from "@/features/diffs";
+import { MessageView, PendingMessageView } from "@/features/messages";
 import { NewThreadDialogView, NewThreadHeaderButtonView } from "@/features/new-thread";
 import { NotifyMenuView } from "@/features/notifications";
 import { SelfChatEmptyView } from "@/features/onboarding";
 import { ChannelRepoTagView } from "@/features/repos";
+import type { ChatSpace } from "@/features/spaces";
+import { SpaceLinkView } from "@/features/spaces";
 import { SpaceStarView } from "@/features/stars";
 import { ThreadCloseConfirmationView } from "@/features/thread-lifecycle";
 import { ThreadSidePanelView } from "@/features/thread-overview";
+import { ThreadActionsView, ThreadListView, ThreadView } from "@/features/threads";
 import { type DiffSearch, parsePanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
@@ -16,16 +20,9 @@ import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { ScrollArea } from "@/shared/ui/scroll-area";
 import { Selectable } from "@/shared/ui/selectable";
-import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
 import { ChannelActionsView } from "./channel-actions.view";
 import { ChannelMenuView } from "./channel-menu.view";
-import { MessageView } from "./message.view";
-import { PendingMessageView } from "./pending-message.view";
-import { SpaceLinkView } from "./space-link.view";
-import { ThreadView } from "./thread.view";
-import { ThreadActionsView } from "./thread-actions.view";
-import { ThreadListView } from "./thread-list.view";
 
 /**
  * A channel or direct conversation. Without a thread open: its timeline, top-level messages oldest first with the

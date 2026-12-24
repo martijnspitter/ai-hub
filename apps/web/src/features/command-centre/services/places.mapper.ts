@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import type { Actor, Channel } from "@/features/channels";
-import { type ChatMe, conversationLabel, type DirectConversation } from "@/features/chat";
+import type { ChatMe, DirectConversation } from "@/features/direct-conversations";
+import { conversationLabel } from "@/features/direct-conversations";
 import type { Place } from "../types/command-centre.types";
 
 export interface PlacesInput {

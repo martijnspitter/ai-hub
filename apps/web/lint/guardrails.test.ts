@@ -31,13 +31,7 @@ const FEATURE_BUDGET = 2000;
  * and an issue. It only shrinks: split the feature (or move shared parts to `shared`) and delete the line. Adding a
  * line needs the owner's say-so.
  */
-const FEATURE_EXCEPTIONS: Record<string, { max: number; reason: string }> = {
-	chat: {
-		max: 4977,
-		reason:
-			"channels, direct conversations, the sidebar, threads and message rendering in one feature; the composer moved out (#846), next split by concern (#854)",
-	},
-};
+const FEATURE_EXCEPTIONS: Record<string, { max: number; reason: string }> = {};
 
 const lines = (file: string) => readFileSync(join(src, file), "utf8").split("\n").length - 1;
 

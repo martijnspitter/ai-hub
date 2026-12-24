@@ -26,38 +26,48 @@ import {
 	usePendingAnswersByAskRepository,
 } from "@/features/asks";
 import { approvalAskIds, type CardContext, toEventRuns } from "@/features/cards";
+import type { Actor } from "@/features/channels";
 import { toStateLabel, toThreadTitle } from "@/features/channels";
 import { type SendTarget, toSendContext } from "@/features/composer";
+import {
+	conversationLabel,
+	participantHandles,
+	useChatMeRepository,
+	useConversationRepository,
+	useConversationsRepository,
+} from "@/features/direct-conversations";
 import { useAskDetailsRepository, useUnreadThreadsRepository } from "@/features/inbox";
+import type { PendingMessageViewModel } from "@/features/messages";
+import {
+	messageFocusScope,
+	messageReactScope,
+	toPendingMessageViewModel,
+	toThreadMessageViewModels,
+	usePendingMessagesRepository,
+} from "@/features/messages";
 import { toNotifyViewModel } from "@/features/notifications";
+import type { ChatSpace, SpaceLink } from "@/features/spaces";
+import {
+	type OlderThreadsSpace,
+	SpacesServiceToken,
+	spacePath,
+	useArchivedThreadsRepository,
+	useChatChannelRepository,
+	useOlderThreadsCursorRepository,
+	useSpaceThreadsRepository,
+} from "@/features/spaces";
+import type { OpenThreadViewModel } from "@/features/threads";
+import {
+	toStateHint,
+	toThreadListItemViewModels,
+	toThreadMoves,
+	useThreadListHiddenRepository,
+	useThreadRepository,
+} from "@/features/threads";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
 import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import { useChatChannelRepository } from "../repositories/use-chat-channels.repository";
-import { useChatMeRepository } from "../repositories/use-chat-me.repository";
-import {
-	useConversationRepository,
-	useConversationsRepository,
-} from "../repositories/use-conversations.repository";
-import { usePendingMessagesRepository } from "../repositories/use-pending-messages.repository";
-import {
-	useArchivedThreadsRepository,
-	useOlderThreadsCursorRepository,
-	useSpaceThreadsRepository,
-} from "../repositories/use-space-threads.repository";
-import { useThreadRepository } from "../repositories/use-thread.repository";
-import { useThreadListHiddenRepository } from "../repositories/use-thread-list-hidden.repository";
-import { ChatServiceToken, type OlderThreadsSpace } from "../services/chat.service";
-import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
-import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
-import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
-import { spacePath } from "../services/space-link.mapper";
-import { toStateHint, toThreadListItemViewModels } from "../services/thread-list.mapper";
-import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
-import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
-import type { PendingMessageViewModel } from "../types/message.types";
-import type { OpenThreadViewModel } from "../types/thread.types";
 
 const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: undefined });
 
@@ -74,7 +84,7 @@ export function useChat(
 	panel = "",
 	archived = false,
 ) {
-	const service = useInjected(ChatServiceToken);
+	const service = useInjected(SpacesServiceToken);
 	const askService = useInjected(AsksServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const { narrow, wide } = useLayoutRepository();

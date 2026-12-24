@@ -6,7 +6,8 @@ import type {
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { type Actor, type Channel, type ThreadSummary, toThreadTitle } from "@/features/channels";
-import { type ChatMe, conversationLabel, type DirectConversation } from "@/features/chat";
+import type { ChatMe, DirectConversation } from "@/features/direct-conversations";
+import { conversationLabel } from "@/features/direct-conversations";
 import { panelValue, withPanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import { parseSearchQuery, removeSearchChip, type SearchChip } from "@/shared/lib/search-query";
