@@ -120,8 +120,9 @@ lint-docs: ## Docs drift (#438): relative links and paths, operations, make targ
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-# Every tracked shell script, found by .github/scripts/shell-scripts.sh (a *.sh file or a sh/bash shebang).
-SHELL_SCRIPTS := $(shell .github/scripts/shell-scripts.sh)
+# Every tracked shell script, found by .github/scripts/shell-scripts.sh (a *.sh file or a sh/bash shebang). Recursive (`=`):
+# only lint-release reads the files, never another target's start.
+SHELL_SCRIPTS = $(shell .github/scripts/shell-scripts.sh)
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \

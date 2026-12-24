@@ -50,4 +50,17 @@ if sh "$here/e2e-image.sh" nonsense >/dev/null 2>&1; then fail "an unknown mode 
 ci="$root/.github/workflows/ci.yml"
 grep -q -F "make e2e-image" "$ci" || fail "ci.yml does not run make e2e-image"
 if grep -q -F "playwright install" "$ci"; then fail "ci.yml installs its own Playwright browser"; fi
+
+# `make e2e-image` starts without reading every tracked file (#876): the list of shell scripts is lint-release's, and
+# made at parse time it cost every make call ~10 s on CI.
+cat >"$tmp/bin/git" <<'STUB'
+#!/bin/sh
+echo "$*" >>"$GIT_CALLS"
+STUB
+chmod +x "$tmp/bin/git"
+: >"$tmp/git-calls"
+PATH="$tmp/bin:$PATH" GIT_CALLS="$tmp/git-calls" make -n -C "$root" e2e-image >/dev/null || fail "make -n e2e-image"
+if grep -q -F "ls-files" "$tmp/git-calls"; then fail "make e2e-image lists every tracked file before it starts"; fi
+PATH="$tmp/bin:$PATH" GIT_CALLS="$tmp/git-calls" make -n -C "$root" lint-release >/dev/null || fail "make -n lint-release"
+grep -q -F "ls-files" "$tmp/git-calls" || fail "lint-release no longer finds the shell scripts"
 echo "ok"
