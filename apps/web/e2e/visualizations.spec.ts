@@ -13,6 +13,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { inEachTheme, showTheme } from "./themes";
 
 const dev = channel("dev");
 
@@ -184,30 +185,49 @@ const scopeAskSequence = [
 	"```",
 ].join("\n");
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`real-world diagrams render as SVG, not the fallback (${theme})`, async ({ page }) => {
-		const errors: string[] = [];
-		page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await showMessages(page, loopbackFlowchart, scopeAskSequence, sequenceDiagram);
+test("a diagram is redrawn in every theme, from dark to high contrast too (both dark)", async ({
+	page,
+}) => {
+	await showMessages(page, sequenceDiagram);
+	const diagram = chat(page).locator('[data-visualization="mermaid"]');
+	const actorFill = () =>
+		diagram
+			.locator("rect.actor")
+			.first()
+			.evaluate((element) => getComputedStyle(element).fill);
 
-		const diagrams = chat(page).locator('[data-visualization="mermaid"]');
-		await expect(diagrams).toHaveCount(3);
-		for (let i = 0; i < 3; i++) {
-			await expect(diagrams.nth(i)).toHaveAttribute("data-state", "drawn");
-			await expect(diagrams.nth(i).locator("svg")).toHaveCount(1);
-		}
-		await expect(diagrams.nth(0).locator("svg")).toContainText("Your Mac");
-		await expect(diagrams.nth(0).locator("svg")).toContainText("ALL loopback");
-		await expect(diagrams.nth(1).locator("svg")).toContainText("scope granted");
-		await expect(chat(page).locator("pre")).toHaveCount(0);
-		for (let i = 0; i < 3; i++) {
-			await diagrams.nth(i).scrollIntoViewIfNeeded();
-			await diagrams.nth(i).screenshot({ path: `test-results/266-diagram-${i}-${theme}.png` });
-		}
-		expect(errors).toEqual([]);
-	});
-}
+	await showTheme(page, "dark");
+	await expect(diagram).toHaveAttribute("data-state", "drawn");
+	const dark = await actorFill();
+	await showTheme(page, "high-contrast");
+	await expect.poll(actorFill).not.toBe(dark);
+});
+
+test("real-world diagrams render as SVG, not the fallback (light, dark and high contrast)", async ({
+	page,
+}) => {
+	const errors: string[] = [];
+	page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+	await showMessages(page, loopbackFlowchart, scopeAskSequence, sequenceDiagram);
+
+	const diagrams = chat(page).locator('[data-visualization="mermaid"]');
+	await expect(diagrams).toHaveCount(3);
+	for (let i = 0; i < 3; i++) {
+		await expect(diagrams.nth(i)).toHaveAttribute("data-state", "drawn");
+		await expect(diagrams.nth(i).locator("svg")).toHaveCount(1);
+	}
+	await expect(diagrams.nth(0).locator("svg")).toContainText("Your Mac");
+	await expect(diagrams.nth(0).locator("svg")).toContainText("ALL loopback");
+	await expect(diagrams.nth(1).locator("svg")).toContainText("scope granted");
+	await expect(chat(page).locator("pre")).toHaveCount(0);
+	for (let i = 0; i < 3; i++) {
+		await diagrams.nth(i).scrollIntoViewIfNeeded();
+		await inEachTheme(page, (theme) =>
+			diagrams.nth(i).screenshot({ path: `test-results/266-diagram-${i}-${theme}.png` }),
+		);
+	}
+	expect(errors).toEqual([]);
+});
 
 test("a diagram that can't be drawn says why, above its code, and is logged", async ({ page }) => {
 	const logged: string[] = [];
