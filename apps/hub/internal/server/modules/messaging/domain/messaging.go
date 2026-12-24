@@ -103,7 +103,7 @@ type Channel struct {
 const (
 	MaxChannelName = 64
 	MaxTopic       = 250
-	MaxBody        = 10000
+	MaxBody        = 40000 // characters; the search index is built under the append lock, so far more would hold up every write (#885)
 )
 
 var (
@@ -238,8 +238,8 @@ func checkBody(body string) (string, error) {
 	case body == "":
 		return "", kernel.Invalid("empty_message", "the message is empty", "Write something before sending.")
 	case utf8.RuneCountInString(body) > MaxBody:
-		return "", kernel.Invalid("message_too_long", "the message is longer than 10,000 characters",
-			"Split it into several messages, or attach the long part as a file.")
+		return "", kernel.Invalid("message_too_long", "the message is longer than 40,000 characters",
+			"Shorten it, or split it into several messages.")
 	}
 	return body, nil
 }

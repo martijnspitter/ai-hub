@@ -86,7 +86,10 @@ func TestMessageRules(t *testing.T) {
 		return func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", body, nil, nil, 0) }
 	}
 	kerneltest.Given(t, Channel{}, apply, created).When(post("   ")).ThenError("empty_message")
-	kerneltest.Given(t, Channel{}, apply, created).When(post(strings.Repeat("ä", 10001))).ThenError("message_too_long")
+	longest := strings.Repeat("ä", MaxBody) // characters, not bytes
+	kerneltest.Given(t, Channel{}, apply, created, MemberJoined{SpaceID: dev, ActorID: agent}).When(post(longest)).
+		Then(MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dev, AuthorID: agent, Body: longest})
+	kerneltest.Given(t, Channel{}, apply, created).When(post(longest + "ä")).ThenError("message_too_long")
 	kerneltest.Given(t, Channel{}, apply).When(post("hi")).ThenError("channel_not_found")
 }
 

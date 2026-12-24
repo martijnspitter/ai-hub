@@ -17,6 +17,7 @@ import { ComposerServiceToken } from "../services/composer.service";
 import { draftKeyOf } from "../services/draft-key.mapper";
 import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper";
 import { knownSpaceIdOf, toSendContext } from "../services/send-context.mapper";
+import { toTooLong } from "../services/send-limit.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft, SendTarget } from "../types/composer.types";
 import { useComposerEditor } from "./use-composer-editor.use-case";
@@ -88,6 +89,8 @@ export function useComposer({
 	const openAsk = asksHere[0] ?? null;
 	const asker = threadMessages.find((message) => message.id === openAsk?.messageId)?.author;
 	const answersAskId = answersAskIdOf(asksHere, withoutAnswer);
+	// Said before you send it, and the text stays: the hub refuses a longer one (#885).
+	const tooLong = toTooLong(text, answersAskId !== undefined);
 	// The action system knows the composer while it is on screen (`composer.mention`, "Add someone" in the thread
 	// panel), and while a reply could answer an ask also its toggle (`message.toggleAnswer`).
 	useEffect(() => {
@@ -123,7 +126,7 @@ export function useComposer({
 	// for later needs it as much as one sent now.
 	const send = async () => {
 		const body = text;
-		if (!target || !me || body.trim() === "" || slash.run(body)) {
+		if (!target || !me || body.trim() === "" || tooLong || slash.run(body)) {
 			return;
 		}
 		change({ ...emptied, withoutAnswer: false });
@@ -192,7 +195,8 @@ export function useComposer({
 	const later = {
 		scope: listboxId,
 		where,
-		canSchedule: target !== null && me !== null && text.trim() !== "",
+		canSchedule:
+			target !== null && me !== null && text.trim() !== "" && toTooLong(text, false) === null,
 		spaceId,
 		threadId,
 	};
@@ -249,7 +253,9 @@ export function useComposer({
 			text,
 			label,
 			disabled: target === null,
-			canSend: target !== null && text.trim() !== "",
+			canSend: target !== null && text.trim() !== "" && tooLong === null,
+			tooLong,
+			tooLongId: tooLong ? `${listboxId}-too-long` : undefined,
 			listboxId,
 			expanded: suggestions.length > 0,
 			suggestions: suggestions.map((suggestion, index) => ({

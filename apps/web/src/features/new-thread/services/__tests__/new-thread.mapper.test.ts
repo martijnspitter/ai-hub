@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogCommand } from "@/features/extensions";
+import { maxMessageLength } from "@/shared/lib/message-length";
 import { emptyDraft, type NewThreadDraft } from "../../types/new-thread.types";
 import {
 	commandLine,
 	commandOfDraft,
-	maxBody,
 	messageBody,
 	problemsOf,
 	refusalOfFailure,
@@ -145,7 +145,9 @@ describe("toRequest", () => {
 
 	it("is not ready without a title, or with too long a body", () => {
 		expect(toRequest(draft({ title: "   ", message: "Look." }), null, input)).toBeNull();
-		expect(toRequest(draft({ title: "x", message: "y".repeat(maxBody) }), null, input)).toBeNull();
+		expect(
+			toRequest(draft({ title: "x", message: "y".repeat(maxMessageLength) }), null, input),
+		).toBeNull();
 	});
 
 	it("runs the command chosen with its arguments, defaults filled, and the title when there is one", () => {
