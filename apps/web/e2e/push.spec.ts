@@ -20,6 +20,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev");
 const root = message(
@@ -307,14 +308,13 @@ test("a thread with no open inbox item leads to the inbox", async ({ page }) => 
 	await expect(page).toHaveURL(/\/inbox$/);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`Settings → Notifications in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await fakeBrowser(page, "default", { answer: "granted" });
-		await mockPush(page, true);
-		await page.goto("/settings/notifications");
-		await section(page).getByRole("button", { name: "Turn on" }).click();
-		await expect(section(page)).toContainText("On in this browser");
-		await page.screenshot({ path: screenshotPath(`427-push-on-${theme}.png`) });
-	});
-}
+test("Settings → Notifications in light, dark and high contrast", async ({ page }) => {
+	await fakeBrowser(page, "default", { answer: "granted" });
+	await mockPush(page, true);
+	await page.goto("/settings/notifications");
+	await section(page).getByRole("button", { name: "Turn on" }).click();
+	await expect(section(page)).toContainText("On in this browser");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`427-push-on-${theme}.png`) }),
+	);
+});

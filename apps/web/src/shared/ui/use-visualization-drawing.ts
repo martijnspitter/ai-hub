@@ -31,12 +31,20 @@ function subscribeToColorScheme(onChange: () => void): () => void {
 	};
 }
 
-/** Dark polarity: the dark and high-contrast themes (both dark), or the OS's choice (dark, or more contrast) when no theme is picked. */
-function prefersDark(): boolean {
+/**
+ * What the drawing's colours come from: the picked theme, or the OS's scheme and contrast when none is. The whole answer, not
+ * only its polarity: dark and high contrast are both dark, and a diagram drawn in one has to be drawn again for the other.
+ */
+function colorScheme(): string {
 	const theme = document.documentElement.dataset.theme;
-	return theme === undefined
-		? window.matchMedia(darkScheme).matches || window.matchMedia(moreContrast).matches
-		: theme !== "light";
+	if (theme !== undefined) return theme;
+	if (window.matchMedia(moreContrast).matches) return "system-contrast";
+	return window.matchMedia(darkScheme).matches ? "system-dark" : "system-light";
+}
+
+/** Dark polarity, as Mermaid and Vega want it: everything but the two light answers. */
+function isDark(scheme: string): boolean {
+	return scheme !== "light" && scheme !== "system-light";
 }
 
 /** Our tokens (`--color-*`, see app/tokens.generated.css) as sRGB hex: Mermaid and Vega can't parse oklch(). */
@@ -88,7 +96,7 @@ export function useVisualizationDrawing(
 	source: string,
 ): Drawing {
 	const id = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
-	const dark = useSyncExternalStore(subscribeToColorScheme, prefersDark, () => false);
+	const scheme = useSyncExternalStore(subscribeToColorScheme, colorScheme, () => "light");
 	const [state, setState] = useState<DrawState>("drawing");
 	const [reason, setReason] = useState("");
 	const [drawn, setDrawn] = useState(0);
@@ -104,7 +112,7 @@ export function useVisualizationDrawing(
 		const target = document.createElement("div");
 		element.replaceChildren(target);
 		const draw = async (): Promise<DrawState> => {
-			const theme = readTheme(element, dark);
+			const theme = readTheme(element, isDark(scheme));
 			if (kind === "mermaid") {
 				const { renderMermaid } = await import("./mermaid-renderer");
 				await renderMermaid(target, id, source, theme);
@@ -148,7 +156,7 @@ export function useVisualizationDrawing(
 			release?.();
 			element.replaceChildren();
 		};
-	}, [container, kind, source, dark, id]);
+	}, [container, kind, source, scheme, id]);
 
 	return { state, reason, drawn };
 }

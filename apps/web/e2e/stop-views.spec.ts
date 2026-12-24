@@ -25,6 +25,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 type WorkItem = components["schemas"]["WorkItem"];
 type Swarm = components["schemas"]["Swarm"];
@@ -252,22 +253,21 @@ test.describe("stop a session", () => {
 		await page.screenshot({ path: screenshotPath("450-sessions-narrow.png") });
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the view and its confirmation read in ${theme}`, async ({ page }) => {
-			await stops(page, { current: [running, idle] });
-			await page.goto("/");
-			await pick(page, "Stop a session", "Stop a session");
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await expect(palette(page).getByRole("region", { name: "The session" })).toBeVisible();
-			await page.screenshot({ path: screenshotPath(`450-sessions-${theme}.png`) });
-			await page.keyboard.press("Enter");
-			await expect(page.getByRole("dialog", { name: "Stop this session?" })).toBeVisible();
-			await animationsDone(page); // the dialog fades in
-			await page.screenshot({ path: screenshotPath(`450-stop-confirm-${theme}.png`) });
-		});
-	}
+	test("the view and its confirmation read in light, dark and high contrast", async ({ page }) => {
+		await stops(page, { current: [running, idle] });
+		await page.goto("/");
+		await pick(page, "Stop a session", "Stop a session");
+		await expect(palette(page).getByRole("region", { name: "The session" })).toBeVisible();
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`450-sessions-${theme}.png`) }),
+		);
+		await page.keyboard.press("Enter");
+		await expect(page.getByRole("dialog", { name: "Stop this session?" })).toBeVisible();
+		await animationsDone(page); // the dialog fades in
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`450-stop-confirm-${theme}.png`) }),
+		);
+	});
 });
 
 test.describe("stop a sub-agent", () => {
@@ -360,18 +360,15 @@ test.describe("stop a sub-agent", () => {
 		await page.screenshot({ path: screenshotPath("450-sub-agents-narrow.png") });
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the view reads in ${theme}`, async ({ page }) => {
-			await setup(page);
-			await page.goto("/");
-			await pick(page, "Stop a sub-agent", "Stop a sub-agent");
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await expect(palette(page).getByRole("region", { name: "The sub-agent" })).toBeVisible();
-			await page.screenshot({ path: screenshotPath(`450-sub-agents-${theme}.png`) });
-		});
-	}
+	test("the view reads in light, dark and high contrast", async ({ page }) => {
+		await setup(page);
+		await page.goto("/");
+		await pick(page, "Stop a sub-agent", "Stop a sub-agent");
+		await expect(palette(page).getByRole("region", { name: "The sub-agent" })).toBeVisible();
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`450-sub-agents-${theme}.png`) }),
+		);
+	});
 });
 
 test.describe("revoke a grant", () => {
@@ -428,16 +425,13 @@ test.describe("revoke a grant", () => {
 		await page.screenshot({ path: screenshotPath("450-grants-narrow.png") });
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the view reads in ${theme}`, async ({ page }) => {
-			await mockWorkStatus(page, () => []);
-			await page.goto("/");
-			await pick(page, "Revoke a grant", "Revoke a grant");
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await expect(palette(page).getByRole("region", { name: "The grant" })).toBeVisible();
-			await page.screenshot({ path: screenshotPath(`450-grants-${theme}.png`) });
-		});
-	}
+	test("the view reads in light, dark and high contrast", async ({ page }) => {
+		await mockWorkStatus(page, () => []);
+		await page.goto("/");
+		await pick(page, "Revoke a grant", "Revoke a grant");
+		await expect(palette(page).getByRole("region", { name: "The grant" })).toBeVisible();
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`450-grants-${theme}.png`) }),
+		);
+	});
 });

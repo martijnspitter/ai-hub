@@ -38,11 +38,11 @@ import { brokenProof } from "./proof-mocks";
 import { mockScheduledHub } from "./scheduled-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone, nextFrames } from "./settle";
+import { inEachTheme } from "./themes";
 
 type InboxItem = components["schemas"]["InboxItem"];
 type Ask = components["schemas"]["Ask"];
 
-const themes = ["light", "dark", "high-contrast"] as const;
 const dev = channel("dev");
 
 const question = {
@@ -503,20 +503,19 @@ test("a channel unfolds into its threads in the drawer; a thread opens and close
 	await expect(drawer).toHaveCount(0);
 });
 
-for (const theme of themes) {
-	test(`the drawer with an unfolded channel in ${theme} (#553)`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockInbox(page, [mentionItem]);
-		await mockSidebarThreads(page, dev, sidebarThreads);
-		await page.goto("/inbox");
-		await page.getByRole("button", { name: "Open navigation" }).tap();
-		const drawer = page.getByRole("dialog", { name: "Navigation" });
-		await drawer.getByRole("button", { name: "Show threads in #dev" }).tap();
-		await expect(drawer.getByRole("list", { name: "Threads in #dev" })).toBeVisible();
-		await settled(drawer);
-		await shoot(page, theme, "drawer-threads");
-	});
-}
+test("the drawer with an unfolded channel in light, dark and high contrast (#553)", async ({
+	page,
+}) => {
+	await mockInbox(page, [mentionItem]);
+	await mockSidebarThreads(page, dev, sidebarThreads);
+	await page.goto("/inbox");
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	await drawer.getByRole("button", { name: "Show threads in #dev" }).tap();
+	await expect(drawer.getByRole("list", { name: "Threads in #dev" })).toBeVisible();
+	await settled(drawer);
+	await inEachTheme(page, (theme) => shoot(page, theme, "drawer-threads"));
+});
 
 test("the sheet keeps the Summary fixed, and a long segment scrolls inside it (#549)", async ({
 	page,
@@ -630,59 +629,59 @@ test("the sheet's sections are segments, and nothing in them is too small to tap
 	await expect(page).toHaveURL(/threads\/msg_review\?message=msg_reply$/);
 });
 
-for (const theme of themes) {
-	test(`the sheet's segments in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockInbox(page, []);
-		await page.goto("/channels/dev/threads/msg_review");
-		await page.getByRole("button", { name: "Show the Overview" }).tap();
-		const sheet = page.getByRole("dialog", { name: "Overview" });
-		await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
-		await settled(sheet);
-		await page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) });
-		await sheet.getByRole("button", { name: "Agents: 1" }).tap();
-		await expect(page.getByText("Anna's agent is working…")).toBeVisible();
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) });
-		await page.keyboard.press("Escape");
-		await sheet.getByRole("tab", { name: "Links" }).tap();
-		await expect(
-			sheet.locator("[data-reference-tag]:not([data-reference-tag-state])"),
-		).toBeVisible();
-		await animationsDone(page); // the tab indicator slides
-		await page.screenshot({ path: screenshotPath(`390-sheet-links-${theme}.png`) });
-	});
-}
+test("the sheet's segments in light, dark and high contrast", async ({ page }) => {
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	await page.getByRole("button", { name: "Show the Overview" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
+	await expect(sheet.locator('[data-section="summary"]')).toBeVisible();
+	await settled(sheet);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`302-sheet-summary-${theme}.png`) }),
+	);
+	await sheet.getByRole("button", { name: "Agents: 1" }).tap();
+	await expect(page.getByText("Anna's agent is working…")).toBeVisible();
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) }),
+	);
+	await page.keyboard.press("Escape");
+	await sheet.getByRole("tab", { name: "Links" }).tap();
+	await expect(sheet.locator("[data-reference-tag]:not([data-reference-tag-state])")).toBeVisible();
+	await animationsDone(page); // the tab indicator slides
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`390-sheet-links-${theme}.png`) }),
+	);
+});
 
-for (const theme of themes) {
-	test(`the sheet's agents popover of a lead with two sub-agents in ${theme} (#690)`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const sub = (number: number, state: "running" | "requested") => ({
-			agent: annasAgent,
-			swarm_id: "swm_1",
-			number,
-			label: `Anna's agent › sub-agent ${number}`,
-			state,
-			since: "2026-12-01T10:31:05Z",
-		});
-		// Routed after beforeEach's, so this one answers.
-		await mockThreadOverview(page, "msg_review", () => ({
-			...busyOverview,
-			sub_agents: [sub(1, "running"), sub(2, "requested")],
-		}));
-		await mockInbox(page, []);
-		await page.goto("/channels/dev/threads/msg_review");
-		await page.getByRole("button", { name: "Show the Overview" }).tap();
-		const sheet = page.getByRole("dialog", { name: "Overview" });
-		await settled(sheet);
-		await sheet.getByRole("button", { name: "Agents: 3 · 2 working" }).tap();
-		await expect(page.getByText("Anna's agent › sub-agent 2 · waiting for a runner")).toBeVisible();
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`690-sheet-agents-${theme}.png`) });
+test("the sheet's agents popover of a lead with two sub-agents in light, dark and high contrast (#690)", async ({
+	page,
+}) => {
+	const sub = (number: number, state: "running" | "requested") => ({
+		agent: annasAgent,
+		swarm_id: "swm_1",
+		number,
+		label: `Anna's agent › sub-agent ${number}`,
+		state,
+		since: "2026-12-01T10:31:05Z",
 	});
-}
+	// Routed after beforeEach's, so this one answers.
+	await mockThreadOverview(page, "msg_review", () => ({
+		...busyOverview,
+		sub_agents: [sub(1, "running"), sub(2, "requested")],
+	}));
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	await page.getByRole("button", { name: "Show the Overview" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Overview" });
+	await settled(sheet);
+	await sheet.getByRole("button", { name: "Agents: 3 · 2 working" }).tap();
+	await expect(page.getByText("Anna's agent › sub-agent 2 · waiting for a runner")).toBeVisible();
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`690-sheet-agents-${theme}.png`) }),
+	);
+});
 
 test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
 	await mockInbox(page, []);
@@ -740,60 +739,57 @@ test("the command centre is the whole screen", async ({ page }) => {
 	await expect(centre).toHaveCount(0);
 });
 
-for (const theme of themes) {
-	test(`a command's argument form fills the phone, and runs in the thread, in ${theme} (#668)`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockCommands(page, [
-			{
-				extension_id: "acme-flow",
-				extension_name: "Acme flow",
-				source: "linked",
-				id: "gate",
-				kind: "prompt",
-				title: "Is this needed?",
-				description: "Asks whether a ticket still needs doing.",
-				effects: "read",
-				args: [
-					{ id: "ticket", title: "Ticket", type: "integer", required: true },
-					{
-						id: "depth",
-						title: "Depth",
-						type: "choice",
-						required: false,
-						default: "short",
-						options: ["short", "long"],
-					},
-				],
-			},
-		]);
-		const asked = await mockRunCommand(page);
-		await page.goto("/channels/dev/threads/msg_review");
-		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
+test("a command's argument form fills the phone, and runs in the thread, in light, dark and high contrast (#668)", async ({
+	page,
+}) => {
+	await mockCommands(page, [
+		{
+			extension_id: "acme-flow",
+			extension_name: "Acme flow",
+			source: "linked",
+			id: "gate",
+			kind: "prompt",
+			title: "Is this needed?",
+			description: "Asks whether a ticket still needs doing.",
+			effects: "read",
+			args: [
+				{ id: "ticket", title: "Ticket", type: "integer", required: true },
+				{
+					id: "depth",
+					title: "Depth",
+					type: "choice",
+					required: false,
+					default: "short",
+					options: ["short", "long"],
+				},
+			],
+		},
+	]);
+	const asked = await mockRunCommand(page);
+	await page.goto("/channels/dev/threads/msg_review");
+	await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
 
-		await page.getByRole("button", { name: "Search…", exact: true }).tap();
-		const centre = page.getByRole("dialog", { name: "Command centre" });
-		await page.keyboard.type("is this needed");
-		await centre.getByRole("option", { name: /Is this needed\?/ }).tap();
-		const form = centre.getByRole("form", { name: "Is this needed?" });
-		await expect(form).toBeVisible();
-		await expectTouchTargets(page, form);
-		expect(await noSidewaysScroll(page)).toBe(true);
-		await shoot(page, theme, "command-form");
+	await page.getByRole("button", { name: "Search…", exact: true }).tap();
+	const centre = page.getByRole("dialog", { name: "Command centre" });
+	await page.keyboard.type("is this needed");
+	await centre.getByRole("option", { name: /Is this needed\?/ }).tap();
+	const form = centre.getByRole("form", { name: "Is this needed?" });
+	await expect(form).toBeVisible();
+	await expectTouchTargets(page, form);
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await inEachTheme(page, (theme) => shoot(page, theme, "command-form"));
 
-		await form.getByRole("textbox", { name: /Ticket/ }).fill("430");
-		await form.getByRole("button", { name: "Run" }).tap();
-		await expect(centre).toHaveCount(0);
-		expect(asked).toEqual([
-			{
-				extension: "acme-flow",
-				command: "gate",
-				body: { thread: "msg_review", args: { ticket: "430", depth: "short" } },
-			},
-		]);
-	});
-}
+	await form.getByRole("textbox", { name: /Ticket/ }).fill("430");
+	await form.getByRole("button", { name: "Run" }).tap();
+	await expect(centre).toHaveCount(0);
+	expect(asked).toEqual([
+		{
+			extension: "acme-flow",
+			command: "gate",
+			body: { thread: "msg_review", args: { ticket: "430", depth: "short" } },
+		},
+	]);
+});
 
 const answeredToast = (page: Page) => page.getByRole("status").filter({ hasText: "Answered:" });
 
@@ -816,68 +812,58 @@ test("Undo on the phone: answer → toast → Undo → nothing is sent", async (
 	expect(answers).toHaveLength(0);
 });
 
-for (const theme of themes) {
-	test(`the Undo toast on the phone in ${theme}`, async ({ page }) => {
-		await page.clock.install();
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockInbox(page, [askItem]);
-		await mockAnswerAsk(page);
-		await page.goto("/inbox");
-		await page
-			.getByRole("list", { name: "Inbox" })
-			.getByRole("button", { name: "Approve", exact: true })
-			.tap();
-		await expect(answeredToast(page)).toHaveCount(1);
-		await shoot(page, theme, "undo-toast");
-	});
-}
+test("the Undo toast on the phone in light, dark and high contrast", async ({ page }) => {
+	await page.clock.install();
+	await mockInbox(page, [askItem]);
+	await mockAnswerAsk(page);
+	await page.goto("/inbox");
+	await page
+		.getByRole("list", { name: "Inbox" })
+		.getByRole("button", { name: "Approve", exact: true })
+		.tap();
+	await expect(answeredToast(page)).toHaveCount(1);
+	await inEachTheme(page, (theme) => shoot(page, theme, "undo-toast"));
+});
 
-for (const theme of themes) {
-	test(`screens in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockInbox(page, [askItem, mentionItem]);
-		await page.goto("/inbox");
-		await expect(page.getByRole("list", { name: "Inbox" })).toBeVisible();
-		await shoot(page, theme, "inbox");
+test("screens in light, dark and high contrast", async ({ page }) => {
+	await mockInbox(page, [askItem, mentionItem]);
+	await page.goto("/inbox");
+	await expect(page.getByRole("list", { name: "Inbox" })).toBeVisible();
+	await inEachTheme(page, (theme) => shoot(page, theme, "inbox"));
 
-		await page.getByRole("button", { name: "Open navigation" }).tap();
-		await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
-		await settled(page.getByRole("dialog", { name: "Navigation" }));
-		await shoot(page, theme, "drawer");
-		await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "Open navigation" }).tap();
+	await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+	await settled(page.getByRole("dialog", { name: "Navigation" }));
+	await inEachTheme(page, (theme) => shoot(page, theme, "drawer"));
+	await page.keyboard.press("Escape");
 
-		await page.getByRole("button", { name: "Search…", exact: true }).tap();
-		await expect(page.getByRole("dialog", { name: /command|search/i })).toBeVisible();
-		await shoot(page, theme, "command");
-		await page.keyboard.press("Escape");
+	await page.getByRole("button", { name: "Search…", exact: true }).tap();
+	await expect(page.getByRole("dialog", { name: /command|search/i })).toBeVisible();
+	await inEachTheme(page, (theme) => shoot(page, theme, "command"));
+	await page.keyboard.press("Escape");
 
-		await page.goto("/channels/dev/threads/msg_review");
-		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
-		await shoot(page, theme, "thread");
-		await page.getByRole("button", { name: "Show the Overview" }).tap();
-		await expect(page.getByRole("dialog", { name: "Overview" })).toBeVisible();
-		await settled(page.getByRole("dialog", { name: "Overview" }));
-		await shoot(page, theme, "sheet");
-	});
-}
+	await page.goto("/channels/dev/threads/msg_review");
+	await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
+	await inEachTheme(page, (theme) => shoot(page, theme, "thread"));
+	await page.getByRole("button", { name: "Show the Overview" }).tap();
+	await expect(page.getByRole("dialog", { name: "Overview" })).toBeVisible();
+	await settled(page.getByRole("dialog", { name: "Overview" }));
+	await inEachTheme(page, (theme) => shoot(page, theme, "sheet"));
+});
 
-for (const theme of themes) {
-	test(`answers show their question on the phone in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockAnswerThread(page);
-		await page.goto("/channels/dev/threads/msg_root");
-		const lines = page.getByTestId("answer-line");
-		await expect(lines).toHaveCount(5);
-		expect(await noSidewaysScroll(page)).toBe(true);
-		await lines.nth(0).getByRole("link").tap();
-		await expect(page).toHaveURL(/message=msg_q_one$/);
-		await expect(page.locator('[data-focus-id="msg_q_one"]')).toHaveAttribute(
-			"data-focused",
-			"true",
-		);
-		await shoot(page, theme, "answers");
-	});
-}
+test("answers show their question on the phone in light, dark and high contrast", async ({
+	page,
+}) => {
+	await mockAnswerThread(page);
+	await page.goto("/channels/dev/threads/msg_root");
+	const lines = page.getByTestId("answer-line");
+	await expect(lines).toHaveCount(5);
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await lines.nth(0).getByRole("link").tap();
+	await expect(page).toHaveURL(/message=msg_q_one$/);
+	await expect(page.locator('[data-focus-id="msg_q_one"]')).toHaveAttribute("data-focused", "true");
+	await inEachTheme(page, (theme) => shoot(page, theme, "answers"));
+});
 
 // The expandable ask card (#621): an agent's context opens as a sheet, with the options pinned at the bottom.
 const contextEntry = (page: Page) =>
@@ -963,21 +949,18 @@ test("an ask from a person has no sheet to open on the phone (#621)", async ({ p
 	await expect(contextEntry(page).getByRole("button", { name: "Show context" })).toHaveCount(0);
 });
 
-for (const theme of themes) {
-	test(`the context sheet on the phone in ${theme} (#621)`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await mockInbox(page, [contextItem()]);
-		await page.goto("/inbox");
-		await contextEntry(page).getByRole("button", { name: "Show context" }).tap();
-		const sheet = page.getByRole("dialog", { name: "Context" });
-		await expect(sheet.locator('[data-visualization="mermaid"]')).toHaveAttribute(
-			"data-state",
-			"drawn",
-		);
-		await settled(sheet);
-		await shoot(page, theme, "ask-context-sheet");
-	});
-}
+test("the context sheet on the phone in light, dark and high contrast (#621)", async ({ page }) => {
+	await mockInbox(page, [contextItem()]);
+	await page.goto("/inbox");
+	await contextEntry(page).getByRole("button", { name: "Show context" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Context" });
+	await expect(sheet.locator('[data-visualization="mermaid"]')).toHaveAttribute(
+		"data-state",
+		"drawn",
+	);
+	await settled(sheet);
+	await inEachTheme(page, (theme) => shoot(page, theme, "ask-context-sheet"));
+});
 
 // The New thread form (#769): the button is full width under the topic, the form rises as the usual sheet, its fields scroll
 // and its buttons stay pinned under them.
@@ -1036,24 +1019,21 @@ test.describe("New thread on the phone (#769)", () => {
 		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_new$/);
 	});
 
-	for (const theme of themes) {
-		test(`the New thread sheet in ${theme}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			await mockCommands(page, []);
-			await page.goto("/channels/dev");
-			await page.getByRole("button", { name: "New thread" }).tap();
-			const sheet = page.getByRole("dialog", { name: "New thread" });
-			await settled(sheet);
-			await form(page)
-				.getByRole("textbox", { name: "Title" })
-				.fill("Retry queue: two retries finish together");
-			await form(page)
-				.getByRole("textbox", { name: /First message/ })
-				.fill("The upload queue can finish two retries at the same time.");
-			await animationsDone(page);
-			await shoot(page, theme, "new-thread-sheet");
-		});
-	}
+	test("the New thread sheet in light, dark and high contrast", async ({ page }) => {
+		await mockCommands(page, []);
+		await page.goto("/channels/dev");
+		await page.getByRole("button", { name: "New thread" }).tap();
+		const sheet = page.getByRole("dialog", { name: "New thread" });
+		await settled(sheet);
+		await form(page)
+			.getByRole("textbox", { name: "Title" })
+			.fill("Retry queue: two retries finish together");
+		await form(page)
+			.getByRole("textbox", { name: /First message/ })
+			.fill("The upload queue can finish two retries at the same time.");
+		await animationsDone(page);
+		await inEachTheme(page, (theme) => shoot(page, theme, "new-thread-sheet"));
+	});
 });
 
 test("Get started, the proof steps on a phone: controls of 44px, nothing sideways (#800)", async ({

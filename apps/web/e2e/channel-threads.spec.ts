@@ -23,6 +23,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Thread = components["schemas"]["Thread"];
 type InboxItem = components["schemas"]["InboxItem"];
@@ -405,31 +406,27 @@ test("the command centre unfolds and folds the open channel's threads", async ({
 	await expect(list(page)).toBeVisible();
 });
 
-const themes = ["light", "dark", "high-contrast"] as const;
-for (const theme of themes) {
-	test(`the sidebar with an unfolded channel in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const stream = await mockLiveEventStream(page);
-		const closed = { ...build, state: "closed" as const };
-		await mockInbox(page, [
-			reply("1", "msg_docs", "2026-12-01T12:10:00Z"),
-			reply("2", "msg_docs", "2026-12-01T12:20:00Z"),
-			mention("4", "msg_cache", "2026-12-01T10:20:00Z"),
-		]);
-		await mockSidebarThreads(page, dev, () => ({
-			mine: [docs, review, { ...cache, notify: "muted" as const }, closed, deploy],
-			active,
-		}));
+test("the sidebar with an unfolded channel in light, dark and high contrast", async ({ page }) => {
+	const stream = await mockLiveEventStream(page);
+	const closed = { ...build, state: "closed" as const };
+	await mockInbox(page, [
+		reply("1", "msg_docs", "2026-12-01T12:10:00Z"),
+		reply("2", "msg_docs", "2026-12-01T12:20:00Z"),
+		mention("4", "msg_cache", "2026-12-01T10:20:00Z"),
+	]);
+	await mockSidebarThreads(page, dev, () => ({
+		mine: [docs, review, { ...cache, notify: "muted" as const }, closed, deploy],
+		active,
+	}));
 
-		await page.goto("/");
-		await unfold(page).click();
-		await expect(list(page).getByRole("listitem")).toHaveCount(5);
-		stream.publish(
-			activityChanged(10, "msg_review", annasAgent, "working", "2026-12-01T17:00:00Z"),
-		);
-		await expect(
-			list(page).getByRole("img", { name: "An agent is working in this thread" }),
-		).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`553-sidebar-threads-${theme}.png`) });
-	});
-}
+	await page.goto("/");
+	await unfold(page).click();
+	await expect(list(page).getByRole("listitem")).toHaveCount(5);
+	stream.publish(activityChanged(10, "msg_review", annasAgent, "working", "2026-12-01T17:00:00Z"));
+	await expect(
+		list(page).getByRole("img", { name: "An agent is working in this thread" }),
+	).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`553-sidebar-threads-${theme}.png`) }),
+	);
+});

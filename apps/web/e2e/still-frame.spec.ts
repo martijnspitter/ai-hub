@@ -22,6 +22,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message("msg_root", "msg_root", annasAgent, "The plan", "2026-12-01T10:00:00Z");
@@ -145,34 +146,33 @@ async function expectFades(area: Locator, start: boolean, end: boolean) {
 	}
 }
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the Overview's Progress fades below at the top, at both edges in the middle, above at the end (${theme})`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await openThread(page, { width: 1440, height: 900 }, "message=msg_r39");
-		const panel = page.getByRole("complementary", { name: "Overview" });
-		const progress = panel.locator('[data-fold-body="progress"]');
-		await expect(progress.getByText("Topic number 30")).toHaveCount(1);
-		// No scroll bar takes the panel's width.
-		expect(await progress.evaluate((element) => getComputedStyle(element).scrollbarWidth)).toBe(
-			"none",
-		);
-		await expectFades(progress, false, true);
+test("the Overview's Progress fades below at the top, at both edges in the middle, above at the end (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await openThread(page, { width: 1440, height: 900 }, "message=msg_r39");
+	const panel = page.getByRole("complementary", { name: "Overview" });
+	const progress = panel.locator('[data-fold-body="progress"]');
+	await expect(progress.getByText("Topic number 30")).toHaveCount(1);
+	// No scroll bar takes the panel's width.
+	expect(await progress.evaluate((element) => getComputedStyle(element).scrollbarWidth)).toBe(
+		"none",
+	);
+	await expectFades(progress, false, true);
 
-		await progress.hover();
-		await page.mouse.wheel(0, 120);
-		await expectFades(progress, true, true);
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`754-overview-fades-${theme}.png`) });
+	await progress.hover();
+	await page.mouse.wheel(0, 120);
+	await expectFades(progress, true, true);
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`754-overview-fades-${theme}.png`) }),
+	);
 
-		await page.mouse.wheel(0, 20_000);
-		await expectFades(progress, true, false);
-		await page.mouse.wheel(0, -20_000);
-		await expectFades(progress, false, true);
-		expect(await frame(page)).toEqual(still);
-	});
-}
+	await page.mouse.wheel(0, 20_000);
+	await expectFades(progress, true, false);
+	await page.mouse.wheel(0, -20_000);
+	await expectFades(progress, false, true);
+	expect(await frame(page)).toEqual(still);
+});
 
 /** Where a pane rests once its (smooth) keyboard scroll has stopped: two reads in a row agree. */
 async function restingTop(pane: Locator) {

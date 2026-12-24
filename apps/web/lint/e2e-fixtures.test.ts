@@ -73,4 +73,18 @@ describe("e2e specs", () => {
 		);
 		expect(grown, "specs with more .first() after getByRole than allowed").toEqual([]);
 	});
+
+	// A test per theme loads the whole app three times for one DOM (#876). The specs of what a theme switch *does* are the
+	// exception: their subject is the switch itself.
+	it("don't have a test per theme: one page, shot in each (e2e/themes.ts)", () => {
+		const aboutTheSwitch = ["select-theme.spec.ts", "theme-switch.spec.ts", "theme.spec.ts"];
+		const offenders = specs().filter(
+			(file) =>
+				!aboutTheSwitch.includes(file) &&
+				/\b(test|test\.describe)\(\s*`[^`]*\$\{theme\b/.test(
+					readFileSync(`${e2eDir}/${file}`, "utf8"),
+				),
+		);
+		expect(offenders).toEqual([]);
+	});
 });

@@ -23,6 +23,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 const webApp = "github.com/acme/web-app";
 const api = "github.com/acme/api";
@@ -324,18 +325,15 @@ test.describe("states", () => {
 });
 
 test.describe("screenshots", () => {
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the page reads in ${theme}`, async ({ page }) => {
-			await page.setViewportSize({ width: 1440, height: 900 });
-			await openTab(page);
-			await openRepos(page);
-			await expect(rowsOf(page)).toHaveCount(2);
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`617-repos-settings-${theme}.png`) });
-		});
-	}
+	test("the page reads in light, dark and high contrast", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await openTab(page);
+		await openRepos(page);
+		await expect(rowsOf(page)).toHaveCount(2);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`617-repos-settings-${theme}.png`) }),
+		);
+	});
 
 	test("the page reads at 390 px, and the confirmation too", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });

@@ -17,6 +17,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Card = components["schemas"]["Card"];
 
@@ -133,15 +134,11 @@ test("an answer that can't be undone is confirmed and sent at once", async ({ pa
 	await expect(toast(page)).toHaveCount(0);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the Undo toast in the ${theme} theme`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("theme", value), theme);
-		const { buttons } = await open(page);
-		await page.evaluate((value) => {
-			document.documentElement.dataset.theme = value;
-		}, theme);
-		await buttons.nth(1).click();
-		await expect(toast(page)).toHaveCount(1);
-		await page.screenshot({ path: screenshotPath(`292-undo-toast-${theme}.png`) });
-	});
-}
+test("the Undo toast in light, dark and high contrast", async ({ page }) => {
+	const { buttons } = await open(page);
+	await buttons.nth(1).click();
+	await expect(toast(page)).toHaveCount(1);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`292-undo-toast-${theme}.png`) }),
+	);
+});

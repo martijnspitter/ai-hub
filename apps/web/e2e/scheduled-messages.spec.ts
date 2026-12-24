@@ -28,6 +28,7 @@ import {
 import { mockScheduledHub, scheduledFixture } from "./scheduled-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev");
 const root = message(
@@ -215,20 +216,20 @@ test("Enter still sends from the field, and the chevron's tooltip names it", asy
 
 // The composer with its menu open, in each theme (review material in apps/web/screenshots/; the component's baselines are
 // the workshop's).
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the split Send button with its menu open in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await hubWith(page);
-		await page.goto("/channels/dev/threads/msg_root");
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await composer(page).fill("Restart the swarm once the limit resets.");
-		await sendOptions(page).click();
-		await expect(sendLaterItem(page)).toBeVisible();
-		await page.mouse.move(0, 0);
-		await animationsDone(page);
-		await page.screenshot({ path: screenshotPath(`787-split-send-${theme}.png`) });
-	});
-}
+test("the split Send button with its menu open in light, dark and high contrast", async ({
+	page,
+}) => {
+	await hubWith(page);
+	await page.goto("/channels/dev/threads/msg_root");
+	await composer(page).fill("Restart the swarm once the limit resets.");
+	await sendOptions(page).click();
+	await expect(sendLaterItem(page)).toBeVisible();
+	await page.mouse.move(0, 0);
+	await animationsDone(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`787-split-send-${theme}.png`) }),
+	);
+});
 
 test("⌘⇧↵ opens the picker from the composer, and the picker keeps the 1 minute to 30 days limits", async ({
 	page,
@@ -483,25 +484,23 @@ test("a message the hub could not post says why in plain words, and can only be 
 });
 
 // The list with a failed row, in each theme (review material in apps/web/screenshots/, not a baseline).
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the list with a failed row in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await hubWith(
-			page,
-			scheduledFixture("sch_a", { body: "Restart the swarm once the limit resets." }),
-			scheduledFixture("sch_late", {
-				body: "Ping the reviewers before the freeze.",
-				send_at: "2026-12-16T08:00:00Z",
-				state: "failed",
-				failure: { code: "schedule_overdue", message: "More than 24 hours late." },
-			}),
-		);
-		await page.goto("/scheduled");
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await expect(rowsOf(page)).toHaveCount(2);
-		await page.screenshot({ path: screenshotPath(`309-scheduled-list-failed-${theme}.png`) });
-	});
-}
+test("the list with a failed row in light, dark and high contrast", async ({ page }) => {
+	await hubWith(
+		page,
+		scheduledFixture("sch_a", { body: "Restart the swarm once the limit resets." }),
+		scheduledFixture("sch_late", {
+			body: "Ping the reviewers before the freeze.",
+			send_at: "2026-12-16T08:00:00Z",
+			state: "failed",
+			failure: { code: "schedule_overdue", message: "More than 24 hours late." },
+		}),
+	);
+	await page.goto("/scheduled");
+	await expect(rowsOf(page)).toHaveCount(2);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`309-scheduled-list-failed-${theme}.png`) }),
+	);
+});
 
 test("an empty list says what lands here", async ({ page }) => {
 	await hubWith(page);
@@ -581,16 +580,15 @@ test.describe("on the rich field", () => {
 		expect(hub.edits).toHaveLength(0);
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the rich edit field in ${theme}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			const { edit } = await openEdit(page);
-			await expectRich(edit);
-			await page.keyboard.type(" Then **the tests**.");
-			await animationsDone(page);
-			await page.screenshot({ path: screenshotPath(`820-scheduled-edit-rich-${theme}.png`) });
-		});
-	}
+	test("the rich edit field in light, dark and high contrast", async ({ page }) => {
+		const { edit } = await openEdit(page);
+		await expectRich(edit);
+		await page.keyboard.type(" Then **the tests**.");
+		await animationsDone(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`820-scheduled-edit-rich-${theme}.png`) }),
+		);
+	});
 
 	test("on a phone the toolbar sits below the field with 44px buttons, and Save is reachable without `↵`", async ({
 		page,

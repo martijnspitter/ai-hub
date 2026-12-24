@@ -15,6 +15,7 @@ import {
 	mockSession,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type InboxItem = components["schemas"]["InboxItem"];
 type ScheduledMessage = components["schemas"]["ScheduledMessage"];
@@ -165,19 +166,17 @@ test("one that arrives live shows the text and the reason from the author's own 
 	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`a scheduled message that wasn't posted in the inbox, ${theme} (#309)`, async ({ page }) => {
-		await mockLiveEventStream(page);
-		await mockInbox(page, [failedItem("inb_a", overdue), failedItem("inb_b", reply)]);
-		await page.goto("/inbox");
-		await page.evaluate(
-			(value) => document.documentElement.setAttribute("data-theme", value),
-			theme,
-		);
-		await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(2);
-		await page.screenshot({
+test("a scheduled message that wasn't posted in the inbox, light, dark and high contrast (#309)", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	await mockInbox(page, [failedItem("inb_a", overdue), failedItem("inb_b", reply)]);
+	await page.goto("/inbox");
+	await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(2);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({
 			path: screenshotPath(`309-inbox-scheduled-failed-${theme}.png`),
 			fullPage: true,
-		});
-	});
-}
+		}),
+	);
+});

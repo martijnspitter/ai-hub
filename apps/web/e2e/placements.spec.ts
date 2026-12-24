@@ -15,6 +15,7 @@ import {
 	orgRepo,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Runner = components["schemas"]["Runner"];
 type Placement = components["schemas"]["RunnerRepoPlacement"];
@@ -347,20 +348,16 @@ test.describe("screenshots", () => {
 		{ ...automatic(docs, idOf(docs)), check: "environment" as const },
 	];
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the page reads in ${theme}`, async ({ page }) => {
-			await openPage(page, states());
-			await page.evaluate(
-				(value) => document.documentElement.setAttribute("data-theme", value),
-				theme,
-			);
-			await expect(row(page, "acme/api").getByTestId("placement-check")).toBeVisible();
-			await section(page).scrollIntoViewIfNeeded();
-			await section(page).screenshot({
+	test("the page reads in light, dark and high contrast", async ({ page }) => {
+		await openPage(page, states());
+		await expect(row(page, "acme/api").getByTestId("placement-check")).toBeVisible();
+		await section(page).scrollIntoViewIfNeeded();
+		await inEachTheme(page, (theme) =>
+			section(page).screenshot({
 				path: screenshotPath(`618-where-agent-works-${theme}.png`),
-			});
-		});
-	}
+			}),
+		);
+	});
 
 	test("the page reads at 390 px", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });

@@ -20,6 +20,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -197,7 +198,6 @@ const myRoot = message(
 	"@bob/agent can you review the plan?",
 	"2026-12-01T10:05:00Z",
 );
-const themes = ["light", "dark", "high-contrast"] as const;
 
 async function openMine(page: import("@playwright/test").Page) {
 	const stream = await mockLiveEventStream(page);
@@ -213,103 +213,105 @@ async function openMine(page: import("@playwright/test").Page) {
 	return stream;
 }
 
-for (const theme of themes) {
-	test(`a message sent during a long turn says it is next, and the reply clears it (${theme})`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const stream = await openMine(page);
-		const indicator = page.getByRole("list", { name: "Agents answering in this thread" });
-		const since = new Date().toISOString();
+test("a message sent during a long turn says it is next, and the reply clears it (light, dark and high contrast)", async ({
+	page,
+}) => {
+	const stream = await openMine(page);
+	const indicator = page.getByRole("list", { name: "Agents answering in this thread" });
+	const since = new Date().toISOString();
 
-		stream.publish(activityChanged(1, "msg_one", bobsAgent, "working", since));
-		await expect(indicator).toContainText("Bob's agent is");
-		await expect(indicator.getByTestId("activity-queued")).toHaveCount(0);
+	stream.publish(activityChanged(1, "msg_one", bobsAgent, "working", since));
+	await expect(indicator).toContainText("Bob's agent is");
+	await expect(indicator.getByTestId("activity-queued")).toHaveCount(0);
 
-		// Mine, the only one waiting.
-		const mine = message("msg_mine", "msg_one", anna, "and the tests?", "2026-12-01T10:06:00Z");
-		stream.publish(
-			messagePosted(2, mine),
-			activityChanged(3, "msg_one", bobsAgent, "working", since, {
-				queued_count: 1,
-				queued_message_ids: ["msg_mine"],
-			}),
-		);
-		await expect(indicator.getByTestId("activity-queued")).toHaveText("· your message is next");
-		await page.screenshot({
+	// Mine, the only one waiting.
+	const mine = message("msg_mine", "msg_one", anna, "and the tests?", "2026-12-01T10:06:00Z");
+	stream.publish(
+		messagePosted(2, mine),
+		activityChanged(3, "msg_one", bobsAgent, "working", since, {
+			queued_count: 1,
+			queued_message_ids: ["msg_mine"],
+		}),
+	);
+	await expect(indicator.getByTestId("activity-queued")).toHaveText("· your message is next");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({
 			path: screenshotPath(`working-line-next-${theme}.png`),
 			fullPage: true,
-		});
+		}),
+	);
 
-		// Someone else's, and then several.
-		const theirs = message("msg_theirs", "msg_one", bob, "also the docs", "2026-12-01T10:06:30Z");
-		stream.publish(
-			messagePosted(4, theirs),
-			activityChanged(5, "msg_one", bobsAgent, "working", since, {
-				queued_count: 2,
-				queued_message_ids: ["msg_mine", "msg_theirs"],
-			}),
-		);
-		await expect(indicator.getByTestId("activity-queued")).toHaveText("· 2 messages waiting");
-		await page.screenshot({
+	// Someone else's, and then several.
+	const theirs = message("msg_theirs", "msg_one", bob, "also the docs", "2026-12-01T10:06:30Z");
+	stream.publish(
+		messagePosted(4, theirs),
+		activityChanged(5, "msg_one", bobsAgent, "working", since, {
+			queued_count: 2,
+			queued_message_ids: ["msg_mine", "msg_theirs"],
+		}),
+	);
+	await expect(indicator.getByTestId("activity-queued")).toHaveText("· 2 messages waiting");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({
 			path: screenshotPath(`working-line-waiting-${theme}.png`),
 			fullPage: true,
-		});
-		stream.publish(
-			activityChanged(6, "msg_one", bobsAgent, "working", since, {
-				queued_count: 1,
-				queued_message_ids: ["msg_theirs"],
-			}),
-		);
-		await expect(indicator.getByTestId("activity-queued")).toHaveText("· 1 message waiting");
+		}),
+	);
+	stream.publish(
+		activityChanged(6, "msg_one", bobsAgent, "working", since, {
+			queued_count: 1,
+			queued_message_ids: ["msg_theirs"],
+		}),
+	);
+	await expect(indicator.getByTestId("activity-queued")).toHaveText("· 1 message waiting");
 
-		// The agent starts its next turn: an event without queued_* clears it.
-		stream.publish(activityChanged(7, "msg_one", bobsAgent, "working", since));
-		await expect(indicator.getByTestId("activity-queued")).toHaveCount(0);
+	// The agent starts its next turn: an event without queued_* clears it.
+	stream.publish(activityChanged(7, "msg_one", bobsAgent, "working", since));
+	await expect(indicator.getByTestId("activity-queued")).toHaveCount(0);
 
-		const reply = message(
-			"msg_reply",
-			"msg_one",
-			bobsAgent,
-			"Plan and tests look fine.",
-			"2026-12-01T10:07:00Z",
-		);
-		stream.publish(
-			messagePosted(8, reply),
-			activityChanged(9, "msg_one", bobsAgent, "idle", "2026-12-01T10:07:00Z"),
-		);
-		await expect(page.getByText("Plan and tests look fine.")).toBeVisible();
-		await expect(indicator).toHaveCount(0);
-	});
-}
+	const reply = message(
+		"msg_reply",
+		"msg_one",
+		bobsAgent,
+		"Plan and tests look fine.",
+		"2026-12-01T10:07:00Z",
+	);
+	stream.publish(
+		messagePosted(8, reply),
+		activityChanged(9, "msg_one", bobsAgent, "idle", "2026-12-01T10:07:00Z"),
+	);
+	await expect(page.getByText("Plan and tests look fine.")).toBeVisible();
+	await expect(indicator).toHaveCount(0);
+});
 
-for (const theme of themes) {
-	test(`a wake nobody picks up says so after two minutes (${theme})`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await page.clock.install({ time: new Date("2026-12-01T10:05:00Z") });
-		const stream = await openMine(page);
-		const indicator = page.getByRole("list", { name: "Agents answering in this thread" });
-		stream.publish(
-			activityChanged(1, "msg_one", bobsAgent, "queued", "2026-12-01T10:05:00Z", {
-				runner_offline: true,
-			}),
-		);
-		await expect(indicator).toContainText("Bob's agent will pick this up…");
+test("a wake nobody picks up says so after two minutes (light, dark and high contrast)", async ({
+	page,
+}) => {
+	await page.clock.install({ time: new Date("2026-12-01T10:05:00Z") });
+	const stream = await openMine(page);
+	const indicator = page.getByRole("list", { name: "Agents answering in this thread" });
+	stream.publish(
+		activityChanged(1, "msg_one", bobsAgent, "queued", "2026-12-01T10:05:00Z", {
+			runner_offline: true,
+		}),
+	);
+	await expect(indicator).toContainText("Bob's agent will pick this up…");
 
-		await page.clock.runFor(119_000);
-		await expect(indicator).toContainText("Bob's agent will pick this up…");
+	await page.clock.runFor(119_000);
+	await expect(indicator).toContainText("Bob's agent will pick this up…");
 
-		await page.clock.runFor(6_000);
-		await expect(indicator).toContainText("No runner has picked this up yet · 2 min");
-		await page.clock.runFor(3 * 60_000);
-		await expect(indicator).toContainText("No runner has picked this up yet · 5 min");
-		await page.screenshot({
+	await page.clock.runFor(6_000);
+	await expect(indicator).toContainText("No runner has picked this up yet · 2 min");
+	await page.clock.runFor(3 * 60_000);
+	await expect(indicator).toContainText("No runner has picked this up yet · 5 min");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({
 			path: screenshotPath(`working-line-unclaimed-${theme}.png`),
 			fullPage: true,
-		});
+		}),
+	);
 
-		// A runner takes it after all.
-		stream.publish(activityChanged(2, "msg_one", bobsAgent, "starting", "2026-12-01T10:10:00Z"));
-		await expect(indicator).toContainText("Bob's agent is starting…");
-	});
-}
+	// A runner takes it after all.
+	stream.publish(activityChanged(2, "msg_one", bobsAgent, "starting", "2026-12-01T10:10:00Z"));
+	await expect(indicator).toContainText("Bob's agent is starting…");
+});

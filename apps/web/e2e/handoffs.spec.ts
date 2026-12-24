@@ -22,6 +22,7 @@ import {
 } from "./hub-mocks";
 import { editorIn, expectRich, listCodeAndLink, mod, writeListCodeAndLink } from "./markdown-field";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Card = components["schemas"]["Card"];
 type AgentProfile = components["schemas"]["AgentProfile"];
@@ -244,21 +245,20 @@ test.describe("on a wide screen", () => {
 		await expect(form(page).getByLabel("What should it do?")).toHaveValue("Do it");
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the view and the form read in ${theme}`, async ({ page }) => {
-			await listAgents(page);
-			await openView(page);
-			await page.keyboard.type("tokens");
-			await expect(detail(page)).toContainText("Design systems.");
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`449-handoff-agent-${theme}.png`) });
-			await page.keyboard.press("Enter");
-			await expect(form(page)).toBeVisible();
-			await page.screenshot({ path: screenshotPath(`449-handoff-form-${theme}.png`) });
-		});
-	}
+	test("the view and the form read in light, dark and high contrast", async ({ page }) => {
+		await listAgents(page);
+		await openView(page);
+		await page.keyboard.type("tokens");
+		await expect(detail(page)).toContainText("Design systems.");
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`449-handoff-agent-${theme}.png`) }),
+		);
+		await page.keyboard.press("Enter");
+		await expect(form(page)).toBeVisible();
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`449-handoff-form-${theme}.png`) }),
+		);
+	});
 });
 
 test("a phone has the list without the detail pane", async ({ page }) => {
@@ -432,15 +432,14 @@ test.describe("the request on the rich field", () => {
 		await expect(what(page).locator("strong")).toHaveText("this");
 	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the rich request field in ${theme}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			await openRequest(page);
-			await expectRich(form(page));
-			await page.keyboard.type("Add the **retry column**.");
-			await page.screenshot({ path: screenshotPath(`820-handoff-rich-${theme}.png`) });
-		});
-	}
+	test("the rich request field in light, dark and high contrast", async ({ page }) => {
+		await openRequest(page);
+		await expectRich(form(page));
+		await page.keyboard.type("Add the **retry column**.");
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`820-handoff-rich-${theme}.png`) }),
+		);
+	});
 
 	test("on a phone the toolbar sits below the field with 44px buttons, and Ask is reachable without `↵`", async ({
 		page,

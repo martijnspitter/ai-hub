@@ -17,6 +17,7 @@ import {
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
 import { animationsDone } from "./settle";
+import { inEachTheme } from "./themes";
 
 const member = {
 	...bootstrapExample,
@@ -567,55 +568,51 @@ test.describe("a member", () => {
 });
 
 test.describe("screenshots", () => {
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the page and the dialog read in ${theme}`, async ({ page }) => {
-			await page.setViewportSize({ width: 1440, height: 900 });
-			await openTab(page, [
-				githubConnection(),
-				linearConnection({
-					id: "con_old",
-					status: "revoked",
-					revoked_by: bob.id,
-					revoked_at: "2026-12-05T09:00:00Z",
-					created_at: "2026-12-01T09:00:00Z",
-				}),
-			]);
-			await openConnections(page);
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`650-connections-${theme}.png`) });
-			await cardOf(page, "Linear").getByRole("button", { name: "Connect Linear…" }).click();
-			await expect(dialogOf(page, "Connect Linear")).toBeVisible();
-			await animationsDone(page);
-			await page.screenshot({ path: screenshotPath(`650-connections-dialog-${theme}.png`) });
-		});
-	}
+	test("the page and the dialog read in light, dark and high contrast", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await openTab(page, [
+			githubConnection(),
+			linearConnection({
+				id: "con_old",
+				status: "revoked",
+				revoked_by: bob.id,
+				revoked_at: "2026-12-05T09:00:00Z",
+				created_at: "2026-12-01T09:00:00Z",
+			}),
+		]);
+		await openConnections(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`650-connections-${theme}.png`) }),
+		);
+		await cardOf(page, "Linear").getByRole("button", { name: "Connect Linear…" }).click();
+		await expect(dialogOf(page, "Connect Linear")).toBeVisible();
+		await animationsDone(page);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`650-connections-dialog-${theme}.png`) }),
+		);
+	});
 
-	for (const theme of ["light", "dark", "high-contrast"] as const) {
-		test(`the webhook lines read in ${theme} (#651)`, async ({ page }) => {
-			await page.setViewportSize({ width: 1440, height: 900 });
-			await page.clock.setFixedTime(new Date("2026-12-11T12:00:00Z"));
-			await openTab(page, [
-				githubConnection({
-					last_delivery_at: "2026-12-11T11:58:00Z",
-					last_rejected_at: "2026-12-11T11:30:00Z",
-					last_rejected_reason: "invalid_signature",
-				}),
-				linearConnection({
-					last_rejected_at: "2026-12-11T11:00:00Z",
-					last_rejected_reason: "invalid_signature",
-				}),
-			]);
-			await openConnections(page);
-			await expect(cardOf(page, "Linear")).toContainText("Deliveries refused");
-			await expect(cardOf(page, "GitHub")).toContainText("was refused on Dec 11, 2026");
-			await page.evaluate((value) => {
-				document.documentElement.dataset.theme = value;
-			}, theme);
-			await page.screenshot({ path: screenshotPath(`651-connection-health-${theme}.png`) });
-		});
-	}
+	test("the webhook lines read in light, dark and high contrast (#651)", async ({ page }) => {
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await page.clock.setFixedTime(new Date("2026-12-11T12:00:00Z"));
+		await openTab(page, [
+			githubConnection({
+				last_delivery_at: "2026-12-11T11:58:00Z",
+				last_rejected_at: "2026-12-11T11:30:00Z",
+				last_rejected_reason: "invalid_signature",
+			}),
+			linearConnection({
+				last_rejected_at: "2026-12-11T11:00:00Z",
+				last_rejected_reason: "invalid_signature",
+			}),
+		]);
+		await openConnections(page);
+		await expect(cardOf(page, "Linear")).toContainText("Deliveries refused");
+		await expect(cardOf(page, "GitHub")).toContainText("was refused on Dec 11, 2026");
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`651-connection-health-${theme}.png`) }),
+		);
+	});
 
 	test("the page and the GitHub dialog read at 390 px", async ({ page }) => {
 		await page.setViewportSize({ width: 390, height: 844 });

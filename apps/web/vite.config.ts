@@ -8,7 +8,21 @@ import { defineConfig } from "vite";
 const hubServer = process.env.HUB_SERVER ?? "http://127.0.0.1:8080";
 
 export default defineConfig({
-	plugins: [react(), tailwindcss()],
+	plugins: [
+		react(),
+		tailwindcss(),
+		// `vite preview` is only the e2e server (#876): it gzipped the 1.8 MB bundle again for every test, CPU the browsers
+		// on CI's 4 vCPUs need. The connection is local, so ask for the files as they are.
+		{
+			name: "preview-uncompressed",
+			configurePreviewServer(server) {
+				server.middlewares.use((req, _res, next) => {
+					delete req.headers["accept-encoding"];
+					next();
+				});
+			},
+		},
+	],
 	resolve: {
 		alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
 	},

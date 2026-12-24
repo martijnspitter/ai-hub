@@ -24,12 +24,11 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Message = components["schemas"]["Message"];
 type ResultCard = components["schemas"]["CommandResultCardV1"];
 type Command = components["schemas"]["Command"];
-
-const themes = ["light", "dark", "high-contrast"] as const;
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -467,28 +466,31 @@ test("on a phone the sections stack instead of tabs", async ({ page }) => {
 	await page.screenshot({ path: screenshotPath("752-result-phone.png"), fullPage: true });
 });
 
-for (const theme of themes) {
-	test(`the result card in ${theme}: /review in tabs, /standup in columns, a run queued`, async ({
-		page,
-	}) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const stream = await setup(page, [
-			resultMessage("msg_standup", standupCard),
-			resultMessage("msg_result", reviewCard("cmi_01a", "done")),
-		]);
-		await openThread(page);
-		stream.publish(invoked(1, "cmi_01c"));
-		await expect(runs(page).getByRole("article", { name: "Result of /review" })).toHaveAttribute(
-			"data-command-result",
-			"queued",
-		);
-		await expect(card(page, "/standup")).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`752-result-cards-${theme}.png`) });
-		await card(page, "/review").screenshot({
+test("the result card in light, dark and high contrast: /review in tabs, /standup in columns, a run queued", async ({
+	page,
+}) => {
+	const stream = await setup(page, [
+		resultMessage("msg_standup", standupCard),
+		resultMessage("msg_result", reviewCard("cmi_01a", "done")),
+	]);
+	await openThread(page);
+	stream.publish(invoked(1, "cmi_01c"));
+	await expect(runs(page).getByRole("article", { name: "Result of /review" })).toHaveAttribute(
+		"data-command-result",
+		"queued",
+	);
+	await expect(card(page, "/standup")).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`752-result-cards-${theme}.png`) }),
+	);
+	await inEachTheme(page, (theme) =>
+		card(page, "/review").screenshot({
 			path: screenshotPath(`752-result-review-${theme}.png`),
-		});
-		await card(page, "/standup").screenshot({
+		}),
+	);
+	await inEachTheme(page, (theme) =>
+		card(page, "/standup").screenshot({
 			path: screenshotPath(`752-result-standup-${theme}.png`),
-		});
-	});
-}
+		}),
+	);
+});

@@ -19,6 +19,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type Actor = components["schemas"]["Actor"];
 
@@ -189,7 +190,6 @@ for (const colorScheme of ["light", "dark"] as const) {
 }
 
 // People are tinted, agents untinted and not indented (#657), the hub neutral (#398, variant D): emphasis on top of shape and words.
-const themes = ["light", "dark", "high-contrast"] as const;
 const viewports = [
 	{ name: "desktop", width: 1280, height: 800 },
 	{ name: "narrow", width: 390, height: 844 },
@@ -239,26 +239,25 @@ for (const viewport of viewports) {
 	});
 }
 
-for (const theme of themes) {
-	test(`the thread's authors in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		await page.goto("/channels/dev/threads/msg_1");
-		await expect(pane(page).getByRole("article")).toHaveCount(messages.length);
-
-		const outline = await pane(page)
-			.getByRole("article", { name: "Bob", exact: true })
+test("the thread's authors in light, dark and high contrast", async ({ page }) => {
+	await page.goto("/channels/dev/threads/msg_1");
+	await expect(pane(page).getByRole("article")).toHaveCount(messages.length);
+	const outlineOf = (name: string) =>
+		pane(page)
+			.getByRole("article", { name, exact: true })
 			.evaluate((element) => getComputedStyle(element).outlineStyle);
-		expect(outline).toBe(theme === "high-contrast" ? "solid" : "none");
-		const agentOutline = await pane(page)
-			.getByRole("article", { name: "Your agent", exact: true })
-			.evaluate((element) => getComputedStyle(element).outlineStyle);
-		expect(agentOutline).toBe("none");
 
+	await inEachTheme(page, async (theme) => {
+		expect(await outlineOf("Bob")).toBe(theme === "high-contrast" ? "solid" : "none");
+		expect(await outlineOf("Your agent")).toBe("none");
 		await page.screenshot({ path: screenshotPath(`398-authors-${theme}.png`) });
-		await page.setViewportSize({ width: 390, height: 844 });
-		await page.screenshot({ path: screenshotPath(`398-authors-narrow-${theme}.png`) });
 	});
-}
+
+	await page.setViewportSize({ width: 390, height: 844 });
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`398-authors-narrow-${theme}.png`) }),
+	);
+});
 
 // Indentation means hierarchy (#657): no message is indented by who wrote it, in a thread or in a list of threads.
 const mine = message("msg_a", "msg_a", anna, "A person started this.", "2026-12-01T09:00:00Z");

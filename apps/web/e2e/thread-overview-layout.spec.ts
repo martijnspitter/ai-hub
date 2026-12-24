@@ -19,6 +19,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -31,7 +32,6 @@ const root = message(
 );
 const reply = message("msg_reply", "msg_root", bob, "Looks good to me.", "2026-12-01T10:30:00Z");
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
-const themes = ["light", "dark", "high-contrast"] as const;
 const sizes = [
 	{ width: 1440, height: 900, url: "/channels/dev/threads/msg_root" },
 	{ width: 1024, height: 700, url: "/channels/dev/threads/msg_root?panel=thread" },
@@ -351,12 +351,10 @@ for (const size of sizes) {
 	});
 }
 
-for (const theme of themes) {
-	test(`the Overview's layout in ${theme}`, async ({ page }) => {
-		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-		const panel = await open(page, sizes[0], busy, ["references"]);
-		await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
-		await expect(panel.locator('[data-item="status"]')).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`549-overview-${theme}.png`) });
-	});
-}
+test("the Overview's layout in light, dark and high contrast", async ({ page }) => {
+	const panel = await open(page, sizes[0], busy, ["references"]);
+	await expect(panel.locator('[data-item="status"]')).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`549-overview-${theme}.png`) }),
+	);
+});

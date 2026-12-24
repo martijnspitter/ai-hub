@@ -23,6 +23,7 @@ import {
 	user,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const dev = channel("dev", "Building the hub with the hub");
 const hub = { type: "system", id: "sys_hub", handle: "hub", display_name: "Hub" } as const;
@@ -249,55 +250,48 @@ test("the CI event line is compact, says how many checks failed, and names the a
 	await expect(messages(page).getByRole("article")).toHaveCount(1);
 });
 
-const themes = ["light", "dark", "high-contrast"] as const;
-for (const theme of themes) {
-	for (const size of [
-		{ name: "wide", width: 1440, height: 900, panel: false },
-		{ name: "390", width: 390, height: 844, panel: true },
-	]) {
-		test(`CI state in ${theme}, ${size.name}`, async ({ page }) => {
-			await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
-			const lines = [
-				ciLine(
-					"msg_c1",
-					"2026-12-01T10:20:00Z",
-					"failed",
-					"CI failed on acme/web-app#812: 2 of 5 checks failed",
-				),
-				ciLine(
-					"msg_c2",
-					"2026-12-01T10:40:00Z",
-					"passed",
-					"CI passed on acme/web-app#812: 5 checks",
-				),
-			];
-			await open(
-				page,
-				overviewOf("msg_root", {
-					references: [
-						pr({ state: "failed", done: 5, total: 5, failed: 2 }),
-						{
-							...pr({ state: "running", done: 3, total: 5, failed: 0 }),
-							number: 9,
-							label: "acme/web-app#9",
-							url: "https://github.com/acme/web-app/pull/9",
-						},
-					],
-					live_events: true,
-				}),
-				[root, ...lines],
-			);
-			await page.setViewportSize({ width: size.width, height: size.height });
-			await expect(linkCI(page)).toHaveAttribute("title", "CI failed · 2 of 5");
-			await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(
-				2,
-			);
-			await page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}.png`) });
-			if (size.panel) {
-				await page.goto("/channels/dev/threads/msg_root?panel=overview");
-			}
-			await expect(page.getByTestId("reference-row").locator("[data-reference-ci]")).toHaveCount(2);
-			await page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}-panel.png`) });
-		});
-	}
+for (const size of [
+	{ name: "wide", width: 1440, height: 900, panel: false },
+	{ name: "390", width: 390, height: 844, panel: true },
+]) {
+	test(`CI state in light, dark and high contrast, ${size.name}`, async ({ page }) => {
+		const lines = [
+			ciLine(
+				"msg_c1",
+				"2026-12-01T10:20:00Z",
+				"failed",
+				"CI failed on acme/web-app#812: 2 of 5 checks failed",
+			),
+			ciLine("msg_c2", "2026-12-01T10:40:00Z", "passed", "CI passed on acme/web-app#812: 5 checks"),
+		];
+		await open(
+			page,
+			overviewOf("msg_root", {
+				references: [
+					pr({ state: "failed", done: 5, total: 5, failed: 2 }),
+					{
+						...pr({ state: "running", done: 3, total: 5, failed: 0 }),
+						number: 9,
+						label: "acme/web-app#9",
+						url: "https://github.com/acme/web-app/pull/9",
+					},
+				],
+				live_events: true,
+			}),
+			[root, ...lines],
+		);
+		await page.setViewportSize({ width: size.width, height: size.height });
+		await expect(linkCI(page)).toHaveAttribute("title", "CI failed · 2 of 5");
+		await expect(messages(page).getByRole("region", { name: "Event from GitHub" })).toHaveCount(2);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}.png`) }),
+		);
+		if (size.panel) {
+			await page.goto("/channels/dev/threads/msg_root?panel=overview");
+		}
+		await expect(page.getByTestId("reference-row").locator("[data-reference-ci]")).toHaveCount(2);
+		await inEachTheme(page, (theme) =>
+			page.screenshot({ path: screenshotPath(`ci-state-${size.name}-${theme}-panel.png`) }),
+		);
+	});
 }

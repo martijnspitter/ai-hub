@@ -21,6 +21,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 type SearchHit = components["schemas"]["SearchHit"];
 
@@ -369,31 +370,29 @@ test("closed by clicking outside and reopened, search resumes and Esc still reac
 	await expectRoot(page);
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the back button sits before the breadcrumb and goes back one level, ${theme} (#687)`, async ({
-		page,
-	}) => {
-		await page.setViewportSize({ width: 1440, height: 900 });
-		await mockSearch(page, () => ({ data: [hit] }));
-		await page.goto("/search?q=migration");
-		await expect(resultRow(page)).toBeVisible();
-		await page.evaluate(
-			(value) => document.documentElement.setAttribute("data-theme", value),
-			theme,
-		);
-		const back = await backButton(page).boundingBox();
-		const crumb = await breadcrumb(page).boundingBox();
-		expect(back?.width).toBe(32);
-		expect((back?.x ?? 0) + (back?.width ?? 0)).toBeLessThanOrEqual(crumb?.x ?? 0);
-		await backButton(page).hover();
-		await expect(page.getByText("Back · Esc", { exact: true })).toBeVisible();
-		await page.screenshot({ path: screenshotPath(`687-back-button-${theme}.png`) });
+test("the back button sits before the breadcrumb and goes back one level, light, dark and high contrast (#687)", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/search?q=migration");
+	await expect(resultRow(page)).toBeVisible();
+	const back = await backButton(page).boundingBox();
+	const crumb = await breadcrumb(page).boundingBox();
+	expect(back?.width).toBe(32);
+	expect((back?.x ?? 0) + (back?.width ?? 0)).toBeLessThanOrEqual(crumb?.x ?? 0);
+	await backButton(page).hover();
+	await expect(page.getByText("Back · Esc", { exact: true })).toBeVisible();
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`687-back-button-${theme}.png`) }),
+	);
 
-		await backButton(page).click();
-		await expectRoot(page);
-		await page.screenshot({ path: screenshotPath(`687-root-search-first-${theme}.png`) });
-	});
-}
+	await backButton(page).click();
+	await expectRoot(page);
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`687-root-search-first-${theme}.png`) }),
+	);
+});
 
 test("on a phone the back button sits left of the box, 44px, and Cancel still closes (#687)", async ({
 	page,

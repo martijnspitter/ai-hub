@@ -17,6 +17,7 @@ import {
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
+import { inEachTheme } from "./themes";
 
 const ops = otherChannel("ops", "Running the hub", 4);
 const design = otherChannel("design", "Pixels and tokens", 5);
@@ -161,14 +162,11 @@ test("a phone has the list without the detail pane", async ({ page }) => {
 	await page.screenshot({ path: screenshotPath("448-channels-view-narrow.png") });
 });
 
-for (const theme of ["light", "dark", "high-contrast"] as const) {
-	test(`the view reads in ${theme}`, async ({ page }) => {
-		await openByKey(page);
-		await page.keyboard.type("ops");
-		await expect(detail(page)).toContainText("Deploy window is Friday.");
-		await page.evaluate((value) => {
-			document.documentElement.dataset.theme = value;
-		}, theme);
-		await page.screenshot({ path: screenshotPath(`448-channels-view-${theme}.png`) });
-	});
-}
+test("the view reads in light, dark and high contrast", async ({ page }) => {
+	await openByKey(page);
+	await page.keyboard.type("ops");
+	await expect(detail(page)).toContainText("Deploy window is Friday.");
+	await inEachTheme(page, (theme) =>
+		page.screenshot({ path: screenshotPath(`448-channels-view-${theme}.png`) }),
+	);
+});
