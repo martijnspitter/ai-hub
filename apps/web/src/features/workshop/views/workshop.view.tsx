@@ -32,6 +32,7 @@ import { Input } from "@/shared/ui/input";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
 import { Logo } from "@/shared/ui/logo";
+import { LongContent } from "@/shared/ui/long-content";
 import { Menu } from "@/shared/ui/menu";
 import { NavRow, navRowControl } from "@/shared/ui/nav-row";
 import { NavSection } from "@/shared/ui/nav-section";
@@ -134,6 +135,31 @@ const scrollRows = (count: number) =>
 	));
 
 const scrollBox = "h-40 rounded-panel border border-line";
+
+/** Content that folds when it is very tall (#886), and content too short for it. */
+function LongContentSpecimens() {
+	const labels = {
+		showMore: translate("message.showMore"),
+		showLess: translate("message.showLess"),
+	};
+	return (
+		<Section id="ws-long-content" title={translate("workshop.longContent")}>
+			<p className="w-full text-ink-muted text-sm">
+				{translate("workshop.longContent.description")}
+			</p>
+			<Specimen label={translate("workshop.longContent.long")}>
+				<div data-specimen-part="long" className="w-96">
+					<LongContent labels={labels}>{scrollRows(60)}</LongContent>
+				</div>
+			</Specimen>
+			<Specimen label={translate("workshop.longContent.short")}>
+				<div data-specimen-part="short" className="w-96">
+					<LongContent labels={labels}>{scrollRows(3)}</LongContent>
+				</div>
+			</Specimen>
+		</Section>
+	);
+}
 
 /** The scroll area (#754) at the top, scrolled, at the end, sideways and with nothing to scroll. The spec scrolls "middle". */
 function ScrollAreaSpecimens() {
@@ -913,6 +939,11 @@ export function WorkshopView({
 				</Group>
 			</div>
 			{/* Outside #workshop: that element's screenshot baselines are per platform, and this section is looked at open. */}
+			<Group name="long-content" only={only}>
+				<div id="workshop-long-content" className="flex max-w-6xl flex-col p-6 lg:p-8">
+					<LongContentSpecimens />
+				</div>
+			</Group>
 			<Group name="drilldown" only={only}>
 				<div
 					id="workshop-drilldown"

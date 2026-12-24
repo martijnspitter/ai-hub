@@ -96,6 +96,11 @@ export const en = {
 	"workshop.scrollArea.short": "Nothing to scroll: no fade",
 	"workshop.scrollArea.wide":
 		"git log --oneline --graph --decorate --all -- apps/web/src/shared/ui/scroll-area.tsx",
+	"workshop.longContent": "Long content",
+	"workshop.longContent.description":
+		"Very tall content shows its start; Show more opens the rest. Short content has no button.",
+	"workshop.longContent.long": "Long: folded until you open it",
+	"workshop.longContent.short": "Short: shown whole",
 	"workshop.sample.thread": "Plan for the thread panel",
 	"workshop.answer": "Answer line",
 	"workshop.commandView": "Command centre view",

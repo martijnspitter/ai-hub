@@ -1,10 +1,9 @@
-import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
-import { Markdown } from "@/shared/ui/markdown";
 import type { PendingMessageViewModel } from "../types/message.types";
 import { AuthorView } from "./author.view";
+import { MessageBodyView } from "./message-body.view";
 
 /** A message on its way (dimmed), or one the hub refused: its problem, the hint, and retry or discard. */
 export function PendingMessageView({
@@ -34,7 +33,7 @@ export function PendingMessageView({
 					{message.status}
 				</span>
 			</header>
-			<Markdown body={message.body} labels={markdownLabels()} />
+			<MessageBodyView body={message.body} />
 			{message.failed && (
 				<div
 					role="alert"

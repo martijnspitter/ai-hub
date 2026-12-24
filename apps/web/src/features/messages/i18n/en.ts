@@ -12,6 +12,8 @@ export const en = {
 	"message.provenanceLabel": "Harness, mode, session, repo and session label",
 	"message.deleted": "Message deleted by {by} · {time}",
 	"message.edited": "edited {time}",
+	"message.showMore": "Show more",
+	"message.showLess": "Show less",
 	"reaction.list": "Reactions",
 	"reaction.you": "You",
 	"reaction.more": "+{count} more",

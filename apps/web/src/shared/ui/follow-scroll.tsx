@@ -1,9 +1,23 @@
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useCallback,
+	useEffect,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { Button } from "./button";
 import { ScrollArea } from "./scroll-area";
 
 /** Within this many pixels of the end still counts as "at the bottom" (about a line of text). */
 const NEAR_BOTTOM = 32;
+
+/**
+ * For what is inside a `FollowScroll`: stops following the newest content, because the reader opened something to read
+ * (`LongContent`) and its growth must not carry them to the end. Null outside one.
+ */
+export const FollowScrollContext = createContext<(() => void) | null>(null);
 
 export interface FollowScrollProps {
 	/** What is shown (a thread id): a new one starts over, scrolled to the newest content once there is some. */
@@ -55,6 +69,10 @@ export function FollowScroll({
 		setUnseen(false);
 	};
 
+	const stopFollowing = useCallback(() => {
+		stuck.current = false;
+	}, []);
+
 	// Scrolls to the element to focus, if it is there; reading goes on from it, so it stops following the end.
 	const toFocus = (): boolean => {
 		const target =
@@ -70,7 +88,9 @@ export function FollowScroll({
 		const pane = scroller.current;
 		if (pane) {
 			const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top;
-			pane.scrollTop += offset - (pane.clientHeight - target.getBoundingClientRect().height) / 2;
+			// In the middle, but one taller than the pane from its start.
+			const room = pane.clientHeight - target.getBoundingClientRect().height;
+			pane.scrollTop += offset - Math.max(0, room / 2);
 		}
 		stuck.current = false;
 		focused.current = focusId;
@@ -153,7 +173,9 @@ export function FollowScroll({
 				className="flex-1"
 				{...(className ? { viewportClassName: className } : {})}
 			>
-				<div ref={content}>{children}</div>
+				<div ref={content}>
+					<FollowScrollContext value={stopFollowing}>{children}</FollowScrollContext>
+				</div>
 			</ScrollArea>
 			{unseen && (
 				<Button
