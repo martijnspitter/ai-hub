@@ -79,7 +79,7 @@ AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian
 - **Never colour alone:** shape, label and the `Agent` badge always carry the distinction; colour only adds to it.
   Agents never get a photo or initials. The palette keeps 4.5:1 for avatar initials and 3:1 for rules and hexagons
   against the page, in light and dark (checked by Playwright).
-- **Where it lives:** `features/chat/services/author.mapper.ts` decides kind, voice, label, shape and colour; views only draw
+- **Where it lives:** `features/messages/services/author.mapper.ts` decides kind, voice, label, shape and colour; views only draw
   (`AuthorView`, the `Avatar` primitive, `data-unit` → `--unit` and `data-voice` (person, agent, hub) in `styles.css`).
 - The terminal UI gets the same distinction later.
 

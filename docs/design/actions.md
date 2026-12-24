@@ -16,7 +16,6 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
 | `search.askAgent` | Ask my agent about this | Everywhere |  | `ask_agent_about` |
-| `channel.browse` | Browse, join or create channels | Everywhere | `g c` | `open_command_view` |
 | `conversation.start` | Start a direct conversation with these people | Everywhere |  | `create_direct_conversation` |
 | `conversation.new` | Start a direct conversation | Everywhere | `g d` | `open_command_view` |
 | `conversation.loadOlderThreads` | Load older threads of a direct conversation | Everywhere |  | `list_direct_conversation_threads` |
@@ -59,6 +58,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `sidebar.next` | Select the next row in the sidebar | With a row of the sidebar selected | `j` | `change_selection` |
 | `sidebar.previous` | Select the previous row in the sidebar | With a row of the sidebar selected | `k` | `change_selection` |
 | `sidebar.open` | Open the selected row in the sidebar | With a row of the sidebar selected | `enter` | `navigate` |
+| `channel.browse` | Browse, join or create channels | Everywhere | `g c` | `open_command_view` |
 | `sidebar.toggleStar` | Star or unstar this space | Everywhere |  | `set_channel_star` |
 
 ## Thread
@@ -72,13 +72,6 @@ link, with the values its command needs; it appears in the command centre only w
 | `reaction.add` | Add your reaction to a message | Everywhere |  | `add_reaction` |
 | `reaction.remove` | Take your reaction back | Everywhere |  | `remove_reaction` |
 | `thread.reopen` | Reopen the thread | In a thread | `shift+r` |  |
-| `thread.leave` | Leave the thread | In a thread | `escape` | `navigate` |
-| `thread.next` | Open the next thread in the list | In a thread | `j` | `navigate` |
-| `thread.previous` | Open the previous thread in the list | In a thread | `k` | `navigate` |
-| `thread.first` | Open the first thread in the list | In a thread | `g g` | `navigate` |
-| `thread.last` | Open the last thread in the list | In a thread | `shift+g` | `navigate` |
-| `thread.overview` | Show or hide the Overview | In a thread | `]` | `toggle_section` |
-| `thread.toggleList` | Hide or show the thread list | In a thread | `[` | `toggle_thread_list` |
 | `handoff.choose` | Hand off a thread… | In a thread |  |  |
 | `handoff.compose` | Hand off to this agent | Everywhere |  | `change_handoff_draft` |
 | `handoff.create` | Send the handoff | Everywhere |  | `create_handoff` |
@@ -93,6 +86,13 @@ link, with the values its command needs; it appears in the command centre only w
 | `thread.keepOpen` | Keep the thread as it is | Everywhere |  | `change_close_confirmation` |
 | `thread.confirmShown` | Hand the confirmation to the thread | Everywhere |  | `change_close_confirmation` |
 | `overview.toggleSections` | Fold or open all sections of the Overview | In a thread | `shift+o` | `toggle_overview_sections` |
+| `thread.leave` | Leave the thread | In a thread | `escape` | `navigate` |
+| `thread.next` | Open the next thread in the list | In a thread | `j` | `navigate` |
+| `thread.previous` | Open the previous thread in the list | In a thread | `k` | `navigate` |
+| `thread.first` | Open the first thread in the list | In a thread | `g g` | `navigate` |
+| `thread.last` | Open the last thread in the list | In a thread | `shift+g` | `navigate` |
+| `thread.overview` | Show or hide the Overview | In a thread | `]` | `toggle_section` |
+| `thread.toggleList` | Hide or show the thread list | In a thread | `[` | `toggle_thread_list` |
 
 ## Channel
 
@@ -215,8 +215,6 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Where | Keys | Command |
 |---|---|---|---|---|
-| `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
-| `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
 | `composer.mention` | Mention someone in the reply | In the reply box |  | `append_to_draft` |
 | `composer.bold` | Bold | In the reply box | `mod+b` | `format_draft` |
 | `composer.italic` | Italic | In the reply box | `mod+i` | `format_draft` |
@@ -229,6 +227,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `composer.codeBlock` | Code block | In the reply box | `mod+alt+c` | `format_draft` |
 | `composer.quote` | Quote in the reply | In the reply box |  | `append_to_draft` |
 | `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | When a reply answers an ask | `mod+alt+a` | `change_draft` |
+| `message.send` | Send the message | Everywhere | `mod+enter` | `reply_to_thread` |
+| `message.discard` | Discard a message that wasn't sent | Everywhere |  | `discard_pending_message` |
 | `composer.sendLater` | Send later… | In the reply box | `mod+shift+enter` |  |
 
 ## Preferences

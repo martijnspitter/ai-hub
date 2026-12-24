@@ -572,6 +572,10 @@ stage stalls (#800: #806, #809; `get_onboarding_proof`).
 - **Done:** the composer moved out of `features/chat` into `features/composer` (#846, round 20), before #820's Markdown editor
   replaces its textarea: views, use case, drafts, `@` and `/` suggestions, `people`, copy and tests; `features/chat` went from
   5860 to 4977 lines (its size-budget exception is lowered to that, and the next split is #854). No behaviour or copy changed.
+- **Done:** `features/chat` is split by concern (#854, round 21): `chat` is the page of a channel or direct conversation, with
+  new features `threads` (the open thread), `messages` (showing and sending a message), `spaces` (the sidebar, the command
+  centre's views of channels and direct conversations, `useSpace`) and `direct-conversations` (their projection and who you
+  are). The one big use case is several. All fit the size budget, so `FEATURE_EXCEPTIONS` is empty. No behaviour or copy changed.
 - **Done:** `MarkdownEditor` in `shared/ui` (#820, ADR-0040, build PR 1 of 3, round 20): the textarea first and a rich editor (Milkdown, a lazy
   chunk) swapped in while the field is empty or out of focus, one shared Markdown pipeline with the renderer, the serializer rules and their
   corpus, the paste rule for logs, the toolbar and link bar, the workshop specimens and the design-language section. No caller yet: the composer

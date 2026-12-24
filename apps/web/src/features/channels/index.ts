@@ -1,5 +1,5 @@
 // Public surface of the channels feature. Other features and the app shell import only from here.
-// Channels own the threads and messages projections of every space; the chat feature shows and posts to them.
+// Channels own the threads and messages projections of every space; the chat, threads and messages features show and post to them.
 
 export { toMessage, toThread } from "./adapters/messages-mapping.adapter";
 export { channelsFeature } from "./channels.feature";
