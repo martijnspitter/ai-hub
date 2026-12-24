@@ -304,6 +304,8 @@ says the grip is back.
     the web mapper and the CLI share the rule and the test cases).
 - **Extensions:** teams add commands as code, installed from git (ADR-0038, accepted; epic #429). First slice:
   prompt commands your own agent runs, from `⌘K`, the composer and `hub command run` (#430).
+  - Installing one from a repo (`hub extension install owner/repo`, slice 2 of #429) is parked until the first script command
+    (owner, Dec 24): a team already adds its prompt commands with `hub extension offer`.
   - A command is offered to a team or the org and, for now, anyone may run it (ADR-0017: teams don't gate). Each
     command can later say who may run it, so the design keeps room for that.
   - Shape, after herdr: a manifest (`hub-extension.toml`) plus commands in any language; the `hub` CLI is the extension API;
@@ -328,7 +330,7 @@ says the grip is back.
     web feature, `features/extensions`. An argument refusal names its argument in the problem's `errors` (`/args/<id>`, #680, **done**;
     API 0.4.21): the form puts it on that field without reading the message, and `hub command run` prints `--arg <id>: …`.
     **Left:** a token scoped to the one run and the manifest's declared operations (ADR-0038 decision 4, ADR-0034 amendment 2); a command's work-mode turn
-    and a command without a thread; A daemon that crashed mid-run no longer leaves its run `running` (#848, API 0.4.44): the next daemon of that runner ends it `failed`, and the card offers Run again. Neither does a removed runner (#877, **done**): the hub ends the runs it took `failed` ("the runner that ran this was removed; run it again"), those of runners removed before the upgrade too.
+    and a command without a thread. A daemon that crashed mid-run no longer leaves its run `running` (#848, API 0.4.44): the next daemon of that runner ends it `failed`, and the card offers Run again. Neither does a removed runner (#877, **done**): the hub ends the runs it took `failed` ("the runner that ran this was removed; run it again"), those of runners removed before the upgrade too.
   - **Default commands for everyone (#737, ADR-0038 amendment 1 slice 1, **done**; API 0.4.25, migration 00076):** `hub-server`
     embeds the hub extension `hub` (`packages/hub-commands`, copied by `make assets`): nine read-only prompt commands (`gate`, `standup`,
     `summarize`, `review`, `ci`, `decide`, `release-notes`, `explain`, `show-me`; since, a tenth, `show-me-branch`, for a branch with
