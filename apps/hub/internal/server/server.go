@@ -111,8 +111,6 @@ type options struct {
 	noScheduledTimer bool
 	// release makes the hub a release build of this version (tests only, WithRelease): a test binary has none.
 	release string
-	// embedded is what New already read from the binary (nil: New reads it; WithEmbedded).
-	embedded *Embedded
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }
@@ -144,15 +142,19 @@ func LoadEmbedded() (*Embedded, error) {
 	return &Embedded{hub: hub, doc: doc}, nil
 }
 
-// WithEmbedded hands New what LoadEmbedded read, so that a test binary that starts hundreds of hubs reads it once
-// (#880). A real hub reads it at every start.
-func WithEmbedded(e *Embedded) Option {
-	return func(o *options) { o.embedded = e }
+// New reads the embedded files and builds the server with NewFrom.
+func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
+	embedded, err := LoadEmbedded()
+	if err != nil {
+		return nil, err
+	}
+	return NewFrom(ctx, embedded, cfg, logger, opts...)
 }
 
-// New connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,
-// wire_services.go, wire_http.go); a dependency that is still unbound at the end fails New (bind.go).
-func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
+// NewFrom connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,
+// wire_services.go, wire_http.go); a dependency that is still unbound at the end fails it (bind.go). Reading the
+// embedded files is the caller's, so that a test binary that starts hundreds of hubs reads them once (#880).
+func NewFrom(ctx context.Context, embedded *Embedded, cfg config.Config, logger *slog.Logger, opts ...Option) (*Server, error) {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
@@ -161,7 +163,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	if err != nil {
 		return nil, err
 	}
-	s, err := wire(ctx, cfg, logger, o, pool)
+	s, err := wire(ctx, embedded, cfg, logger, o, pool)
 	if err != nil {
 		pool.Close()
 		return nil, err
@@ -170,15 +172,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 }
 
 // wire runs the construction phases in order. The caller closes pool when it fails.
-func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
-	// The embedded files, checked before anything else: the commands every member has among them.
-	embedded := o.embedded
-	if embedded == nil {
-		var err error
-		if embedded, err = LoadEmbedded(); err != nil {
-			return nil, err
-		}
-	}
+func wire(ctx context.Context, embedded *Embedded, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
 	// The data directory (ADR-0039): a hub that can't keep artifact content doesn't start, and says which setting to fix.
 	blobs, err := blobstore.NewDisk(cfg.DataDir)
 	if err != nil {

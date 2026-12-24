@@ -17,16 +17,16 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 )
 
-// embedded is what a hub reads from the binary, read once for the test binary instead of by every hub a test starts (#880).
-var embedded = sync.OnceValues(server.LoadEmbedded)
+// loadEmbedded reads what a hub reads from the binary, once for the test binary instead of for every hub a test starts (#880).
+var loadEmbedded = sync.OnceValues(server.LoadEmbedded)
 
-func withEmbedded(t *testing.T) server.Option {
+func embedded(t *testing.T) *server.Embedded {
 	t.Helper()
-	e, err := embedded()
+	e, err := loadEmbedded()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return server.WithEmbedded(e)
+	return e
 }
 
 func startHub(t *testing.T) string {
@@ -43,7 +43,7 @@ func startHubOptions(t *testing.T, configure func(*config.Config), opts ...serve
 	cfg.DataDir = t.TempDir()
 	configure(&cfg)
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), append(opts, withEmbedded(t))...)
+	s, err := server.NewFrom(ctx, embedded(t), cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), opts...)
 	if err != nil {
 		cancel()
 		t.Fatal(err)
