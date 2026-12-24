@@ -178,6 +178,8 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 - **Overview column** (the "side panel" is only its layout measure): 288px (`--size-side-panel`), `panel` surface with a
   hairline on its left; sections with plain headings: status and goal, decisions, open points, progress, agents, waiting,
   links, people, activity. It is where later artifacts open. It never holds the only way to do something that a key can't.
+- **Long content** (#886, `shared/ui/long-content.tsx`; messages are its first use): content taller than 75rem shows its first 40rem with a
+  fade and a **Show more** button under it. Less than that is shown whole: a fold that hides a few lines costs more than it saves.
 - **Fixed head plus scrolling folds** (#549, `shared/ui/fold-stack.tsx`; the Overview is its first use): a full-height
   column. The **head** (the Overview's Summary: title, status badge with icon, agents and how many work, goal) never folds
   and never scrolls away; each item says what is missing when it has no value. Below it, sections fold: a header is

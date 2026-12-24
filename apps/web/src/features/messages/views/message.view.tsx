@@ -1,12 +1,11 @@
-import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { QuoteView } from "@/features/anchored-comments";
 import { AnswerLineView } from "@/features/asks";
 import type { ApprovalHandlers } from "@/features/cards";
 import { CardView } from "@/features/cards";
-import { Markdown } from "@/shared/ui/markdown";
 import type { MessageViewModel, ReactionHandlers } from "../types/message.types";
 import { AuthorView } from "./author.view";
+import { MessageBodyView } from "./message-body.view";
 import { MessageReactionsView } from "./message-reactions.view";
 
 /**
@@ -73,7 +72,7 @@ export function MessageView({
 					{message.quote && <QuoteView quote={message.quote} />}
 					{message.answer && <AnswerLineView answer={message.answer} />}
 					{message.answer?.mode !== "line" && (
-						<Markdown body={message.body} repo={repo ?? null} labels={markdownLabels()} />
+						<MessageBodyView body={message.body} repo={repo ?? null} />
 					)}
 					{message.cards.map((card) => (
 						<CardView key={card.key} card={card} approval={approval} />

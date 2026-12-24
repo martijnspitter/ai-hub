@@ -48,6 +48,7 @@ const groupRoots = {
 	machines: "#workshop-machines",
 	"markdown-editor": "#workshop-markdown-editor",
 	org: "#workshop-org",
+	"long-content": "#workshop-long-content",
 	drilldown: "#workshop-drilldown",
 } as const;
 type Group = keyof typeof groupRoots;
@@ -407,6 +408,22 @@ test("reference tag titles on a phone's width", async ({ page }, info) => {
 		expect(box?.height).toBeLessThanOrEqual(24); // one line
 	}
 	await shoot(part, "workshop-reference-tags-phone", info);
+});
+
+// Very tall content (a long message, #886) folds behind a button; short content is shown whole, without one.
+test("long content: folded, open, and short enough to have no button", async ({ page }, info) => {
+	await open(page, "long-content");
+	const part = (name: string) => page.locator(`[data-specimen-part="${name}"]`);
+	await expect(part("short").getByRole("button")).toHaveCount(0);
+	const more = part("long").getByRole("button", { name: "Show more" });
+	await expect(more).toHaveAttribute("aria-expanded", "false");
+	await shoot(part("long"), "workshop-long-content-folded", info);
+	await more.click();
+	await expect(part("long").getByRole("button", { name: "Show less" })).toHaveAttribute(
+		"aria-expanded",
+		"true",
+	);
+	expect((await part("long").boundingBox())?.height ?? 0).toBeGreaterThan(1200);
 });
 
 // The scroll area (#754): its scroll bar hidden, a fade at each edge with more beyond it, none at an end.

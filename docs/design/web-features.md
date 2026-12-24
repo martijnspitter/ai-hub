@@ -91,6 +91,9 @@ Showing and sending a message. `MessageView` draws it with its author (`author.m
 draws those (`CardView`, `toCardViewModels`), and `useApprovalCards` passes it who is looking, a pending answer and the approval handlers. A message
 with `answers` (`asks`' `toAnswerLine` and `AnswerLineView`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`);
 deleting the question empties `question` on its answers. The answer's `note` (#406) shows under the choice as Markdown.
+**A long message folds** (#886): `MessageBodyView` (also for a message on its way) puts the text in `shared/ui/long-content.tsx`. Text taller than 75rem shows its
+first 40rem, fading out, and **Show more** / **Show less**; cards, reactions and the answer line stay outside it. Focus or find on something in the hidden part opens
+it. Opening keeps your place (a thread stops following its end, `FollowScrollContext`), folding brings the message's start back. Whether it is open is the view's own, forgotten when you leave.
 Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
 `shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
 check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
