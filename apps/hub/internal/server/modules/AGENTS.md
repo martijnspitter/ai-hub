@@ -56,6 +56,8 @@ or the spec disagree (property names, required = no `omitempty`, types, a JSON r
 - Domain: `kerneltest.Given(…).When(…).Then(…)` — fast, no DB.
 - App: real Postgres via `testpg.Database(t)`.
 - API: drive the real server with the generated client (`internal/server/*_test.go`).
+- A test that starts a hub passes `server.WithEmbedded` (what `server.LoadEmbedded` read, once per test binary). Work a
+  hub does at every start is paid by hundreds of tests: put what is the same for every hub in `server.Embedded` (#880).
 - **Direct conversations are invisible to outsiders in every operation**: `TestDirectConversationsAreInvisibleToOutsidersInEveryOperation`
   (`internal/server/visibility_walk_test.go`) walks the spec: every operation with a thread, message, conversation, channel or ask id
   (path, query or body) must answer Carol and Carol's agent exactly as for an unknown id. A new operation passes it or goes into

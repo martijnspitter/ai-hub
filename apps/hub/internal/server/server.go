@@ -37,6 +37,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/sweeper"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/diffanchor"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -110,6 +111,8 @@ type options struct {
 	noScheduledTimer bool
 	// release makes the hub a release build of this version (tests only, WithRelease): a test binary has none.
 	release string
+	// embedded is what New already read from the binary (nil: New reads it; WithEmbedded).
+	embedded *Embedded
 	// skipBind names late dependencies that are left unbound (tests only: they prove that New refuses them).
 	skipBind []string
 }
@@ -118,6 +121,33 @@ type options struct {
 // addresses, and wait retries between attempts (nil: the default waits), so that a test can push to a fake service.
 func WithPushClient(c *http.Client, retries []time.Duration) Option {
 	return func(o *options) { o.pushClient, o.pushRetries = c, retries }
+}
+
+// Embedded is what New reads from the files built into the binary: the same for every hub of one build, and only read.
+type Embedded struct {
+	// hub is the hub's own extension, checked, its prompts through the secret guard (ADR-0038 amendment 1).
+	hub extensionsdomain.HubExtension
+	// doc is the OpenAPI document: what the hub serves, and where the rules of its operations come from.
+	doc map[string]any
+}
+
+// LoadEmbedded reads and checks the embedded files.
+func LoadEmbedded() (*Embedded, error) {
+	hub, err := hubcommands.Load()
+	if err != nil {
+		return nil, err
+	}
+	doc, err := apispec.Document()
+	if err != nil {
+		return nil, err
+	}
+	return &Embedded{hub: hub, doc: doc}, nil
+}
+
+// WithEmbedded hands New what LoadEmbedded read, so that a test binary that starts hundreds of hubs reads it once
+// (#880). A real hub reads it at every start.
+func WithEmbedded(e *Embedded) Option {
+	return func(o *options) { o.embedded = e }
 }
 
 // New connects to the database, applies migrations and builds the HTTP server in three phases (wire_stores.go,
@@ -141,10 +171,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 
 // wire runs the construction phases in order. The caller closes pool when it fails.
 func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options, pool *pgxpool.Pool) (*Server, error) {
-	// The commands every member has (ADR-0038 amendment 1): checked, prompts through the secret guard, before anything else.
-	hub, err := hubcommands.Load()
-	if err != nil {
-		return nil, err
+	// The embedded files, checked before anything else: the commands every member has among them.
+	embedded := o.embedded
+	if embedded == nil {
+		var err error
+		if embedded, err = LoadEmbedded(); err != nil {
+			return nil, err
+		}
 	}
 	// The data directory (ADR-0039): a hub that can't keep artifact content doesn't start, and says which setting to fix.
 	blobs, err := blobstore.NewDisk(cfg.DataDir)
@@ -159,7 +192,7 @@ func wire(ctx context.Context, cfg config.Config, logger *slog.Logger, o options
 		return nil, err
 	}
 	d := newDeps(cfg, logger, o, pool, instanceID)
-	d.hubExtension = hub
+	d.hubExtension, d.apiDoc = embedded.hub, embedded.doc
 	d.blobs = blobs
 	if err := d.wireStores(ctx); err != nil {
 		return nil, err
@@ -186,6 +219,8 @@ type deps struct {
 	binder     *binder
 	// hubExtension is the hub's own extension, embedded (internal/server/hubcommands).
 	hubExtension extensionsdomain.HubExtension
+	// apiDoc is the embedded OpenAPI document (apispec.Document), only read.
+	apiDoc map[string]any
 	// blobs holds the content of artifacts, in the data directory (HUB_DATA_DIR).
 	blobs *blobstore.Disk
 

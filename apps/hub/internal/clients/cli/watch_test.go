@@ -191,7 +191,7 @@ func serveHubWrapped(t *testing.T, databaseURL, addr string, wrap func(net.Liste
 	cfg.Database.URL = databaseURL
 	cfg.DataDir = t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), withEmbedded(t))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

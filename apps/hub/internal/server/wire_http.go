@@ -26,16 +26,12 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/webembed"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 )
 
 // Phase 3, HTTP: handlers, routes and the reactor runner. Every service exists by now.
 
 func (d *deps) wireHTTP() error {
-	doc, err := apispec.Document()
-	if err != nil {
-		return err
-	}
+	doc := d.apiDoc
 	system, err := newSystemHandlers(d.instanceID, d.cfg.Dev, onboardingConfig(d.cfg, d.o), doc)
 	if err != nil {
 		return err

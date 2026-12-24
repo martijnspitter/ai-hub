@@ -87,6 +87,13 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 		t.Fatalf("unknown route: status %d, content type %q, problem %+v", resp.StatusCode, resp.Header.Get("Content-Type"), p)
 	}
 
+	// Built without options, the hub checked and offers the hub extension it embeds (other tests hand it in).
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	commands, err := anna.ListCommandsWithResponse(ctx)
+	if err != nil || commands.JSON200 == nil || len(commands.JSON200.Data) == 0 || commands.JSON200.Data[0].ExtensionId != "hub" {
+		t.Fatalf("list_commands: %v, status %d, body %s", err, commands.StatusCode(), commands.Body)
+	}
+
 	// Restarting against the same database is a no-op for migrations and keeps the instance id.
 	s2, err := server.New(ctx, cfg, logger)
 	if err != nil {
@@ -101,6 +108,20 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatalf("serve: %v", err)
 	}
+}
+
+// embedded is what a hub reads from the binary, read once for the test binary: the same for every hub, and reading and
+// checking it costs a test that starts one a third of a second of CPU under the race detector (#880).
+// TestServeAgainstRealPostgres covers a hub that reads it itself.
+var embedded = sync.OnceValues(server.LoadEmbedded)
+
+func withEmbedded(t *testing.T) server.Option {
+	t.Helper()
+	e, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return server.WithEmbedded(e)
 }
 
 // startServer runs a hub against a fresh database and returns its base URL.
@@ -134,7 +155,7 @@ func startServerOptions(t *testing.T, dev bool, databaseURL string, configure fu
 	ctx, cancel := context.WithCancel(context.Background())
 	// No background reconciliation: a test that reconciles reconciles by hand (reconcileNow), and a tick between its
 	// setup and its own pass would take what it expects to find (#745).
-	opts = append([]server.Option{server.WithoutReconcileLoop()}, opts...)
+	opts = append([]server.Option{server.WithoutReconcileLoop(), withEmbedded(t)}, opts...)
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), opts...)
 	if err != nil {
 		cancel()

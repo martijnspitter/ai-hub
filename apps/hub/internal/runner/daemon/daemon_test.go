@@ -102,6 +102,9 @@ type Turn struct {
 	End          time.Time `json:"end"`
 }
 
+// embedded is what a hub reads from the binary, read once for the test binary instead of by every hub a test starts (#880).
+var embedded = sync.OnceValues(server.LoadEmbedded)
+
 func startHub(t *testing.T) string {
 	t.Helper()
 	cfg := config.Defaults()
@@ -109,7 +112,11 @@ func startHub(t *testing.T) string {
 	cfg.Database.URL = testpg.Database(t)
 	cfg.DataDir = t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	read, err := embedded()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)), server.WithEmbedded(read))
 	if err != nil {
 		cancel()
 		t.Fatal(err)

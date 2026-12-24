@@ -4,8 +4,10 @@
 package apispec
 
 import (
+	"bytes"
 	_ "embed"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sync"
 
@@ -55,14 +57,42 @@ func Version(doc map[string]any) string {
 }
 
 // InfoVersion returns info.version of the embedded document: the API version clients built from this source speak.
-func InfoVersion() (string, error) {
-	var doc struct {
+// It parses only the info block: the document is large, and every `hub` command asks (#880).
+func InfoVersion() (string, error) { return infoVersion(YAML) }
+
+func infoVersion(doc []byte) (string, error) {
+	var parsed struct {
 		Info struct {
 			Version string `yaml:"version"`
 		} `yaml:"info"`
 	}
-	if err := yaml.Unmarshal(YAML, &doc); err != nil {
+	block, ok := topLevelBlock(doc, "info:")
+	if !ok {
+		return "", errors.New("parse embedded openapi.yaml: no info block")
+	}
+	if err := yaml.Unmarshal(block, &parsed); err != nil {
 		return "", fmt.Errorf("parse embedded openapi.yaml: %w", err)
 	}
-	return doc.Info.Version, nil
+	return parsed.Info.Version, nil
+}
+
+// topLevelBlock cuts the block of a top-level key out of a YAML document in block style: its line and every line after
+// it that is indented, blank or a comment.
+func topLevelBlock(doc []byte, key string) ([]byte, bool) {
+	start, end := -1, 0
+	for line := range bytes.Lines(doc) {
+		switch {
+		case start < 0:
+			if string(bytes.TrimRight(line, " \r\n")) == key {
+				start = end
+			}
+		case !bytes.ContainsRune([]byte(" #\r\n"), rune(line[0])):
+			return doc[start:end], true
+		}
+		end += len(line)
+	}
+	if start < 0 {
+		return nil, false
+	}
+	return doc[start:], true
 }

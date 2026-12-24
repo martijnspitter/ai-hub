@@ -20,6 +20,9 @@
 - **No server code** (ADR-0031): `hub` must not link `internal/server` (depguard + `make lint-boundaries`). `serve`,
   `healthcheck` and `init` live in `internal/server/command` (`hub-server`); exit codes are in `internal/shared/exitcode`.
 - Tests run commands through `run(t, args…)` (`runWith` with `testSystem(t, …)`) against a real server (`startHub(t)`).
+  Every command pays for what it does before it runs, and the tests pay it under `-race`: never parse the whole embedded
+  spec (770 KB of YAML; `apispec.InfoVersion` reads only its `info` block). That parse was a third of this package's test
+  time (#880).
 - **The environment is read through `system.getenv`** (`sys.env(name)`; `osSystem` wires `os.Getenv`, `os.Environ`): never
   call `os.Getenv` in non-test code. Tests set it per test with `setenv(t, "HUB_SERVER", …)` (`testenv_test.go`), never
   `t.Setenv`, which forbids `t.Parallel()`; each test also gets its own `HUB_CONFIG_DIR`. Add `t.Parallel()` to a test
