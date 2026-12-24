@@ -43,14 +43,16 @@ if [ "$mode" = baselines ]; then
 fi
 
 # node_modules: on linux/amd64 the host's are the image's (CI's runner), so they are used as they are; anywhere else
-# (a Mac) the host's are for another platform, so named volumes hold the image's own, kept between runs.
+# (a Mac) the host's are for another platform, so named volumes hold the image's own, kept between runs. Only that
+# install needs pnpm: Playwright is the workspace's own binary. `pnpm e2e` on the runner's node_modules reinstalled all
+# of them first, and pnpm itself came from npm: ~8 s of CI's step (#876).
 platform=${E2E_IMAGE_PLATFORM:-linux/amd64}
 tag=$(echo "$platform" | tr / -)
 volumes=
 install=
 if [ "$(uname -sm)" != "Linux x86_64" ]; then
 	volumes="-v ai-hub-e2e-node-modules-$tag:/work/node_modules -v ai-hub-e2e-web-node-modules-$tag:/work/apps/web/node_modules -v ai-hub-e2e-pnpm-store-$tag:/pnpm-store"
-	install="pnpm install --frozen-lockfile --store-dir /pnpm-store"
+	install="npm install --global --silent pnpm@$(pnpm_version) && pnpm install --frozen-lockfile --store-dir /pnpm-store"
 fi
 
 echo "e2e-image: $mode in $image ($platform)" >&2
@@ -60,11 +62,10 @@ docker run --rm --init --ipc=host --platform "$platform" \
 	-v "$root:/work" $volumes -w /work \
 	-e CI="$env_ci" \
 	-e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
-	-e PNPM_VERSION="$(pnpm_version)" -e INSTALL="$install" -e E2E_ARGS="$args" \
+	-e INSTALL="$install" -e E2E_ARGS="$args" \
 	-e DESIGN_SCREENSHOTS="${DESIGN_SCREENSHOTS:-}" -e DOC_SCREENSHOTS="${DOC_SCREENSHOTS:-}" \
 	"$image" sh -c '
 		trap "chown -R $HOST_UID:$HOST_GID apps/web/dist apps/web/screenshots apps/web/test-results apps/web/playwright-report apps/web/e2e 2>/dev/null || true" EXIT
-		npm install --global --silent "pnpm@$PNPM_VERSION"
 		[ -z "$INSTALL" ] || sh -c "$INSTALL"
-		pnpm --dir apps/web e2e $E2E_ARGS
+		cd apps/web && PATH="$PWD/node_modules/.bin:$PATH" playwright test $E2E_ARGS
 	'

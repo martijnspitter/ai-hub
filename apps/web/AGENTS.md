@@ -158,6 +158,12 @@ a failing test names the rule.
   CPU the browsers needed. CI runs 4 workers (the runner's vCPUs; Playwright's default of 2 left half of them idle, #869). When the step is slow,
   read the job summary's "Slowest e2e tests" (and the `e2e-results` artifact) before touching a spec or a number: one run of the same suite
   varied by 30% from one runner to the next, so compare the summed test time, not just the step's minutes.
+  **The suite is CPU-bound (#876):** 4 workers keep 4 CPUs at 100%, and about two thirds of that CPU is page loads (parsing and
+  running the app's bundle, then React's first render). So only removing CPU work makes it faster: waiting is nearly free (a
+  `goto` that waited in the page for the app to settle, to spare Playwright's `expect` backoff, made it slower), and Chromium
+  or V8 flags and `DESIGN_SCREENSHOTS` made no measurable difference. Laptop percentages overstate what CI gets: prove it
+  there. The e2e web server builds without a typecheck (`lint-web` has it), and CI fetches the image while the earlier steps
+  run.
 
 ## Feature checklist
 

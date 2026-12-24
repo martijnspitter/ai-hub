@@ -143,6 +143,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/setup-pnpm
         timeout-minutes: 10
+      # The e2e image is ~2 GB: fetched while lint and the unit tests run, not inside the e2e step (~16 s of it, #876).
+      # `docker run` joins a pull that is still going, and pulls itself if this one failed.
+      - run: nohup docker pull --quiet "$(sh apps/web/scripts/e2e-image.sh image)" >/dev/null 2>&1 &
       - run: make lint-web
       - run: make test-web
       - run: make build-web
@@ -152,7 +155,7 @@ jobs:
       # The specs' screenshots are review material (#301): the artifact below, linked from a PR comment, replaces
       # committing PNGs. DESIGN_SCREENSHOTS also writes the per-theme screens.
       # The step stops before the job does (#827): a job that times out is cancelled with the steps below it, and the
-      # screenshots artifact (the Linux baselines a PR with new shots needs) was never uploaded. The run takes ~7 min
+      # screenshots artifact (the Linux baselines a PR with new shots needs) was never uploaded. The run takes ~8 min
       # on the runner, so 12 is a stop for a run that has gone wrong, not a budget to grow into.
       - run: make e2e-image
         timeout-minutes: 12
