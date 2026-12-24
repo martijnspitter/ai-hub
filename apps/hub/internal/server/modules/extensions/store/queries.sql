@@ -41,6 +41,10 @@ SELECT * FROM command_invocations WHERE id = $1 AND agent_id = $2 FOR UPDATE;
 -- An agent's invocations in one state, oldest first: what the daemon on its runner picks up.
 SELECT * FROM command_invocations WHERE agent_id = $1 AND state = $2 ORDER BY created_at, id LIMIT $3;
 
+-- name: RunningInvocationsOfRunner :many
+-- What a removed runner leaves running (#877): the hub ends these.
+SELECT id FROM command_invocations WHERE agent_id = $1 AND state = 'running' AND runner_id = sqlc.arg(runner_id)::text ORDER BY created_at, id;
+
 -- name: MarkInvocationStarted :exec
 UPDATE command_invocations SET state = 'running', runner_id = sqlc.narg(runner_id), started_at = $2 WHERE id = $1;
 
